@@ -3022,12 +3022,24 @@ function isClaimAdmin(player) {
 world.afterEvents.playerPlaceBlock.subscribe((event) => {
   try {
     const { block, player } = event;
-    if (block.typeId === "minecraft:soul_lantern") {
-      const dimId = player.dimension.id;
-      const bx = Math.floor(block.location.x);
-      const by = Math.floor(block.location.y);
-      const bz = Math.floor(block.location.z);
+    const dimId = player.dimension.id;
+    const bx = Math.floor(block.location.x);
+    const by = Math.floor(block.location.y);
+    const bz = Math.floor(block.location.z);
 
+    // Block unauthorized placement inside existing claims (native 1.13.0 compatible)
+    const claimHere = getClaimAt(dimId, bx, bz);
+    if (claimHere && !isClaimAdmin(player)) {
+      const isOwner = claimHere.ownerName === player.name;
+      const isMember = claimHere.members && claimHere.members.includes(player.name);
+      if (!isOwner && !isMember) {
+        try { block.setPermutation(BlockPermutation.resolve("minecraft:air")); } catch (e) {}
+        player.sendMessage(`§c[TERRENO PROTEGIDO] No puedes colocar bloques en la propiedad de ${claimHere.ownerName}.`);
+        return;
+      }
+    }
+
+    if (block.typeId === "minecraft:soul_lantern") {
       const existing = getOverlappingClaim(dimId, bx, bz, player.name);
       if (existing) {
         if (existing.ownerName === player.name) {
@@ -3137,10 +3149,17 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       "door", "trapdoor", "fence_gate", "anvil", "enchanting_table", "lectern", "brewing_stand"
     ];
 
-    const blockType = block.typeId.replace("minecraft:", "");
-    const isProtectedType = protectedBlocks.some(p => blockType.includes(p));
+    const dangerousItems = [
+      "bucket", "flint_and_steel", "fire_charge", "end_crystal",
+      "minecart", "spawn_egg", "tnt"
+    ];
 
-    if (isProtectedType && !isOwner && !isMember) {
+    const blockType = block.typeId.replace("minecraft:", "");
+    const itemType = (event.itemStack?.typeId || "").replace("minecraft:", "");
+    const isProtectedType = protectedBlocks.some(p => blockType.includes(p));
+    const isDangerousItem = dangerousItems.some(d => itemType.includes(d));
+
+    if ((isProtectedType || isDangerousItem) && !isOwner && !isMember) {
       event.cancel = true;
       system.run(() => {
         player.sendMessage(`§c[TERRENO PROTEGIDO] Esta propiedad pertenece a ${claim.ownerName}.`);
@@ -3149,39 +3168,18 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
   } catch (e) {}
 });
 
-// Protect parcels against unauthorized block placement (lava, obsidian, TNT, etc.)
-world.beforeEvents.playerPlaceBlock.subscribe((event) => {
-  try {
-    const { block, player } = event;
-    const dimId = player.dimension.id;
-    const bx = Math.floor(block.location.x);
-    const bz = Math.floor(block.location.z);
-
-    const claim = getClaimAt(dimId, bx, bz);
-    if (!claim) return;
-
-    if (isClaimAdmin(player)) return;
-    const isOwner = claim.ownerName === player.name;
-    const isMember = claim.members && claim.members.includes(player.name);
-    if (isOwner || isMember) return;
-
-    event.cancel = true;
-    system.run(() => {
-      player.sendMessage(`§c[TERRENO PROTEGIDO] No puedes colocar bloques en la propiedad de ${claim.ownerName}.`);
-    });
-  } catch (e) {}
-});
-
 // Protect parcels against explosions (Creepers, TNT, Withers, Ghasts)
-world.beforeEvents.explosion.subscribe((event) => {
-  try {
-    const dimId = event.dimension.id;
-    const impacted = event.getImpactedBlocks();
-    if (!impacted || impacted.length === 0) return;
+if (world.beforeEvents.explosion) {
+  world.beforeEvents.explosion.subscribe((event) => {
+    try {
+      const dimId = event.dimension.id;
+      const impacted = event.getImpactedBlocks();
+      if (!impacted || impacted.length === 0) return;
 
-    const safeBlocks = impacted.filter(b => getClaimAt(dimId, b.location.x, b.location.z) === null);
-    if (safeBlocks.length !== impacted.length) {
-      event.setImpactedBlocks(safeBlocks);
-    }
-  } catch (e) {}
-});
+      const safeBlocks = impacted.filter(b => getClaimAt(dimId, b.location.x, b.location.z) === null);
+      if (safeBlocks.length !== impacted.length) {
+        event.setImpactedBlocks(safeBlocks);
+      }
+    } catch (e) {}
+  });
+}
