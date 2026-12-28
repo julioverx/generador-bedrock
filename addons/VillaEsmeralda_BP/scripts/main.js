@@ -2971,7 +2971,21 @@ function openClockMainMenu(player) {
       setRedMoonFuria,
       prisonLevels: PRISON_CONFIG.levels,
       jailPlayer: jailPlayerFromHub,
-      releasePlayer: releasePlayerFromHub
+      releasePlayer: releasePlayerFromHub,
+      getScore,
+      setScore: (target, objId, value) => {
+        try {
+          const obj = world.scoreboard.getObjective(objId) || world.scoreboard.addObjective(objId, objId);
+          obj.setScore(target, Math.max(0, Math.floor(value)));
+        } catch (e) {}
+      },
+      getStreak: (target) => killStreaks.get(target.id) ?? (target.getDynamicProperty("current_streak") ?? 0),
+      setStreak: (target, value) => {
+        const v = Math.max(0, Math.floor(value));
+        killStreaks.set(target.id, v);
+        try { target.setDynamicProperty("current_streak", v); } catch (e) {}
+      },
+      sendDiscordEvent
     };
 
     const back = () => openClockMainMenu(player);

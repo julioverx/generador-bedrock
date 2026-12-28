@@ -1,5 +1,5 @@
 import { world } from "@minecraft/server";
-import { ActionFormData } from "@minecraft/server-ui";
+import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { openAALMenu } from "./aal/init.js";
 import { openAdminVipMenu, canManageVip } from "./playtime.js";
 import {
@@ -30,6 +30,7 @@ export function openAdminMasterMenu(player, callbacks) {
     form.button("§e[Eventos: La Niebla / Doble XP]", "textures/items/clock_item");
     form.button("§b[Pre-Generador de Chunks]", "textures/items/map_filled");
     form.button("§4[Prision de la Isla]", "textures/items/iron_pickaxe");
+    form.button("§d[Ajustar Stats / XP / Mobs]", "textures/items/experience_bottle");
     form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
 
     form.show(player).then((res) => {
@@ -46,6 +47,8 @@ export function openAdminMasterMenu(player, callbacks) {
       } else if (res.selection === 4) {
         openAdminPrisonMenu(player, callbacks);
       } else if (res.selection === 5) {
+        openAdminStatsPlayerList(player, callbacks);
+      } else if (res.selection === 6) {
         callbacks.openClockMainMenu(player);
       }
     }).catch(() => {});
@@ -186,6 +189,290 @@ function openAdminPrisonPlayerMenu(admin, target, callbacks) {
         callbacks.releasePlayer(admin, target);
       }
       openAdminPrisonMenu(admin, callbacks);
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+// ============================================================
+// ADMIN STATS / XP / MOBS ADJUSTMENT TOOL
+// ============================================================
+
+function applyOpValue(current, opIndex, amount) {
+  if (opIndex === 0) return Math.max(0, current - amount); // Restar (-)
+  if (opIndex === 1) return Math.max(0, current + amount); // Sumar (+)
+  return Math.max(0, amount);                              // Valor Exacto (=)
+}
+
+function logAdminAdjustment(admin, target, fieldLabel, beforeVal, afterVal, callbacks) {
+  try {
+    admin.sendMessage(`§a[AJUSTE ADMIN] §f${target.name} | §e${fieldLabel}: §7${beforeVal} -> §a${afterVal}`);
+    try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+    if (typeof callbacks.sendDiscordEvent === "function") {
+      callbacks.sendDiscordEvent(
+        "staff",
+        "Ajuste Admin de Stats/XP",
+        `Admin: **${admin.name}**\nJugador: **${target.name}**\nCampo: **${fieldLabel}**\nCambio: **${beforeVal}** -> **${afterVal}**`,
+        15844367
+      );
+    }
+  } catch (e) {}
+}
+
+function openAdminStatsPlayerList(admin, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !canManageVip(admin)) return;
+
+    const players = world.getAllPlayers().filter((p) => p && p.isValid());
+    const form = new ActionFormData();
+    form.title("§6[AJUSTAR STATS / XP / MOBS]§r");
+    form.body("§fSelecciona el jugador conectado al que deseas ajustar estadisticas, racha o niveles de XP:");
+
+    for (const p of players) {
+      const mobs = callbacks.getScore(p, "MobsKilled");
+      const xp = p.level ?? 0;
+      form.button(`§e${p.name} §7(Mobs: ${mobs} | ${xp}L)`, "textures/items/paper");
+    }
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection < players.length) {
+        openAdminStatsPlayerMenu(admin, players[res.selection], callbacks);
+      } else {
+        openAdminMasterMenu(admin, callbacks);
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openAdminStatsPlayerMenu(admin, target, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !canManageVip(admin)) return;
+    if (!target || !target.isValid()) {
+      admin.sendMessage("§c[ADMIN] Ese jugador ya se desconecto.");
+      openAdminStatsPlayerList(admin, callbacks);
+      return;
+    }
+
+    const mobs = callbacks.getScore(target, "MobsKilled");
+    const streak = callbacks.getStreak(target);
+    const bloques = callbacks.getScore(target, "BloquesPicados");
+    const granja = callbacks.getScore(target, "GranjaTotal");
+    const pvp = callbacks.getScore(target, "PvPKills");
+    const bosses = callbacks.getScore(target, "BossesKilled");
+    const muertes = callbacks.getScore(target, "MuertesTotal");
+    const xpLevel = target.level ?? 0;
+    const qHunt = Math.floor(target.getDynamicProperty("q_hunt_cnt") ?? 0);
+    const qWeekly = Math.floor(target.getDynamicProperty("q_weekly_cnt") ?? 0);
+
+    const form = new ActionFormData();
+    form.title(`§6[STATS: ${target.name}]§r`);
+    form.body(
+      `§fNiveles XP: §b${xpLevel}L\n` +
+      `§fMobsKilled: §c${mobs} §7| Racha: §e${streak}\n` +
+      `§fBloquesPicados: §e${bloques} §7| GranjaTotal: §a${granja}\n` +
+      `§fPvPKills: §4${pvp} §7| Jefes: §5${bosses} §7| Muertes: §8${muertes}\n` +
+      `§fCaza Diaria: §f${qHunt} §7| Contrato Semanal: §f${qWeekly}`
+    );
+
+    form.button("§c[Ajustar MobsKilled (+ Racha)]", "textures/items/iron_sword");
+    form.button("§b[Ajustar Niveles de XP]", "textures/items/experience_bottle");
+    form.button("§e[Ajustar BloquesPicados]", "textures/items/iron_pickaxe");
+    form.button("§a[Ajustar GranjaTotal]", "textures/items/wheat");
+    form.button("§4[Ajustar PvP / Jefes / Muertes]", "textures/items/diamond_sword");
+    form.button("§6[Ajustar Racha / Caza / Contrato]", "textures/items/blaze_powder");
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) {
+        openScoreAdjustModal(admin, target, callbacks, "MobsKilled", "Mobs Asesinados", true);
+      } else if (res.selection === 1) {
+        openXpAdjustModal(admin, target, callbacks);
+      } else if (res.selection === 2) {
+        openScoreAdjustModal(admin, target, callbacks, "BloquesPicados", "Bloques Picados", false);
+      } else if (res.selection === 3) {
+        openScoreAdjustModal(admin, target, callbacks, "GranjaTotal", "Granja y Tala", false);
+      } else if (res.selection === 4) {
+        openMultiStatAdjustModal(admin, target, callbacks);
+      } else if (res.selection === 5) {
+        openProgressAdjustModal(admin, target, callbacks);
+      } else {
+        openAdminStatsPlayerList(admin, callbacks);
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openScoreAdjustModal(admin, target, callbacks, objId, label, allowStreakSync) {
+  try {
+    if (!admin || !admin.isValid() || !target || !target.isValid()) return;
+    const current = callbacks.getScore(target, objId);
+
+    const form = new ModalFormData();
+    form.title(`§6[${label}: ${target.name}]§r`);
+    form.dropdown(`Operacion (Actual: ${current})`, ["Restar (-)", "Sumar (+)", "Valor Exacto (=)"], 0);
+    form.textField("Cantidad (numero entero >= 0)", "Ej: 250", "0");
+    if (allowStreakSync) {
+      form.toggle("Ajustar tambien la Racha de Mobs (Streak)", true);
+    }
+
+    form.show(admin).then((res) => {
+      if (res.canceled || !res.formValues) {
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+      const opIndex = Number(res.formValues[0]) || 0;
+      const amount = parseInt(String(res.formValues[1] ?? "").trim(), 10);
+      const syncStreak = allowStreakSync ? Boolean(res.formValues[2]) : false;
+
+      if (isNaN(amount) || amount < 0) {
+        admin.sendMessage("§c[ADMIN] Ingresa un numero entero valido (>= 0).");
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+
+      const nextVal = applyOpValue(current, opIndex, amount);
+      callbacks.setScore(target, objId, nextVal);
+      logAdminAdjustment(admin, target, objId, current, nextVal, callbacks);
+
+      if (syncStreak) {
+        const curStreak = callbacks.getStreak(target);
+        const nextStreak = applyOpValue(curStreak, opIndex, amount);
+        callbacks.setStreak(target, nextStreak);
+        logAdminAdjustment(admin, target, "Racha Mobs (current_streak)", curStreak, nextStreak, callbacks);
+      }
+
+      openAdminStatsPlayerMenu(admin, target, callbacks);
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openXpAdjustModal(admin, target, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !target || !target.isValid()) return;
+    const current = target.level ?? 0;
+
+    const form = new ModalFormData();
+    form.title(`§6[NIVELES XP: ${target.name}]§r`);
+    form.dropdown(`Operacion (Actual: ${current}L)`, ["Restar (-)", "Sumar (+)", "Valor Exacto (=)"], 0);
+    form.textField("Niveles de XP (entero >= 0)", "Ej: 50", "0");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || !res.formValues) {
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+      const opIndex = Number(res.formValues[0]) || 0;
+      const amount = parseInt(String(res.formValues[1] ?? "").trim(), 10);
+
+      if (isNaN(amount) || amount < 0) {
+        admin.sendMessage("§c[ADMIN] Ingresa un numero entero valido (>= 0).");
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+
+      const nextLevel = applyOpValue(current, opIndex, amount);
+      const delta = nextLevel - current;
+      if (delta !== 0) {
+        try {
+          if (typeof target.addLevels === "function") {
+            target.addLevels(delta);
+          } else {
+            target.runCommandAsync(`xp ${delta}L @s`).catch(() => {});
+          }
+        } catch (e) {
+          target.runCommandAsync(`xp ${delta}L @s`).catch(() => {});
+        }
+      }
+      logAdminAdjustment(admin, target, "Niveles XP", `${current}L`, `${nextLevel}L`, callbacks);
+      openAdminStatsPlayerMenu(admin, target, callbacks);
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openMultiStatAdjustModal(admin, target, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !target || !target.isValid()) return;
+    const statList = [
+      { objId: "PvPKills", label: "PvPKills" },
+      { objId: "BossesKilled", label: "BossesKilled (Jefes)" },
+      { objId: "MuertesTotal", label: "MuertesTotal" }
+    ];
+
+    const form = new ModalFormData();
+    form.title(`§6[COMBAT STATS: ${target.name}]§r`);
+    form.dropdown("Estadistica a modificar", statList.map((s) => `${s.label} (Actual: ${callbacks.getScore(target, s.objId)})`), 0);
+    form.dropdown("Operacion", ["Restar (-)", "Sumar (+)", "Valor Exacto (=)"], 0);
+    form.textField("Cantidad (entero >= 0)", "Ej: 5", "0");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || !res.formValues) {
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+      const stat = statList[Number(res.formValues[0]) || 0];
+      const opIndex = Number(res.formValues[1]) || 0;
+      const amount = parseInt(String(res.formValues[2] ?? "").trim(), 10);
+
+      if (isNaN(amount) || amount < 0) {
+        admin.sendMessage("§c[ADMIN] Ingresa un numero entero valido (>= 0).");
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+
+      const current = callbacks.getScore(target, stat.objId);
+      const nextVal = applyOpValue(current, opIndex, amount);
+      callbacks.setScore(target, stat.objId, nextVal);
+      logAdminAdjustment(admin, target, stat.objId, current, nextVal, callbacks);
+      openAdminStatsPlayerMenu(admin, target, callbacks);
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openProgressAdjustModal(admin, target, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !target || !target.isValid()) return;
+    const fields = [
+      { key: "streak", label: `Racha de Mobs (Actual: ${callbacks.getStreak(target)})` },
+      { key: "q_hunt_cnt", label: `Caza Diaria (Actual: ${Math.floor(target.getDynamicProperty("q_hunt_cnt") ?? 0)})` },
+      { key: "q_weekly_cnt", label: `Contrato Semanal (Actual: ${Math.floor(target.getDynamicProperty("q_weekly_cnt") ?? 0)})` }
+    ];
+
+    const form = new ModalFormData();
+    form.title(`§6[PROGRESO: ${target.name}]§r`);
+    form.dropdown("Campo a modificar", fields.map((f) => f.label), 0);
+    form.dropdown("Operacion", ["Restar (-)", "Sumar (+)", "Valor Exacto (=)"], 0);
+    form.textField("Cantidad (entero >= 0)", "Ej: 100", "0");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || !res.formValues) {
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+      const field = fields[Number(res.formValues[0]) || 0];
+      const opIndex = Number(res.formValues[1]) || 0;
+      const amount = parseInt(String(res.formValues[2] ?? "").trim(), 10);
+
+      if (isNaN(amount) || amount < 0) {
+        admin.sendMessage("§c[ADMIN] Ingresa un numero entero valido (>= 0).");
+        openAdminStatsPlayerMenu(admin, target, callbacks);
+        return;
+      }
+
+      if (field.key === "streak") {
+        const cur = callbacks.getStreak(target);
+        const nextVal = applyOpValue(cur, opIndex, amount);
+        callbacks.setStreak(target, nextVal);
+        logAdminAdjustment(admin, target, "Racha Mobs (current_streak)", cur, nextVal, callbacks);
+      } else {
+        const cur = Math.floor(target.getDynamicProperty(field.key) ?? 0);
+        const nextVal = applyOpValue(cur, opIndex, amount);
+        try { target.setDynamicProperty(field.key, nextVal); } catch (e) {}
+        logAdminAdjustment(admin, target, field.key, cur, nextVal, callbacks);
+      }
+
+      openAdminStatsPlayerMenu(admin, target, callbacks);
     }).catch(() => {});
   } catch (e) {}
 }
