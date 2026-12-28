@@ -1,0 +1,29 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Villa Esmeralda - Discord Webhooks (BDS)",
+    "description": "Modulo opcional exclusivo de Bedrock Dedicated Server para enviar alertas en vivo a Discord.",
+    "uuid": "c9d4e812-7a3b-4f19-9e6c-2b5a8d1f3001",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "c9d4e812-7a3b-4f19-9e6c-2b5a8d1f3002",
+      "version": [1, 0, 0],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "1.13.0"
+    },
+    {
+      "module_name": "@minecraft/server-net",
+      "version": "1.0.0-beta"
+    }
+  ]
+}

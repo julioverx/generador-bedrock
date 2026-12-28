@@ -1,5 +1,32 @@
 import { world, system, ItemStack, EnchantmentType, BlockPermutation } from "@minecraft/server";
-import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
+import { ActionFormData } from "@minecraft/server-ui";
+import { initAAL } from "./aal/init.js";
+import { sendDiscordEvent } from "./discordBridge.js";
+import {
+  initPregen,
+  startPregen,
+  pausePregen,
+  resumePregen,
+  stopPregen,
+  reportPregenStatus
+} from "./pregen.js";
+import {
+  PLAYTIME_OWNER_NAMES,
+  initPlaytime,
+  canManageVip,
+  getPlaytimeStatusBadge
+} from "./playtime.js";
+import { openAdminMasterMenu } from "./adminHub.js";
+
+// Initialize unified modules once
+initAAL();
+initPregen();
+initPlaytime();
+
+const redMoonFogPlayers = new Set();
+world.afterEvents.playerLeave.subscribe((event) => {
+  try { redMoonFogPlayers.delete(event.playerId); } catch (e) {}
+});
 
 // ============================================================
 // VILLA ESMERALDA - ESCRIBANO REAL (Behavior Pack v3.0)
@@ -386,6 +413,12 @@ function processWeeklyContractReward(player, contract) {
       `§7Ha sido coronado como §c[Contratista Real] §7y recibe sus Reliquias Míticas Supremas!\n` +
       `§6===========================================§r\n`
     );
+    sendDiscordEvent(
+      "public",
+      "Contrato Mitico Completado",
+      `**${player.name}** ha completado el Contrato Semanal **"${contract.title}"** y obtuvo el titulo **[Contratista Real]**!`,
+      15844367
+    );
 
     // Give Relic Rewards (Common base rewards: Emerald Blocks, Netherite Ingots, XP - NO ANVILS!)
     if (contract.id === 7) {
@@ -507,6 +540,83 @@ function isRedMoonPhase2Active() {
     return false;
   }
 }
+
+function setDoubleEvent(enabled) {
+  const active = Boolean(enabled);
+  try { world.setDynamicProperty("evento_doble_xp", active); } catch (e) {}
+  if (active) {
+    world.sendMessage(`\n§6§l===========================================§r\n§e§l[¡GRAN FESTIVAL DE LA VILLA ACTIVADO!]§r\n§f¡Se ha activado el evento de §eDOBLE ESMERALDAS Y DOBLE XP §fen todas las misiones y contratos!\n§6===========================================§r\n`);
+    sendDiscordEvent("public", "Gran Festival Doble XP Activado", "Todas las Misiones Diarias y Contratos entregan **DOBLE ESMERALDAS Y DOBLE XP**.", 15844367);
+    for (const p of world.getAllPlayers()) {
+      try {
+        p.onScreenDisplay.setTitle("§6§l[DOBLE XP & ESMERALDAS]§r");
+        p.onScreenDisplay.setSubtitle("§e¡Gran Festival Activado!");
+        p.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.0 });
+      } catch (e) {}
+    }
+  } else {
+    world.sendMessage(`\n§e§l[FESTIVAL FINALIZADO]§r §7Las recompensas de misiones y contratos vuelven a la normalidad.\n`);
+    sendDiscordEvent("public", "Gran Festival Finalizado", "Las recompensas de misiones y contratos han vuelto a la normalidad.", 9807270);
+  }
+}
+
+function setRedMoonEclipse(enabled) {
+  const active = Boolean(enabled);
+  try { world.setDynamicProperty("evento_luna_roja", active); } catch (e) {}
+  if (active) {
+    world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡ECLIPSE DE LUNA ROJA ACTIVADO!]§r\n§f¡Se ha invocado el Eclipse Nocturno! Las criaturas obtienen Fuerza y Velocidad, otorgando Doble XP y Esmeraldas.\n§c===========================================§r\n`);
+    sendDiscordEvent("public", "Eclipse de Luna Roja Activado", "Las criaturas nocturnas se han fortalecido. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
+    for (const p of world.getAllPlayers()) {
+      try {
+        p.onScreenDisplay.setTitle("§c§l[LUNA ROJA EN CURSO]§r");
+        p.onScreenDisplay.setSubtitle("§4¡Furia de las Sombras!");
+        p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.8 });
+      } catch (e) {}
+    }
+  } else {
+    try { world.setDynamicProperty("evento_luna_roja_furia", false); } catch (e) {}
+    world.sendMessage(`\n§a§l[ECLIPSE FINALIZADO]§r §7El sol vuelve a brillar y la Luna Roja se ha disipado.\n`);
+    sendDiscordEvent("public", "Eclipse de Luna Roja Finalizado", "La Luna Roja se ha disipado y la noche vuelve a la normalidad.", 3066993);
+  }
+}
+
+function setRedMoonFuria(enabled) {
+  const active = Boolean(enabled);
+  try {
+    world.setDynamicProperty("evento_luna_roja_furia", active);
+    if (active) world.setDynamicProperty("evento_luna_roja", true);
+  } catch (e) {}
+  if (active) {
+    world.sendMessage(`\n§4§l[ZENIT DEL ECLIPSE]§r §c¡Furia Maxima activada! Oleadas cada 15s, Velocidad V y Fuerza IV.\n`);
+    sendDiscordEvent("public", "Zenit de Luna Roja (Furia Maxima)", "Las sombras alcanzan su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
+  } else {
+    world.sendMessage(`\n§e[ECLIPSE] §fFuria Maxima desactivada.\n`);
+  }
+}
+
+// Console & PebbleHost Scheduled Tasks controller:
+//   scriptevent villa:evento doble on|off
+//   scriptevent villa:evento luna on|off
+//   scriptevent villa:evento furia on|off
+system.afterEvents.scriptEventReceive.subscribe((event) => {
+  try {
+    if (event.id !== "villa:evento") return;
+    const parts = (event.message || "").trim().toLowerCase().split(/\s+/);
+    const evName = parts[0] || "";
+    const evState = parts[1] || "";
+    const enable = evState === "on" || evState === "true" || evState === "activar" || evState === "1";
+
+    if (evName === "doble" || evName === "festival") {
+      setDoubleEvent(enable);
+    } else if (evName === "luna" || evName === "eclipse") {
+      setRedMoonEclipse(enable);
+    } else if (evName === "furia" || evName === "zenit") {
+      setRedMoonFuria(enable);
+    } else {
+      console.warn("[EVENTO] Uso: scriptevent villa:evento <doble|luna|furia> <on|off>");
+    }
+  } catch (e) {}
+});
 
 function processQuestReward(player, questName, emeralds = 10, xpLevel = 10) {
   try {
@@ -844,6 +954,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.runCommandAsync("give @s netherite_ingot 1");
           givePreEnchantedItem(attacker, "minecraft:netherite_boots", [{id:"protection",level:4},{id:"feather_falling",level:4},{id:"depth_strider",level:3},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§5Botas del Matadrakos§r");
           world.sendMessage(`\n§5§l[LOGRO DESBLOQUEADO]§r\n§f${attacker.name} §7ha derrotado al Ender Dragon y recibe las §5Botas del Matadrakos §7+ §eElytra §7+ §a64 Bloques de Esmeralda!\n`);
+          sendDiscordEvent("public", "Ender Dragon Derrotado", `**${attacker.name}** ha derrotado al Ender Dragon y desbloqueo el titulo **[Matadrakos]**!`, 10181046);
         } else {
           // Repeatable Boss Loop: 1 Netherite Ingot + 200L XP
           attacker.runCommandAsync("xp 200L @s");
@@ -865,6 +976,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.runCommandAsync("give @s netherite_ingot 1");
           givePreEnchantedItem(attacker, "minecraft:netherite_leggings", [{id:"protection",level:4},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§5Pantalones del Dios Wither§r");
           world.sendMessage(`\n§5§l[LOGRO DESBLOQUEADO]§r\n§f${attacker.name} §7ha derrotado al Wither Boss y recibe los §5Pantalones del Dios Wither §7+ §e1 Estrella del Nether Extra §7+ §a64 Bloques de Esmeralda!\n`);
+          sendDiscordEvent("public", "Wither Boss Derrotado", `**${attacker.name}** ha derrotado al Wither Boss y desbloqueo el titulo **[Dios Wither]**!`, 7419530);
         } else {
           // Repeatable Boss Loop: 1 Netherite Ingot + 200L XP
           attacker.runCommandAsync("xp 200L @s");
@@ -886,6 +998,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           givePreEnchantedItem(attacker, "minecraft:trident", [{id:"channeling",level:1},{id:"loyalty",level:3},{id:"impaling",level:5},{id:"unbreaking",level:3},{id:"mending",level:1}], "§bTridente de Poseidón§r");
           givePreEnchantedItem(attacker, "minecraft:netherite_helmet", [{id:"protection",level:4},{id:"respiration",level:3},{id:"aqua_affinity",level:1},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§bCasco del Rey Poseidón§r");
           world.sendMessage(`\n§b§l[LOGRO DESBLOQUEADO]§r\n§f${attacker.name} §7ha derrotado al Guardián Anciano y recibe el §bTridente de Poseidón §7+ §bCasco del Rey Poseidón §7+ §a64 Bloques de Esmeralda!\n`);
+          sendDiscordEvent("public", "Guardian Anciano Derrotado", `**${attacker.name}** ha derrotado al Guardian Anciano y desbloqueo el titulo **[Rey Poseidon]**!`, 3447003);
         } else {
           // Repeatable Boss Loop: 1 Netherite Ingot + 200L XP
           attacker.runCommandAsync("xp 200L @s");
@@ -1171,6 +1284,12 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
         `§c${event.player.name} §7rompio un bloque ${npcTagText}\n` +
         `§8Coordenadas: X:${bx} Y:${by} Z:${bz}\n`
       );
+      sendDiscordEvent(
+        "staff",
+        "Alerta Zona Protegida NPC",
+        `**${event.player.name}** rompio un bloque ${npcTagText}\nCoords: \`X:${bx} Y:${by} Z:${bz}\``,
+        15158332
+      );
 
       // Play alarm sound to all players
       for (const p of world.getAllPlayers()) {
@@ -1363,15 +1482,12 @@ system.runInterval(() => {
         if (player.hasTag("activar_hora_doble") || player.hasTag("activar_doble_xp")) {
           player.removeTag("activar_hora_doble");
           player.removeTag("activar_doble_xp");
-          world.setDynamicProperty("evento_doble_xp", true);
-          world.sendMessage(`\n§6§l===========================================§r\n§e§l[¡GRAN FESTIVAL DE LA VILLA ACTIVADO!]§r\n§f¡Se ha activado el evento de §eDOBLE ESMERALDAS Y DOBLE XP §fen todas las misiones y contratos!\n§6===========================================§r\n`);
-          for (const p of world.getAllPlayers()) {
-            try {
-              p.onScreenDisplay.setTitle("§6§l[DOBLE XP & ESMERALDAS]§r");
-              p.onScreenDisplay.setSubtitle("§e¡Gran Festival Activado!");
-              p.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.0 });
-            } catch (e) {}
-          }
+          setDoubleEvent(true);
+        }
+        if (player.hasTag("desactivar_hora_doble") || player.hasTag("desactivar_doble_xp")) {
+          player.removeTag("desactivar_hora_doble");
+          player.removeTag("desactivar_doble_xp");
+          setDoubleEvent(false);
         }
 
         // --- SELECTOR DE TÍTULO SOBRE LA CABEZA VIA TAGS ---
@@ -1490,22 +1606,13 @@ system.runInterval(() => {
         if (player.hasTag("activar_luna_roja") || player.hasTag("activar_eclipse")) {
           player.removeTag("activar_luna_roja");
           player.removeTag("activar_eclipse");
-          world.setDynamicProperty("evento_luna_roja", true);
-          world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡ECLIPSE DE LUNA ROJA ACTIVADO!]§r\n§f¡Un Administrador ha invocado el Eclipse Nocturno! Las criaturas obtienen Fuerza y Velocidad, otorgando Doble XP y Esmeraldas.\n§c===========================================§r\n`);
-          for (const p of world.getAllPlayers()) {
-            try {
-              p.onScreenDisplay.setTitle("§c§l[LUNA ROJA EN CURSO]§r");
-              p.onScreenDisplay.setSubtitle("§4¡Furia de las Sombras!");
-              p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.8 });
-            } catch (e) {}
-          }
+          setRedMoonEclipse(true);
         }
 
         if (player.hasTag("desactivar_luna_roja") || player.hasTag("desactivar_eclipse")) {
           player.removeTag("desactivar_luna_roja");
           player.removeTag("desactivar_eclipse");
-          world.setDynamicProperty("evento_luna_roja", false);
-          world.sendMessage(`\n§a§l[ECLIPSE FINALIZADO]§r §7El sol vuelve a brillar y la Luna Roja se ha disipado.\n`);
+          setRedMoonEclipse(false);
         }
 
         // --- PRE-GENERADOR DE CHUNKS (SOLO ADMIN/OP) ---
@@ -1838,6 +1945,11 @@ system.runInterval(() => {
 
       // --- RED MOON ECLIPSE MOB BUFFS & VISUAL ATMOSPHERE ---
       if (isRedMoonEclipseActive()) {
+        // Apply official crimson Red Moon Fog (VillaEsmeralda_RP)
+        if (!redMoonFogPlayers.has(player.id)) {
+          redMoonFogPlayers.add(player.id);
+          player.runCommandAsync("fog @s push villa:red_moon_fog villa_red_moon").catch(() => {});
+        }
         const isPhase2 = isRedMoonPhase2Active();
         const speedAmp = isPhase2 ? 4 : 2;     // Speed V vs Speed III (Súper veloz)
         const strengthAmp = isPhase2 ? 3 : 1;  // Strength IV vs Strength II
@@ -1869,6 +1981,9 @@ system.runInterval(() => {
             }
           }
         } catch (e) {}
+      } else if (redMoonFogPlayers.has(player.id)) {
+        redMoonFogPlayers.delete(player.id);
+        player.runCommandAsync("fog @s remove villa_red_moon").catch(() => {});
       }
 
     } catch (e) {}
@@ -2633,24 +2748,72 @@ world.beforeEvents.itemUse.subscribe((event) => {
 // Opens Main Menu -> Titles Selector or Land Claims Manager
 // ============================================================
 
+function jailPlayerFromHub(admin, target, levelTag) {
+  try {
+    if (!target || !target.isValid()) return;
+    for (const tag of Object.keys(PRISON_CONFIG.levels)) {
+      target.removeTag(tag);
+    }
+    target.addTag(levelTag);
+    if (admin && admin.isValid()) {
+      admin.sendMessage(`§e[PRISION] Se asigno ${levelTag} a ${target.name}.`);
+    }
+    sendDiscordEvent("staff", "Jugador Enviado a Prision", `Admin: **${admin?.name || "Consola"}**\nRecluso: **${target.name}**\nNivel: ${levelTag}`, 15158332);
+  } catch (e) {}
+}
+
+function releasePlayerFromHub(admin, target) {
+  try {
+    if (!target || !target.isValid()) return;
+    for (const tag of Object.keys(PRISON_CONFIG.levels)) {
+      target.removeTag(tag);
+    }
+    target.removeTag("ignorar_escribano");
+    target.setDynamicProperty("jailed_active", false);
+    target.setDynamicProperty("jail_rewarding", false);
+    try {
+      const dim = world.getDimension("overworld");
+      target.setSpawnPoint({ dimension: dim, location: PRISON_CONFIG.releaseLoc });
+      target.teleport(PRISON_CONFIG.releaseLoc);
+    } catch (e) {}
+    target.sendMessage("§a[PRISION] Has sido liberado por administracion.");
+    if (admin && admin.isValid()) {
+      admin.sendMessage(`§a[PRISION] ${target.name} ha sido liberado.`);
+    }
+  } catch (e) {}
+}
+
 function openClockMainMenu(player) {
   try {
     if (!player || !player.isValid()) return;
 
     const statusBadge = getPlaytimeStatusBadge(player.name);
-    const isVipAdmin = canManageVip(player);
+    const isAdmin = canManageVip(player);
 
     const form = new ActionFormData();
     form.title("§6[MENU PRINCIPAL DE LA VILLA]§r");
     form.body(`§f¡Hola, §e${player.name}§f!\n${statusBadge}\n§7Usa este menu para personalizar tu titulo o gestionar tus parcelas protegidas.`);
 
-    form.button("§e[Titulos] §fSelector de Titulos");
-    form.button("§a[Parcelas] §fGestion de Parcelas Protegidas");
-    form.button("§b[Perfil] §fVer Estadisticas");
-    if (isVipAdmin) {
-      form.button("§6[Admin] §fGestion de Pagos (30m)");
+    form.button("§e[Titulos] §fSelector de Titulos", "textures/items/name_tag");
+    form.button("§a[Parcelas] §fGestion de Parcelas Protegidas", "textures/items/soul_lantern");
+    form.button("§b[Perfil] §fVer Estadisticas", "textures/items/book_writable");
+    if (isAdmin) {
+      form.button("§6[Panel de Administracion]", "textures/items/nether_star");
     }
-    form.button("§c[Cerrar]§r");
+    form.button("§c[Cerrar]§r", "textures/items/barrier");
+
+    const adminCallbacks = {
+      openClockMainMenu,
+      isDoubleEventActive,
+      setDoubleEvent,
+      isRedMoonEclipseActive,
+      setRedMoonEclipse,
+      isRedMoonPhase2Active,
+      setRedMoonFuria,
+      prisonLevels: PRISON_CONFIG.levels,
+      jailPlayer: jailPlayerFromHub,
+      releasePlayer: releasePlayerFromHub
+    };
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
@@ -2661,8 +2824,8 @@ function openClockMainMenu(player) {
         openMyClaimsMenu(player);
       } else if (res.selection === 2) {
         player.addTag("ver_perfil");
-      } else if (isVipAdmin && res.selection === 3) {
-        openAdminVipMenu(player);
+      } else if (isAdmin && res.selection === 3) {
+        openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});
   } catch (e) {}
@@ -3022,1065 +3185,3 @@ world.beforeEvents.explosion.subscribe((event) => {
     }
   } catch (e) {}
 });
-
-// ============================================================
-// CHUNK PRE-GENERATOR (SPIRAL, PERSISTENT, ADAPTIVE THROTTLE)
-// Controlled via /tag @s add pregen_* or Console scriptevent:
-//   scriptevent villa:pregen start [radius] [centerX] [centerZ]
-//   scriptevent villa:pregen status | pause | resume | stop
-// ============================================================
-
-const PREGEN_STATE_KEY = "villa_pregen_state";
-const PREGEN_AREA_NAME = "pregen_ve";
-const PREGEN_STEP_BLOCKS = 96; // 6x6 chunks = 36 chunks per step (under 100-chunk tickingarea limit)
-const PREGEN_MIN_RADIUS = 200;
-const PREGEN_MAX_RADIUS = 5000;
-
-let pregenRuntime = null;
-let pregenInitialized = false;
-let pregenLastReportedPct = -1;
-
-function getSpiralOffset(n) {
-  if (n <= 0) return { gx: 0, gz: 0 };
-  const k = Math.ceil((Math.sqrt(n + 1) - 1) / 2);
-  const ringStart = (2 * k - 1) * (2 * k - 1);
-  const pos = n - ringStart;
-  const sideLen = 2 * k;
-  const side = Math.floor(pos / sideLen);
-  const offset = pos % sideLen;
-  if (side === 0) return { gx: k, gz: -k + 1 + offset };
-  if (side === 1) return { gx: k - 1 - offset, gz: k };
-  if (side === 2) return { gx: -k, gz: k - 1 - offset };
-  return { gx: -k + 1 + offset, gz: -k };
-}
-
-function getPregenState() {
-  try {
-    const raw = world.getDynamicProperty(PREGEN_STATE_KEY);
-    if (typeof raw !== "string" || raw.length === 0) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.stepIndex !== "number" || typeof parsed.totalSteps !== "number") {
-      return null;
-    }
-    return parsed;
-  } catch (e) {
-    return null;
-  }
-}
-
-function savePregenState(state) {
-  try {
-    world.setDynamicProperty(PREGEN_STATE_KEY, state ? JSON.stringify(state) : undefined);
-  } catch (e) {}
-}
-
-function getPregenDimension(dimId) {
-  try {
-    return world.getDimension(dimId || "overworld");
-  } catch (e) {
-    return world.getDimension("overworld");
-  }
-}
-
-function clearPregenTickingArea(dimId) {
-  try {
-    const dim = getPregenDimension(dimId);
-    dim.runCommandAsync(`tickingarea remove ${PREGEN_AREA_NAME}`).catch(() => {});
-  } catch (e) {}
-}
-
-function notifyPregen(msg) {
-  try {
-    console.warn(msg.replace(/§./g, ""));
-  } catch (e) {}
-  try {
-    for (const p of world.getAllPlayers()) {
-      try {
-        let isAdmin = p.hasTag("admin") || p.hasTag("op") || p.hasTag("admin_logged");
-        if (!isAdmin) {
-          try { isAdmin = Boolean(p.isOp && p.isOp()); } catch (e) {}
-        }
-        if (isAdmin) p.sendMessage(msg);
-      } catch (e) {}
-    }
-  } catch (e) {}
-}
-
-function ensurePregenLoaded() {
-  if (!pregenInitialized) {
-    pregenInitialized = true;
-    pregenRuntime = getPregenState();
-    pregenLastReportedPct = -1;
-    if (!pregenRuntime || !pregenRuntime.running) {
-      clearPregenTickingArea(pregenRuntime ? pregenRuntime.dimId : "overworld");
-    }
-  }
-}
-
-function formatPregenEtaMinutes(state) {
-  const remainingSteps = Math.max(0, state.totalSteps - state.stepIndex);
-  const hasPlayers = world.getAllPlayers().length > 0;
-  const secsPerStep = hasPlayers ? 4 : 2;
-  const mins = Math.ceil((remainingSteps * secsPerStep) / 60);
-  return { mins, hasPlayers };
-}
-
-function startPregen(radiusBlocks, centerX, centerZ, dimId = "overworld") {
-  ensurePregenLoaded();
-  const parsedRadius = Number.isFinite(Number(radiusBlocks)) ? Number(radiusBlocks) : 2500;
-  const radius = Math.max(PREGEN_MIN_RADIUS, Math.min(PREGEN_MAX_RADIUS, Math.floor(parsedRadius)));
-  const cxRaw = Number.isFinite(Number(centerX)) ? Number(centerX) : 0;
-  const czRaw = Number.isFinite(Number(centerZ)) ? Number(centerZ) : 0;
-  const alignedX = Math.floor(cxRaw / 16) * 16;
-  const alignedZ = Math.floor(czRaw / 16) * 16;
-  const maxRing = Math.max(1, Math.ceil(radius / PREGEN_STEP_BLOCKS));
-  const totalSteps = (2 * maxRing + 1) * (2 * maxRing + 1);
-  const totalChunks = totalSteps * 36;
-  const targetDim = dimId || "overworld";
-
-  clearPregenTickingArea(pregenRuntime ? pregenRuntime.dimId : targetDim);
-
-  pregenRuntime = {
-    running: true,
-    dimId: targetDim,
-    centerX: alignedX,
-    centerZ: alignedZ,
-    radius,
-    maxRing,
-    stepIndex: 0,
-    totalSteps,
-    phase: 0,
-    waitTicks: 0,
-    startedAt: Date.now()
-  };
-  pregenLastReportedPct = 0;
-  savePregenState(pregenRuntime);
-
-  const etaEmptyMin = Math.ceil((totalSteps * 2) / 60);
-  const etaPlayersMin = Math.ceil((totalSteps * 4) / 60);
-  notifyPregen(
-    `§a[PREGEN] Iniciado en espiral | Radio: §e${radius}m §a| Centro: §e(${alignedX}, ${alignedZ}) §a| Bloques: §e${totalSteps} §7(${totalChunks} chunks) §a| Est.: ~${etaEmptyMin} min vacío / ~${etaPlayersMin} min con jugadores.`
-  );
-}
-
-function pausePregen() {
-  ensurePregenLoaded();
-  if (!pregenRuntime) {
-    notifyPregen("§e[PREGEN] No hay ninguna pre-generacion activa para pausar.");
-    return;
-  }
-  if (!pregenRuntime.running) {
-    notifyPregen("§e[PREGEN] La pre-generacion ya esta pausada.");
-    return;
-  }
-  pregenRuntime.running = false;
-  pregenRuntime.phase = 0;
-  pregenRuntime.waitTicks = 0;
-  savePregenState(pregenRuntime);
-  clearPregenTickingArea(pregenRuntime.dimId);
-  const pct = ((pregenRuntime.stepIndex / pregenRuntime.totalSteps) * 100).toFixed(1);
-  notifyPregen(`§e[PREGEN] Pausado en ${pct}% (${pregenRuntime.stepIndex}/${pregenRuntime.totalSteps}). Usa pregen_reanudar o scriptevent villa:pregen resume.`);
-}
-
-function resumePregen() {
-  ensurePregenLoaded();
-  if (!pregenRuntime || pregenRuntime.stepIndex >= pregenRuntime.totalSteps) {
-    notifyPregen("§e[PREGEN] No hay ninguna pre-generacion pausada para reanudar.");
-    return;
-  }
-  if (pregenRuntime.running) {
-    notifyPregen("§e[PREGEN] La pre-generacion ya esta en curso.");
-    return;
-  }
-  pregenRuntime.running = true;
-  pregenRuntime.phase = 0;
-  pregenRuntime.waitTicks = 0;
-  savePregenState(pregenRuntime);
-  const pct = ((pregenRuntime.stepIndex / pregenRuntime.totalSteps) * 100).toFixed(1);
-  notifyPregen(`§a[PREGEN] Reanudado desde ${pct}% (${pregenRuntime.stepIndex}/${pregenRuntime.totalSteps}).`);
-}
-
-function stopPregen() {
-  ensurePregenLoaded();
-  clearPregenTickingArea(pregenRuntime ? pregenRuntime.dimId : "overworld");
-  pregenRuntime = null;
-  pregenLastReportedPct = -1;
-  savePregenState(null);
-  notifyPregen("§c[PREGEN] Pre-generacion cancelada y area temporal eliminada.");
-}
-
-function reportPregenStatus(targetPlayer) {
-  ensurePregenLoaded();
-  let msg = "";
-  if (!pregenRuntime) {
-    msg = "§7[PREGEN] Estado: §fINACTIVO§7. Inicia con /tag @s add pregen_2500 o scriptevent villa:pregen start 2500 0 0.";
-  } else {
-    const statusLabel = pregenRuntime.running ? "§aEN CURSO" : "§ePAUSADO";
-    const pct = ((pregenRuntime.stepIndex / pregenRuntime.totalSteps) * 100).toFixed(1);
-    const { gx, gz } = getSpiralOffset(Math.min(pregenRuntime.stepIndex, Math.max(0, pregenRuntime.totalSteps - 1)));
-    const x1 = pregenRuntime.centerX + gx * PREGEN_STEP_BLOCKS;
-    const z1 = pregenRuntime.centerZ + gz * PREGEN_STEP_BLOCKS;
-    const { mins, hasPlayers } = formatPregenEtaMinutes(pregenRuntime);
-    const throttleText = hasPlayers ? "Lento (jugadores online)" : "Rapido (servidor vacio)";
-    msg = `§b[PREGEN] Estado: ${statusLabel} §7| Progreso: §e${pct}% §7(${pregenRuntime.stepIndex}/${pregenRuntime.totalSteps}) | Coords: §f(${x1}, ${z1}) §7| Modo: §f${throttleText} §7| ETA: §e~${mins} min`;
-  }
-
-  if (targetPlayer && typeof targetPlayer.sendMessage === "function") {
-    try { targetPlayer.sendMessage(msg); } catch (e) {}
-  } else {
-    notifyPregen(msg);
-  }
-}
-
-system.runInterval(() => {
-  try {
-    ensurePregenLoaded();
-    const state = pregenRuntime;
-    if (!state || !state.running) return;
-
-    if (state.stepIndex >= state.totalSteps) {
-      clearPregenTickingArea(state.dimId);
-      const finishedTotal = state.totalSteps;
-      const finishedRadius = state.radius;
-      pregenRuntime = null;
-      pregenLastReportedPct = -1;
-      savePregenState(null);
-      notifyPregen(`§a§l[PREGEN COMPLETADO]§r §fSe pre-generaron §e${finishedTotal} bloques §7(${finishedTotal * 36} chunks) en un radio de §e${finishedRadius}m§f!`);
-      return;
-    }
-
-    const dim = getPregenDimension(state.dimId);
-    const { gx, gz } = getSpiralOffset(state.stepIndex);
-    const x1 = state.centerX + gx * PREGEN_STEP_BLOCKS;
-    const z1 = state.centerZ + gz * PREGEN_STEP_BLOCKS;
-    const x2 = x1 + PREGEN_STEP_BLOCKS - 1;
-    const z2 = z1 + PREGEN_STEP_BLOCKS - 1;
-    const requiredWaitTicks = world.getAllPlayers().length > 0 ? 3 : 1;
-
-    if (state.phase === 0) {
-      try {
-        dim.runCommandAsync(`tickingarea remove ${PREGEN_AREA_NAME}`).catch(() => {});
-        dim.runCommandAsync(`tickingarea add ${x1} 0 ${z1} ${x2} 0 ${z2} ${PREGEN_AREA_NAME} true`).catch(() => {});
-      } catch (e) {}
-      state.phase = 1;
-      state.waitTicks = 0;
-      return;
-    }
-
-    state.waitTicks = (state.waitTicks || 0) + 1;
-    let loaded = false;
-    try {
-      const blk = dim.getBlock({ x: x1 + 48, y: 64, z: z1 + 48 });
-      loaded = Boolean(blk);
-    } catch (e) {
-      loaded = false;
-    }
-
-    if (state.waitTicks >= requiredWaitTicks && (loaded || state.waitTicks >= requiredWaitTicks + 3)) {
-      try {
-        dim.runCommandAsync(`tickingarea remove ${PREGEN_AREA_NAME}`).catch(() => {});
-      } catch (e) {}
-
-      state.stepIndex++;
-      state.phase = 0;
-      state.waitTicks = 0;
-
-      const isDone = state.stepIndex >= state.totalSteps;
-      if (state.stepIndex % 10 === 0 || isDone) {
-        savePregenState(state);
-      }
-
-      const pctFloat = (state.stepIndex / state.totalSteps) * 100;
-      const pctBucket = Math.floor(pctFloat / 5) * 5;
-      if (isDone) {
-        clearPregenTickingArea(state.dimId);
-        const finishedTotal = state.totalSteps;
-        const finishedRadius = state.radius;
-        pregenRuntime = null;
-        pregenLastReportedPct = -1;
-        savePregenState(null);
-        notifyPregen(`§a§l[PREGEN COMPLETADO]§r §fSe pre-generaron §e${finishedTotal} bloques §7(${finishedTotal * 36} chunks) en un radio de §e${finishedRadius}m§f!`);
-      } else if (pctBucket > pregenLastReportedPct || state.stepIndex % 50 === 0) {
-        if (pctBucket > pregenLastReportedPct) pregenLastReportedPct = pctBucket;
-        const { mins } = formatPregenEtaMinutes(state);
-        notifyPregen(`§b[PREGEN] §e${pctFloat.toFixed(1)}% §7(${state.stepIndex}/${state.totalSteps}) | Coords: (${x1}, ${z1}) | ETA: ~${mins} min`);
-      }
-    }
-  } catch (e) {}
-}, 20);
-
-system.afterEvents.scriptEventReceive.subscribe((event) => {
-  try {
-    if (event.id !== "villa:pregen") return;
-    const rawMsg = (event.message || "").trim();
-    if (!rawMsg) {
-      reportPregenStatus(null);
-      return;
-    }
-
-    const parts = rawMsg.split(/\s+/);
-    const action = (parts[0] || "").toLowerCase();
-
-    if (action === "start" || action === "iniciar") {
-      const radius = parts.length >= 2 ? Number(parts[1]) : 2500;
-      const src = event.sourceEntity;
-      const defaultX = src && src.location ? src.location.x : 0;
-      const defaultZ = src && src.location ? src.location.z : 0;
-      const defaultDim = src && src.dimension ? src.dimension.id : "overworld";
-      const cx = parts.length >= 3 ? Number(parts[2]) : defaultX;
-      const cz = parts.length >= 4 ? Number(parts[3]) : defaultZ;
-      startPregen(radius, cx, cz, defaultDim);
-    } else if (action === "pause" || action === "pausar") {
-      pausePregen();
-    } else if (action === "resume" || action === "reanudar") {
-      resumePregen();
-    } else if (action === "status" || action === "estado") {
-      reportPregenStatus(null);
-    } else if (action === "stop" || action === "cancelar") {
-      stopPregen();
-    } else {
-      notifyPregen("§e[PREGEN] Uso: scriptevent villa:pregen <start [radio] [x] [z] | status | pause | resume | stop>");
-    }
-  } catch (e) {}
-});
-
-// ============================================================
-// MONTHLY PAID MEMBERSHIP (VIP) & 30-MIN DAILY PLAYTIME LIMIT
-// - Cycle resets on the 16th of each month at 12:00 AM (UTC-4)
-// - Daily 30-min quota resets every day at 12:00 AM (UTC-4)
-// - Warnings at 15m, 20m, 25m played (+1m final & 10s countdown)
-// - Managed via Clock HUD (Admin) or Console scriptevent villa:vip
-// ============================================================
-
-const PLAYTIME_CONFIG_KEY = "villa_playtime_config";
-const PLAYTIME_DAILY_KEY = "villa_playtime_daily";
-const PLAYTIME_LIMIT_SECONDS = 1800; // 30 minutes
-const PLAYTIME_UTC_OFFSET_MS = -4 * 60 * 60 * 1000; // UTC-4
-const PLAYTIME_OWNER_NAMES = new Set(["teoremasine", "amerot3665"]);
-const PLAYTIME_MANAGERS = new Set(["teoremasine", "amerot3665", "gllysel5913"]);
-const INITIAL_PAID_VIPS = ["teoremasine", "amerot3665", "mmg4054", "RoyAVL14", "danix2410", "Gllysel5913"];
-const PLAYTIME_KICK_REASON = "Tu tiempo gratuito de 30 min por hoy terminó. Vuelve mañana a las 12:00 AM o colabora en Discord para acceso ilimitado 24/7.";
-
-let playtimeConfigCache = null;
-let playtimeDailyCache = null;
-let playtimeLoaded = false;
-let playtimeTickCounter = 0;
-const playtimeKickCooldown = new Map(); // lowerName -> timestamp ms
-
-function pad2(n) {
-  return n < 10 ? `0${n}` : `${n}`;
-}
-
-function getUtc4DateParts(nowMs = Date.now()) {
-  const d = new Date(nowMs + PLAYTIME_UTC_OFFSET_MS);
-  return {
-    year: d.getUTCFullYear(),
-    month: d.getUTCMonth() + 1,
-    day: d.getUTCDate(),
-    hour: d.getUTCHours(),
-    minute: d.getUTCMinutes(),
-    second: d.getUTCSeconds()
-  };
-}
-
-function getDailyDateKey(nowMs = Date.now()) {
-  const p = getUtc4DateParts(nowMs);
-  return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
-}
-
-function getBillingCycleKey(nowMs = Date.now()) {
-  const p = getUtc4DateParts(nowMs);
-  if (p.day >= 16) {
-    return `${p.year}-${pad2(p.month)}-16`;
-  }
-  const prevYear = p.month === 1 ? p.year - 1 : p.year;
-  const prevMonth = p.month === 1 ? 12 : p.month - 1;
-  return `${prevYear}-${pad2(prevMonth)}-16`;
-}
-
-function getNextMonthlyResetLabel(nowMs = Date.now()) {
-  const p = getUtc4DateParts(nowMs);
-  if (p.day >= 16) {
-    const nextYear = p.month === 12 ? p.year + 1 : p.year;
-    const nextMonth = p.month === 12 ? 1 : p.month + 1;
-    return `16/${pad2(nextMonth)}/${nextYear}`;
-  }
-  return `16/${pad2(p.month)}/${p.year}`;
-}
-
-function savePlaytimeConfig(cfg) {
-  try {
-    world.setDynamicProperty(PLAYTIME_CONFIG_KEY, JSON.stringify(cfg));
-  } catch (e) {}
-}
-
-function savePlaytimeDaily(daily) {
-  try {
-    world.setDynamicProperty(PLAYTIME_DAILY_KEY, JSON.stringify(daily));
-  } catch (e) {}
-}
-
-function ensurePlaytimeLoaded() {
-  if (playtimeLoaded && playtimeConfigCache && playtimeDailyCache) return;
-  playtimeLoaded = true;
-
-  try {
-    const rawCfg = world.getDynamicProperty(PLAYTIME_CONFIG_KEY);
-    if (typeof rawCfg === "string" && rawCfg.length > 0) {
-      const parsed = JSON.parse(rawCfg);
-      if (parsed && Array.isArray(parsed.vipList) && typeof parsed.billingCycle === "string") {
-        playtimeConfigCache = {
-          enabled: parsed.enabled !== false,
-          billingCycle: parsed.billingCycle,
-          vipList: parsed.vipList,
-          previousVipList: Array.isArray(parsed.previousVipList) ? parsed.previousVipList : []
-        };
-      }
-    }
-  } catch (e) {}
-
-  if (!playtimeConfigCache) {
-    playtimeConfigCache = {
-      enabled: true,
-      billingCycle: getBillingCycleKey(),
-      vipList: [...INITIAL_PAID_VIPS],
-      previousVipList: []
-    };
-    savePlaytimeConfig(playtimeConfigCache);
-  }
-
-  const todayKey = getDailyDateKey();
-  try {
-    const rawDaily = world.getDynamicProperty(PLAYTIME_DAILY_KEY);
-    if (typeof rawDaily === "string" && rawDaily.length > 0) {
-      const parsedDaily = JSON.parse(rawDaily);
-      if (parsedDaily && parsedDaily.dateKey === todayKey && parsedDaily.usage && typeof parsedDaily.usage === "object") {
-        playtimeDailyCache = parsedDaily;
-      }
-    }
-  } catch (e) {}
-
-  if (!playtimeDailyCache) {
-    playtimeDailyCache = {
-      dateKey: todayKey,
-      usage: {}
-    };
-    savePlaytimeDaily(playtimeDailyCache);
-  }
-}
-
-function notifyVipConsole(msg) {
-  try {
-    console.warn(msg.replace(/§./g, ""));
-  } catch (e) {}
-}
-
-function findOnlinePlayerByName(name) {
-  const lower = String(name || "").toLowerCase();
-  for (const p of world.getAllPlayers()) {
-    try {
-      if (p.isValid() && p.name.toLowerCase() === lower) return p;
-    } catch (e) {}
-  }
-  return null;
-}
-
-function cleanGamertag(raw) {
-  return String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
-}
-
-function formatMinutesSeconds(sec) {
-  const clamped = Math.max(0, Math.floor(sec));
-  const m = Math.floor(clamped / 60);
-  const s = clamped % 60;
-  return `${m}m ${pad2(s)}s`;
-}
-
-function checkPlaytimeRollovers() {
-  ensurePlaytimeLoaded();
-  const currentCycle = getBillingCycleKey();
-  if (playtimeConfigCache.billingCycle !== currentCycle) {
-    const nonOwners = playtimeConfigCache.vipList.filter(
-      (n) => !PLAYTIME_OWNER_NAMES.has(String(n).toLowerCase())
-    );
-    if (nonOwners.length > 0) {
-      playtimeConfigCache.previousVipList = nonOwners;
-    }
-    playtimeConfigCache.vipList = ["teoremasine", "amerot3665"];
-    playtimeConfigCache.billingCycle = currentCycle;
-    savePlaytimeConfig(playtimeConfigCache);
-
-    const msg = `§6§l[CORTE MENSUAL - DIA 16]§r §fNuevo ciclo mensual (§e${currentCycle}§f). La lista de pagados se ha reiniciado. Confirma tu pago con administracion para recuperar acceso ilimitado.`;
-    notifyVipConsole(msg);
-    try {
-      world.sendMessage(`\n${msg}\n`);
-    } catch (e) {}
-  }
-
-  const todayKey = getDailyDateKey();
-  if (playtimeDailyCache.dateKey !== todayKey) {
-    playtimeDailyCache = {
-      dateKey: todayKey,
-      usage: {}
-    };
-    playtimeKickCooldown.clear();
-    savePlaytimeDaily(playtimeDailyCache);
-
-    for (const p of world.getAllPlayers()) {
-      try {
-        if (p.isValid() && !isPlayerPaidVip(p.name)) {
-          p.sendMessage("§a[TIEMPO DIARIO] §fEs medianoche (12:00 AM). Tus 30 minutos gratuitos diarios se han reiniciado.");
-        }
-      } catch (e) {}
-    }
-  }
-}
-
-function canManageVip(player) {
-  try {
-    if (!player || !player.name) return false;
-    return PLAYTIME_MANAGERS.has(player.name.toLowerCase()) || player.hasTag("admin_vip");
-  } catch (e) {
-    return false;
-  }
-}
-
-function isPlayerPaidVip(name) {
-  ensurePlaytimeLoaded();
-  const lower = String(name || "").toLowerCase();
-  if (PLAYTIME_OWNER_NAMES.has(lower)) return true;
-  return playtimeConfigCache.vipList.some((v) => String(v).toLowerCase() === lower);
-}
-
-function getOrCreateDailyRecord(playerName) {
-  ensurePlaytimeLoaded();
-  const lower = String(playerName || "").toLowerCase();
-  let rec = playtimeDailyCache.usage[lower];
-  if (!rec || typeof rec !== "object") {
-    rec = {
-      name: playerName,
-      seconds: 0,
-      warned15: false,
-      warned20: false,
-      warned25: false,
-      warned29: false
-    };
-    playtimeDailyCache.usage[lower] = rec;
-  } else {
-    rec.name = playerName;
-  }
-  return rec;
-}
-
-function getPlaytimeStatusBadge(playerName) {
-  ensurePlaytimeLoaded();
-  checkPlaytimeRollovers();
-  if (!playtimeConfigCache.enabled) {
-    return "§7[Limite 30m: Pausado]";
-  }
-  if (isPlayerPaidVip(playerName)) {
-    return "§a[Membresia: PAGADO - Ilimitado]";
-  }
-  const rec = getOrCreateDailyRecord(playerName);
-  const rem = Math.max(0, PLAYTIME_LIMIT_SECONDS - rec.seconds);
-  return `§e[Membresia: Gratuito - Restan ${formatMinutesSeconds(rem)} hoy]`;
-}
-
-function addVipPlayer(rawName) {
-  ensurePlaytimeLoaded();
-  const name = cleanGamertag(rawName);
-  if (!name) return { ok: false, msg: "§c[PAGOS] Gamertag invalido." };
-
-  const lower = name.toLowerCase();
-  const exists = playtimeConfigCache.vipList.some((v) => String(v).toLowerCase() === lower);
-  if (exists) {
-    return { ok: false, msg: `§e[PAGOS] ${name} ya estaba en la lista de PAGADOS.` };
-  }
-
-  playtimeConfigCache.vipList.push(name);
-  savePlaytimeConfig(playtimeConfigCache);
-  playtimeKickCooldown.delete(lower);
-
-  const online = findOnlinePlayerByName(name);
-  if (online) {
-    try {
-      online.sendMessage("§a[MEMBRESIA] §fTu pago ha sido confirmado. Ahora tienes acceso ilimitado 24/7.");
-      online.playSound("random.levelup", { volume: 1.0, pitch: 1.2 });
-    } catch (e) {}
-  }
-
-  const msg = `§a[PAGOS] ${name} agregado a PAGADOS (acceso ilimitado).`;
-  notifyVipConsole(msg);
-  return { ok: true, msg };
-}
-
-function removeVipPlayer(rawName) {
-  ensurePlaytimeLoaded();
-  const name = cleanGamertag(rawName);
-  if (!name) return { ok: false, msg: "§c[PAGOS] Gamertag invalido." };
-
-  const lower = name.toLowerCase();
-  if (PLAYTIME_OWNER_NAMES.has(lower)) {
-    return { ok: false, msg: `§c[PAGOS] No se puede quitar al propietario (${name}).` };
-  }
-
-  const prevLen = playtimeConfigCache.vipList.length;
-  playtimeConfigCache.vipList = playtimeConfigCache.vipList.filter((v) => String(v).toLowerCase() !== lower);
-  if (playtimeConfigCache.vipList.length === prevLen) {
-    return { ok: false, msg: `§e[PAGOS] ${name} no estaba en la lista de PAGADOS.` };
-  }
-
-  savePlaytimeConfig(playtimeConfigCache);
-  const online = findOnlinePlayerByName(name);
-  if (online) {
-    try {
-      online.sendMessage("§e[MEMBRESIA] §fTu acceso ha pasado a modo gratuito (30 minutos diarios).");
-    } catch (e) {}
-  }
-
-  const msg = `§e[PAGOS] ${name} removido de PAGADOS (ahora tiene limite de 30m/dia).`;
-  notifyVipConsole(msg);
-  return { ok: true, msg };
-}
-
-function resetPlayerDailyQuota(rawName) {
-  ensurePlaytimeLoaded();
-  const name = cleanGamertag(rawName);
-  if (!name) return { ok: false, msg: "§c[PAGOS] Gamertag invalido." };
-
-  const lower = name.toLowerCase();
-  playtimeDailyCache.usage[lower] = {
-    name,
-    seconds: 0,
-    warned15: false,
-    warned20: false,
-    warned25: false,
-    warned29: false
-  };
-  savePlaytimeDaily(playtimeDailyCache);
-  playtimeKickCooldown.delete(lower);
-
-  const online = findOnlinePlayerByName(name);
-  if (online) {
-    try {
-      online.sendMessage("§a[TIEMPO DIARIO] §fUn administrador ha reiniciado tus 30 minutos gratuitos de hoy.");
-    } catch (e) {}
-  }
-
-  const msg = `§a[PAGOS] Se reiniciaron los 30 minutos diarios de ${name}.`;
-  notifyVipConsole(msg);
-  return { ok: true, msg };
-}
-
-function setPlaytimeEnabled(enabled) {
-  ensurePlaytimeLoaded();
-  playtimeConfigCache.enabled = Boolean(enabled);
-  savePlaytimeConfig(playtimeConfigCache);
-  const msg = playtimeConfigCache.enabled
-    ? "§a[PAGOS] Limite diario de 30 minutos ACTIVADO."
-    : "§e[PAGOS] Limite diario de 30 minutos PAUSADO (acceso libre temporal).";
-  notifyVipConsole(msg);
-  return { ok: true, msg };
-}
-
-function forceMonthlyReset() {
-  ensurePlaytimeLoaded();
-  const nonOwners = playtimeConfigCache.vipList.filter(
-    (n) => !PLAYTIME_OWNER_NAMES.has(String(n).toLowerCase())
-  );
-  if (nonOwners.length > 0) {
-    playtimeConfigCache.previousVipList = nonOwners;
-  }
-  playtimeConfigCache.vipList = ["teoremasine", "amerot3665"];
-  playtimeConfigCache.billingCycle = getBillingCycleKey();
-  savePlaytimeConfig(playtimeConfigCache);
-  playtimeKickCooldown.clear();
-
-  const msg = `§6§l[CORTE MENSUAL MANUAL]§r §fLa lista de pagados ha sido reiniciada. Mes anterior respaldado (${playtimeConfigCache.previousVipList.length} jugadores).`;
-  notifyVipConsole(msg);
-  try {
-    world.sendMessage(`\n${msg}\n`);
-  } catch (e) {}
-  return { ok: true, msg };
-}
-
-function kickPlayerForQuota(player) {
-  try {
-    if (!player || !player.isValid()) return;
-    const lower = player.name.toLowerCase();
-    const now = Date.now();
-    const lastKick = playtimeKickCooldown.get(lower) ?? 0;
-    if (now - lastKick < 15000) return;
-    playtimeKickCooldown.set(lower, now);
-
-    const safeName = player.name.replace(/"/g, "");
-    const dim = world.getDimension("overworld");
-    dim.runCommandAsync(`kick "${safeName}" ${PLAYTIME_KICK_REASON}`).catch(() => {
-      notifyVipConsole(`[PAGOS] No se pudo expulsar a ${safeName}. Verifica que no sea OP en permissions.json (deop "${safeName}").`);
-    });
-  } catch (e) {}
-}
-
-world.afterEvents.playerSpawn.subscribe((event) => {
-  try {
-    if (!event.initialSpawn) return;
-    const player = event.player;
-    if (!player || !player.isValid()) return;
-
-    ensurePlaytimeLoaded();
-    checkPlaytimeRollovers();
-
-    if (!playtimeConfigCache.enabled || isPlayerPaidVip(player.name)) return;
-
-    const rec = getOrCreateDailyRecord(player.name);
-    if (rec.seconds >= PLAYTIME_LIMIT_SECONDS) {
-      system.runTimeout(() => {
-        try {
-          if (player.isValid() && playtimeConfigCache.enabled && !isPlayerPaidVip(player.name)) {
-            kickPlayerForQuota(player);
-          }
-        } catch (e) {}
-      }, 20);
-    } else {
-      const rem = PLAYTIME_LIMIT_SECONDS - rec.seconds;
-      system.runTimeout(() => {
-        try {
-          if (player.isValid() && playtimeConfigCache.enabled && !isPlayerPaidVip(player.name)) {
-            player.sendMessage(`§e[TIEMPO DIARIO] §fModo gratuito: te quedan §a${formatMinutesSeconds(rem)} §fhoy (reinicio 12:00 AM UTC-4).`);
-          }
-        } catch (e) {}
-      }, 40);
-    }
-  } catch (e) {}
-});
-
-world.afterEvents.playerLeave.subscribe(() => {
-  try {
-    if (playtimeLoaded && playtimeDailyCache) {
-      savePlaytimeDaily(playtimeDailyCache);
-    }
-  } catch (e) {}
-});
-
-system.runInterval(() => {
-  try {
-    ensurePlaytimeLoaded();
-    checkPlaytimeRollovers();
-    if (!playtimeConfigCache.enabled) return;
-
-    let anyUnpaidOnline = false;
-    for (const player of world.getAllPlayers()) {
-      try {
-        if (!player || !player.isValid()) continue;
-        if (isPlayerPaidVip(player.name)) continue;
-
-        anyUnpaidOnline = true;
-        const rec = getOrCreateDailyRecord(player.name);
-        rec.seconds++;
-
-        if (rec.seconds >= 900 && !rec.warned15) {
-          rec.warned15 = true;
-          player.sendMessage("§e[TIEMPO DIARIO] §fLlevas §e15 minutos §fjugados hoy. Te quedan §a15 minutos§f.");
-          try { player.playSound("note.pling", { volume: 0.9, pitch: 1.0 }); } catch (e) {}
-          savePlaytimeDaily(playtimeDailyCache);
-        } else if (rec.seconds >= 1200 && !rec.warned20) {
-          rec.warned20 = true;
-          player.sendMessage("§6[TIEMPO DIARIO] §fLlevas §620 minutos §fjugados hoy. Te quedan §e10 minutos§f.");
-          try { player.playSound("note.pling", { volume: 0.9, pitch: 1.1 }); } catch (e) {}
-          savePlaytimeDaily(playtimeDailyCache);
-        } else if (rec.seconds >= 1500 && !rec.warned25) {
-          rec.warned25 = true;
-          player.sendMessage("§c[TIEMPO DIARIO] §fLlevas §c25 minutos §fjugados hoy. Te quedan §c5 minutos§f. Ve poniendote a salvo.");
-          try { player.playSound("note.pling", { volume: 1.0, pitch: 0.9 }); } catch (e) {}
-          savePlaytimeDaily(playtimeDailyCache);
-        } else if (rec.seconds >= 1740 && !rec.warned29) {
-          rec.warned29 = true;
-          player.sendMessage("§c§l[AVISO FINAL]§r §fTe queda §c1 minuto §fde juego gratuito hoy. Guarda tus cosas en un lugar seguro.");
-          try { player.playSound("random.orb", { volume: 1.0, pitch: 0.8 }); } catch (e) {}
-          savePlaytimeDaily(playtimeDailyCache);
-        }
-
-        if (rec.seconds >= 1790 && rec.seconds < PLAYTIME_LIMIT_SECONDS) {
-          const left = PLAYTIME_LIMIT_SECONDS - rec.seconds;
-          try {
-            player.onScreenDisplay.setActionBar(`§c§l[DESCONEXION EN ${left}s] §fPonte a salvo!`);
-          } catch (e) {}
-        }
-
-        if (rec.seconds >= PLAYTIME_LIMIT_SECONDS) {
-          savePlaytimeDaily(playtimeDailyCache);
-          kickPlayerForQuota(player);
-        }
-      } catch (e) {}
-    }
-
-    playtimeTickCounter++;
-    if (anyUnpaidOnline && playtimeTickCounter >= 15) {
-      playtimeTickCounter = 0;
-      savePlaytimeDaily(playtimeDailyCache);
-    }
-  } catch (e) {}
-}, 20);
-
-// --- ADMIN HUD MENUS (PLAIN MOJANG TEXT, NO EMOJIS) ---
-
-function openAdminVipMenu(player) {
-  try {
-    if (!player || !player.isValid() || !canManageVip(player)) return;
-    ensurePlaytimeLoaded();
-    checkPlaytimeRollovers();
-
-    const stateLabel = playtimeConfigCache.enabled ? "§aACTIVO" : "§ePAUSADO";
-    const nextReset = getNextMonthlyResetLabel();
-    const vipText = playtimeConfigCache.vipList.length > 0
-      ? playtimeConfigCache.vipList.join(", ")
-      : "Ninguno";
-
-    const form = new ActionFormData();
-    form.title("§6[GESTION DE PAGOS - 30M]§r");
-    form.body(
-      `§fEstado del limite: ${stateLabel}\n` +
-      `§fCiclo actual: §e${playtimeConfigCache.billingCycle}\n` +
-      `§fProximo corte (dia 16): §b${nextReset}\n` +
-      `§fPagados (${playtimeConfigCache.vipList.length}): §a${vipText}`
-    );
-
-    form.button("§a[+] Marcar como PAGADO (VIP)");
-    form.button("§c[-] Quitar de PAGADOS (30m)");
-    form.button("§b[Ver Tiempos de Hoy / Reiniciar 30m]");
-    form.button("§e[Renovar VIPs del Mes Pasado]");
-    form.button("§d[Pausar / Activar Limite 30m]");
-    form.button("§7[Volver]");
-
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
-      if (res.selection === 0) {
-        openAdminAddVipMenu(player);
-      } else if (res.selection === 1) {
-        openAdminRemoveVipMenu(player);
-      } else if (res.selection === 2) {
-        openAdminDailyUsageMenu(player);
-      } else if (res.selection === 3) {
-        openAdminRenewPrevVipMenu(player);
-      } else if (res.selection === 4) {
-        const result = setPlaytimeEnabled(!playtimeConfigCache.enabled);
-        player.sendMessage(result.msg);
-        openAdminVipMenu(player);
-      } else if (res.selection === 5) {
-        openClockMainMenu(player);
-      }
-    }).catch(() => {});
-  } catch (e) {}
-}
-
-function openAdminAddVipMenu(player) {
-  try {
-    if (!player || !player.isValid() || !canManageVip(player)) return;
-    ensurePlaytimeLoaded();
-
-    const onlineNonVips = world.getAllPlayers().filter((p) => p.isValid() && !isPlayerPaidVip(p.name));
-
-    const form = new ActionFormData();
-    form.title("§6[MARCAR COMO PAGADO]§r");
-    form.body("§fSelecciona un jugador conectado o escribe su Gamertag manualmente:");
-    form.button("§e[Escribir Gamertag Manual]");
-    for (const p of onlineNonVips) {
-      form.button(`§a[+] §f${p.name}`);
-    }
-    form.button("§7[Volver]");
-
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
-      if (res.selection === 0) {
-        const modal = new ModalFormData();
-        modal.title("§6[AGREGAR PAGADO]§r");
-        modal.textField("Gamertag exacto de Minecraft:", "Ej: Steve123");
-        modal.show(player).then((mRes) => {
-          if (mRes.canceled || !mRes.formValues) return;
-          const typed = String(mRes.formValues[0] || "").trim();
-          const result = addVipPlayer(typed);
-          player.sendMessage(result.msg);
-          openAdminVipMenu(player);
-        }).catch(() => {});
-      } else if (res.selection <= onlineNonVips.length) {
-        const chosen = onlineNonVips[res.selection - 1];
-        const result = addVipPlayer(chosen.name);
-        player.sendMessage(result.msg);
-        openAdminVipMenu(player);
-      } else {
-        openAdminVipMenu(player);
-      }
-    }).catch(() => {});
-  } catch (e) {}
-}
-
-function openAdminRemoveVipMenu(player) {
-  try {
-    if (!player || !player.isValid() || !canManageVip(player)) return;
-    ensurePlaytimeLoaded();
-
-    const removable = playtimeConfigCache.vipList.filter(
-      (n) => !PLAYTIME_OWNER_NAMES.has(String(n).toLowerCase())
-    );
-
-    const form = new ActionFormData();
-    form.title("§6[QUITAR DE PAGADOS]§r");
-    if (removable.length === 0) {
-      form.body("§eNo hay jugadores para quitar (el propietario siempre es inmune).");
-      form.button("§7[Volver]");
-      form.show(player).then(() => openAdminVipMenu(player)).catch(() => {});
-      return;
-    }
-
-    form.body("§fSelecciona el jugador al que deseas pasar a limite de 30m/dia:");
-    for (const name of removable) {
-      form.button(`§c[-] §f${name}`);
-    }
-    form.button("§7[Volver]");
-
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
-      if (res.selection < removable.length) {
-        const result = removeVipPlayer(removable[res.selection]);
-        player.sendMessage(result.msg);
-      }
-      openAdminVipMenu(player);
-    }).catch(() => {});
-  } catch (e) {}
-}
-
-function openAdminDailyUsageMenu(player) {
-  try {
-    if (!player || !player.isValid() || !canManageVip(player)) return;
-    ensurePlaytimeLoaded();
-    checkPlaytimeRollovers();
-
-    const entries = Object.values(playtimeDailyCache.usage || {}).filter(
-      (rec) => rec && rec.name && !isPlayerPaidVip(rec.name)
-    );
-    entries.sort((a, b) => (b.seconds || 0) - (a.seconds || 0));
-
-    const form = new ActionFormData();
-    form.title("§6[TIEMPOS DE HOY]§r");
-    if (entries.length === 0) {
-      form.body(`§7Fecha (UTC-4): ${playtimeDailyCache.dateKey}\n§fNingun jugador gratuito ha jugado hoy todavia.`);
-      form.button("§7[Volver]");
-      form.show(player).then(() => openAdminVipMenu(player)).catch(() => {});
-      return;
-    }
-
-    form.body(`§7Fecha (UTC-4): ${playtimeDailyCache.dateKey}\n§fToca un jugador para reiniciar sus 30 minutos de hoy:`);
-    for (const rec of entries) {
-      const rem = Math.max(0, PLAYTIME_LIMIT_SECONDS - (rec.seconds || 0));
-      const color = rem === 0 ? "§c" : "§e";
-      form.button(`${color}${rec.name} §7(${formatMinutesSeconds(rec.seconds || 0)} usados / ${formatMinutesSeconds(rem)} rest.)`);
-    }
-    form.button("§7[Volver]");
-
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
-      if (res.selection < entries.length) {
-        const result = resetPlayerDailyQuota(entries[res.selection].name);
-        player.sendMessage(result.msg);
-      }
-      openAdminVipMenu(player);
-    }).catch(() => {});
-  } catch (e) {}
-}
-
-function openAdminRenewPrevVipMenu(player) {
-  try {
-    if (!player || !player.isValid() || !canManageVip(player)) return;
-    ensurePlaytimeLoaded();
-
-    const prevPending = (playtimeConfigCache.previousVipList || []).filter(
-      (n) => !isPlayerPaidVip(n)
-    );
-
-    const form = new ActionFormData();
-    form.title("§6[RENOVAR MES PASADO]§r");
-    if (prevPending.length === 0) {
-      form.body("§7No hay jugadores pendientes de renovar del ciclo anterior.");
-      form.button("§7[Volver]");
-      form.show(player).then(() => openAdminVipMenu(player)).catch(() => {});
-      return;
-    }
-
-    form.body("§fToca un jugador del mes pasado para renovarlo en este ciclo:");
-    for (const name of prevPending) {
-      form.button(`§e[Renovar] §f${name}`);
-    }
-    form.button("§7[Volver]");
-
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
-      if (res.selection < prevPending.length) {
-        const result = addVipPlayer(prevPending[res.selection]);
-        player.sendMessage(result.msg);
-        openAdminRenewPrevVipMenu(player);
-      } else {
-        openAdminVipMenu(player);
-      }
-    }).catch(() => {});
-  } catch (e) {}
-}
-
-// --- CONSOLE / SCHEDULED TASK COMMANDS: scriptevent villa:vip ... ---
-
-system.afterEvents.scriptEventReceive.subscribe((event) => {
-  try {
-    if (event.id !== "villa:vip") return;
-    ensurePlaytimeLoaded();
-    checkPlaytimeRollovers();
-
-    const rawMsg = (event.message || "").trim();
-    const match = rawMsg.match(/^(\S+)(?:\s+([\s\S]+))?$/);
-    const action = match ? match[1].toLowerCase() : "list";
-    const arg = match && match[2] ? cleanGamertag(match[2]) : "";
-
-    if (action === "add" || action === "agregar") {
-      if (!arg) {
-        notifyVipConsole("[PAGOS] Uso: scriptevent villa:vip add <Gamertag>");
-        return;
-      }
-      addVipPlayer(arg);
-    } else if (action === "remove" || action === "quitar") {
-      if (!arg) {
-        notifyVipConsole("[PAGOS] Uso: scriptevent villa:vip remove <Gamertag>");
-        return;
-      }
-      removeVipPlayer(arg);
-    } else if (action === "reset" || action === "reiniciar") {
-      if (!arg) {
-        notifyVipConsole("[PAGOS] Uso: scriptevent villa:vip reset <Gamertag>");
-        return;
-      }
-      resetPlayerDailyQuota(arg);
-    } else if (action === "toggle") {
-      const val = arg.toLowerCase();
-      if (val === "on" || val === "true" || val === "activar") {
-        setPlaytimeEnabled(true);
-      } else if (val === "off" || val === "false" || val === "pausar") {
-        setPlaytimeEnabled(false);
-      } else {
-        setPlaytimeEnabled(!playtimeConfigCache.enabled);
-      }
-    } else if (action === "resetmonth" || action === "corte") {
-      forceMonthlyReset();
-    } else if (action === "list" || action === "lista" || action === "status") {
-      const status = playtimeConfigCache.enabled ? "ACTIVO" : "PAUSADO";
-      notifyVipConsole(`[PAGOS] Estado: ${status} | Ciclo: ${playtimeConfigCache.billingCycle} | Proximo corte: ${getNextMonthlyResetLabel()}`);
-      notifyVipConsole(`[PAGOS] Pagados (${playtimeConfigCache.vipList.length}): ${playtimeConfigCache.vipList.join(", ")}`);
-      const usageEntries = Object.values(playtimeDailyCache.usage || {});
-      if (usageEntries.length === 0) {
-        notifyVipConsole(`[PAGOS] Uso hoy (${playtimeDailyCache.dateKey}): Ningun jugador gratuito registrado hoy.`);
-      } else {
-        const summary = usageEntries.map((r) => `${r.name}=${formatMinutesSeconds(r.seconds || 0)}`).join(", ");
-        notifyVipConsole(`[PAGOS] Uso hoy (${playtimeDailyCache.dateKey}): ${summary}`);
-      }
-    } else {
-      notifyVipConsole("[PAGOS] Uso: scriptevent villa:vip <add|remove|list|reset|toggle on/off|resetmonth>");
-    }
-  } catch (e) {}
-});
-

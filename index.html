@@ -1035,6 +1035,72 @@
         <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-stop', this)">Cancelar y Limpiar</button>
       </div>
     </div>
+
+    <div class="section-group">
+      <div class="section-title">11. Eventos Programados (PebbleHost) y Webhooks a Discord</div>
+      <div class="section-desc">
+        Usa estos comandos en <strong>Console/Chat</strong> o en <strong>Scheduled Tasks</strong> de PebbleHost (por ejemplo, activar el Gran Festival Doble XP todos los sábados automáticamente y apagarlo el domingo). Los webhooks de Discord se guardan de forma privada dentro del mundo y funcionan mediante el módulo opcional <em>VillaEsmeralda_Discord_BP</em>.
+      </div>
+
+      <div class="section-desc" style="margin-top: 0.5rem; font-weight: 700; color: var(--green);">Eventos Automáticos / Scheduled Tasks</div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-doble-on">scriptevent villa:evento doble on</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-doble-on', this)">Activar Doble XP (Sábados)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-doble-off">scriptevent villa:evento doble off</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-doble-off', this)">Apagar Doble XP</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-luna-on">scriptevent villa:evento luna on</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-luna-on', this)">Activar Luna Roja (Niebla)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-luna-off">scriptevent villa:evento luna off</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-luna-off', this)">Apagar Luna Roja</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-furia-on">scriptevent villa:evento furia on</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-furia-on', this)">Activar Furia Máxima</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-furia-off">scriptevent villa:evento furia off</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-furia-off', this)">Apagar Furia Máxima</button>
+      </div>
+
+      <div class="section-desc" style="margin-top: 1rem; font-weight: 700; color: #a855f7;">Configuración de Webhooks a Discord (Solo Consola BDS)</div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-dc-public">scriptevent villa:discord_config public https://discord.com/api/webhooks/TU_URL</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-dc-public', this)">Canal Público (Eventos/Jefes)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-dc-staff">scriptevent villa:discord_config staff https://discord.com/api/webhooks/TU_URL</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-dc-staff', this)">Canal Staff (X-Ray/Seguridad)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-dc-test">scriptevent villa:discord_config test</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-dc-test', this)">Enviar Prueba</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-dc-status">scriptevent villa:discord_config status</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-dc-status', this)">Ver Estado</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-dc-clear">scriptevent villa:discord_config clear</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-dc-clear', this)">Borrar Webhooks</button>
+      </div>
+    </div>
   </div>
 
   <!-- PESTAÑA 3: PLAN DE SEGURIDAD -->

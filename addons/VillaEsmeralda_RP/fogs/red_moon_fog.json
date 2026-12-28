@@ -1,0 +1,22 @@
+{
+  "format_version": "1.16.100",
+  "minecraft:fog_settings": {
+    "description": {
+      "identifier": "villa:red_moon_fog"
+    },
+    "distance": {
+      "air": {
+        "fog_start": 18.0,
+        "fog_end": 96.0,
+        "fog_color": "#6b0d0d",
+        "render_distance_type": "fixed"
+      },
+      "weather": {
+        "fog_start": 14.0,
+        "fog_end": 72.0,
+        "fog_color": "#540808",
+        "render_distance_type": "fixed"
+      }
+    }
+  }
+}

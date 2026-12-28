@@ -2,10 +2,10 @@
   "format_version": 2,
   "header": {
     "name": "Escribano Real - Villa Esmeralda",
-    "description": "Sistema Competitivo de Estadisticas para Villa Esmeralda.",
+    "description": "Sistema Competitivo, Parcelas, Membresias, Pre-Generador y Auditoria Admin (AAL) unificados para Villa Esmeralda.",
     "uuid": "a2b13f89-4e78-4a92-b521-82782b6b1001",
     "version": [36, 2, 0],
-    "min_engine_version": [1, 20, 80]
+    "min_engine_version": [1, 21, 0]
   },
   "modules": [
     {
@@ -19,7 +19,7 @@
   "dependencies": [
     {
       "module_name": "@minecraft/server",
-      "version": "1.11.0"
+      "version": "1.13.0"
     },
     {
       "module_name": "@minecraft/server-ui",

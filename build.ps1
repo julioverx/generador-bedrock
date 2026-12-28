@@ -3,64 +3,162 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$srcDir = Join-Path $root 'addons\VillaEsmeralda_BP'
+$bpSrc = Join-Path $root 'addons\VillaEsmeralda_BP'
+$discordSrc = Join-Path $root 'addons\VillaEsmeralda_Discord_BP'
+$rpSrc = Join-Path $root 'addons\VillaEsmeralda_RP'
+$permSrc = Join-Path $root 'addons\pebblehost_config\permissions.json'
 $distDir = Join-Path $root 'dist'
 $excludedExts = @('.zip', '.mcaddon', '.mcpack')
 
-if (-not (Test-Path -LiteralPath $srcDir)) {
-    throw "Source directory not found: $srcDir"
+foreach ($req in @($bpSrc, $discordSrc, $rpSrc, $permSrc)) {
+    if (-not (Test-Path -LiteralPath $req)) {
+        throw "Required source path missing: $req"
+    }
 }
 
 if (-not (Test-Path -LiteralPath $distDir)) {
     New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 }
 
-$sourceFiles = @(Get-ChildItem -LiteralPath $srcDir -Recurse -File | Where-Object {
-    $excludedExts -notcontains $_.Extension.ToLowerInvariant()
-})
-
-if ($sourceFiles.Count -eq 0) {
-    throw "No source files found in $srcDir"
+# Remove obsolete dist filenames from earlier versions
+foreach ($old in @('VillaEsmeralda_BP.mcaddon', 'VillaEsmeralda_BP_PebbleHost.zip')) {
+    $oldPath = Join-Path $distDir $old
+    if (Test-Path -LiteralPath $oldPath) {
+        Remove-Item -LiteralPath $oldPath -Force
+    }
 }
 
-function Build-LinuxZip($outputPath, $files, $baseDir, $entryPrefix) {
-    if (Test-Path -LiteralPath $outputPath) {
-        Remove-Item -LiteralPath $outputPath -Force
+function Add-DirToZip($zip, $sourceDir, $entryPrefix) {
+    $prefixLen = $sourceDir.TrimEnd('\').Length + 1
+    $files = @(Get-ChildItem -LiteralPath $sourceDir -Recurse -File | Where-Object {
+        $excludedExts -notcontains $_.Extension.ToLowerInvariant()
+    })
+    foreach ($file in $files) {
+        $relPath = $file.FullName.Substring($prefixLen) -replace '\\', '/'
+        $entryName = if ([string]::IsNullOrEmpty($entryPrefix)) { $relPath } else { "$entryPrefix/$relPath" }
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $zip,
+            $file.FullName,
+            $entryName,
+            [System.IO.Compression.CompressionLevel]::Optimal
+        ) | Out-Null
     }
-    $prefixLen = $baseDir.TrimEnd('\').Length + 1
-    $zip = [System.IO.Compression.ZipFile]::Open($outputPath, [System.IO.Compression.ZipArchiveMode]::Create)
+}
+
+function Add-Utf8TextToZip($zip, $entryName, $text) {
+    $entry = $zip.CreateEntry($entryName, [System.IO.Compression.CompressionLevel]::Optimal)
+    $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+    $sw = New-Object System.IO.StreamWriter($entry.Open(), $utf8NoBom)
     try {
-        foreach ($file in $files) {
-            $relPath = $file.FullName.Substring($prefixLen) -replace '\\', '/'
-            $entryName = if ([string]::IsNullOrEmpty($entryPrefix)) { $relPath } else { "$entryPrefix/$relPath" }
-            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                $zip,
-                $file.FullName,
-                $entryName,
-                [System.IO.Compression.CompressionLevel]::Optimal
-            ) | Out-Null
-        }
+        $sw.Write($text)
     } finally {
-        $zip.Dispose()
+        $sw.Close()
     }
 }
 
-$mcaddonPath = Join-Path $distDir 'VillaEsmeralda_BP.mcaddon'
-$pebbleZipPath = Join-Path $distDir 'VillaEsmeralda_BP_PebbleHost.zip'
+function New-ZipArchive($path) {
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    return [System.IO.Compression.ZipFile]::Open($path, [System.IO.Compression.ZipArchiveMode]::Create)
+}
 
-Build-LinuxZip $mcaddonPath $sourceFiles $srcDir ''
-Build-LinuxZip $pebbleZipPath $sourceFiles $srcDir 'behavior_packs/VillaEsmeralda_BP'
+# 1. Local / Importable Core .mcaddon (BP + RP, NO @minecraft/server-net dependency)
+$coreMcaddonPath = Join-Path $distDir 'VillaEsmeralda_Core.mcaddon'
+$zCore = New-ZipArchive $coreMcaddonPath
+try {
+    Add-DirToZip $zCore $bpSrc 'VillaEsmeralda_BP'
+    Add-DirToZip $zCore $rpSrc 'VillaEsmeralda_RP'
+} finally {
+    $zCore.Dispose()
+}
+
+# 2. Fast Script-Only PebbleHost Update Zip (behavior_packs/VillaEsmeralda_BP/)
+$bpOnlyZipPath = Join-Path $distDir 'VillaEsmeralda_BP_Only.zip'
+$zBp = New-ZipArchive $bpOnlyZipPath
+try {
+    Add-DirToZip $zBp $bpSrc 'behavior_packs/VillaEsmeralda_BP'
+} finally {
+    $zBp.Dispose()
+}
+
+# 3. Complete One-Upload PebbleHost Bundle (BP + Discord BP + RP + permissions + world pack JSONs)
+$wbpJson = @'
+[
+  {
+    "pack_id": "a2b13f89-4e78-4a92-b521-82782b6b1001",
+    "version": [36, 2, 0]
+  },
+  {
+    "pack_id": "c9d4e812-7a3b-4f19-9e6c-2b5a8d1f3001",
+    "version": [1, 0, 0]
+  },
+  {
+    "pack_id": "a1b2c3d4-e5f6-4a1b-9c2d-3e4f5a6b7c8d",
+    "version": [1, 2, 0]
+  },
+  {
+    "pack_id": "f65e943a-2128-4da8-9196-e9bf5b86739d",
+    "version": [1, 5, 0]
+  }
+]
+'@
+
+$wrpJson = @'
+[
+  {
+    "pack_id": "a2b13f89-4e78-4a92-b521-82782b6b2001",
+    "version": [1, 0, 0]
+  },
+  {
+    "pack_id": "c3d4e5f6-a1b2-4c3d-9e4f-5a6b7c8d9e0f",
+    "version": [1, 2, 0]
+  },
+  {
+    "pack_id": "9071b6bc-915d-4d26-8486-05bb8db48762",
+    "version": [1, 5, 0]
+  },
+  {
+    "pack_id": "295d959b-9c71-4e73-9056-76c00a63514c",
+    "version": [1, 9, 0]
+  },
+  {
+    "pack_id": "36dd24b2-1791-4331-966b-94f885294833",
+    "version": [2, 0, 0]
+  },
+  {
+    "pack_id": "9b7b2a9c-0e9c-4c8f-bb9f-b13e4b34271a",
+    "version": [1, 2, 1]
+  },
+  {
+    "pack_id": "5af785d1-32fa-4098-baf3-be202c719d99",
+    "version": [1, 3, 0]
+  }
+]
+'@
+
+$fullZipPath = Join-Path $distDir 'VillaEsmeralda_PebbleHost_Full.zip'
+$zFull = New-ZipArchive $fullZipPath
+try {
+    Add-DirToZip $zFull $bpSrc 'behavior_packs/VillaEsmeralda_BP'
+    Add-DirToZip $zFull $discordSrc 'behavior_packs/VillaEsmeralda_Discord_BP'
+    Add-DirToZip $zFull $rpSrc 'resource_packs/VillaEsmeralda_RP'
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $zFull,
+        $permSrc,
+        'config/default/permissions.json',
+        [System.IO.Compression.CompressionLevel]::Optimal
+    ) | Out-Null
+    Add-Utf8TextToZip $zFull 'worlds/world/world_behavior_packs.json' ($wbpJson.Trim() + "`n")
+    Add-Utf8TextToZip $zFull 'worlds/world/world_resource_packs.json' ($wrpJson.Trim() + "`n")
+} finally {
+    $zFull.Dispose()
+}
 
 Write-Output "=== BUILD SUMMARY ==="
-foreach ($out in @($mcaddonPath, $pebbleZipPath)) {
+foreach ($out in @($coreMcaddonPath, $bpOnlyZipPath, $fullZipPath)) {
     $item = Get-Item -LiteralPath $out
-    Write-Output ""
-    Write-Output ("File: " + $item.Name + " (" + [math]::Round($item.Length / 1KB, 2) + " KB / " + $item.Length + " bytes)")
     $z = [System.IO.Compression.ZipFile]::OpenRead($out)
     try {
-        foreach ($e in $z.Entries) {
-            Write-Output ("  - " + $e.FullName + " (" + $e.Length + " bytes)")
-        }
+        Write-Output ("  " + $item.Name + " -> " + [math]::Round($item.Length / 1KB, 2) + " KB (" + $z.Entries.Count + " entries)")
     } finally {
         $z.Dispose()
     }
