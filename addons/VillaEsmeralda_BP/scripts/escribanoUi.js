@@ -161,25 +161,50 @@ export function getUrgentRequestState() {
 
 const VAULT_CHESTS_KEY = "ministro_vault_chests";
 const MAX_VAULT_CHESTS = 12;
+let vaultChestsCache = null;
 
 export function getVaultChests() {
+  if (Array.isArray(vaultChestsCache)) return vaultChestsCache;
   try {
     const raw = world.getDynamicProperty(VAULT_CHESTS_KEY);
-    if (!raw || typeof raw !== "string") return [];
+    if (!raw || typeof raw !== "string") {
+      vaultChestsCache = [];
+      return vaultChestsCache;
+    }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    vaultChestsCache = Array.isArray(parsed) ? parsed : [];
+    return vaultChestsCache;
   } catch (e) {
-    return [];
+    vaultChestsCache = [];
+    return vaultChestsCache;
   }
 }
 
 function saveVaultChests(list) {
   try {
+    vaultChestsCache = list;
     world.setDynamicProperty(VAULT_CHESTS_KEY, JSON.stringify(list));
     return true;
   } catch (e) {
     return false;
   }
+}
+
+/**
+ * Returns true if the block is a registered Boveda del Ministro chest/barrel
+ * (or the paired half of a double chest at the same Y).
+ */
+export function isVaultChestAt(dimId, bx, by, bz, blockTypeId = "") {
+  const list = getVaultChests();
+  if (list.length === 0) return false;
+  const checkDouble = !blockTypeId || blockTypeId === "minecraft:chest" || blockTypeId === "minecraft:trapped_chest";
+  for (const c of list) {
+    if (c.dim !== dimId || c.y !== by) continue;
+    const dist = Math.abs(c.x - bx) + Math.abs(c.z - bz);
+    if (dist === 0) return true;
+    if (checkDouble && dist === 1) return true;
+  }
+  return false;
 }
 
 export function addVaultChestFromLook(player) {
@@ -248,6 +273,69 @@ export function depositToVault(typeId, qty) {
     }
   }
   return { deposited: qty - remaining, overflow: remaining, chestsCount: list.length };
+}
+
+/**
+ * Deposits Urgent Request materials anywhere in the world, briefly creating
+ * a temporary tickingarea (<1s) if the Bank chests are currently unloaded.
+ */
+export async function depositToVaultAsync(typeId, qty) {
+  const list = getVaultChests();
+  if (list.length === 0) {
+    return { deposited: 0, overflow: qty, chestsCount: 0, remoteLoaded: false };
+  }
+
+  // Fast path: already loaded
+  const fast = depositToVault(typeId, qty);
+  if (fast.overflow === 0) {
+    return { ...fast, remoteLoaded: false };
+  }
+
+  let remaining = fast.overflow;
+  const seenAreas = new Set();
+  const areas = [];
+  for (const entry of list) {
+    const key = `${entry.dim}:${Math.floor(entry.x / 32)}:${Math.floor(entry.z / 32)}`;
+    if (!seenAreas.has(key)) {
+      seenAreas.add(key);
+      areas.push(entry);
+    }
+  }
+
+  for (const area of areas) {
+    if (remaining <= 0) break;
+    let dim = null;
+    try {
+      dim = world.getDimension(area.dim);
+      await dim.runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
+      await dim.runCommandAsync(`tickingarea add circle ${area.x} ${area.y} ${area.z} 2 villa_vault_tmp`).catch(() => {});
+      await new Promise((resolve) => system.runTimeout(resolve, 15));
+
+      for (const entry of list) {
+        if (remaining <= 0) break;
+        if (entry.dim !== area.dim) continue;
+        try {
+          const block = dim.getBlock({ x: entry.x, y: entry.y, z: entry.z });
+          const container = block?.getComponent("minecraft:inventory")?.container;
+          if (!container) continue;
+          while (remaining > 0) {
+            const take = Math.min(64, remaining);
+            const leftover = container.addItem(new ItemStack(typeId, take));
+            const inserted = take - (leftover ? leftover.amount : 0);
+            if (inserted <= 0) break;
+            remaining -= inserted;
+          }
+        } catch (e) {}
+      }
+    } catch (e) {
+    } finally {
+      if (dim) {
+        dim.runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
+      }
+    }
+  }
+
+  return { deposited: qty - remaining, overflow: remaining, chestsCount: list.length, remoteLoaded: true };
 }
 
 export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
@@ -859,41 +947,43 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
         world.setDynamicProperty("urgent_req_claimed_cycle", state.cycle);
         world.setDynamicProperty("urgent_req_winner", player.name);
 
-        const vaultRes = depositToVault(state.req.typeId, state.req.qty);
         const freshMult = ctx.isDoubleEventActive() ? 2 : 1;
         const payEm = state.req.em * freshMult;
         const payXp = state.req.xp * freshMult;
         player.runCommandAsync(`give @s emerald ${payEm}`).catch(() => {});
         player.runCommandAsync(`xp ${payXp}L @s`).catch(() => {});
 
-        const vaultLine = vaultRes.deposited > 0
-          ? `\n§7Material guardado en la Boveda del Reino: §f${vaultRes.deposited}/${state.req.qty}`
-          : "";
-
         world.sendMessage(
           `\n§6§l===========================================§r\n` +
           `§a§l[ENCARGO URGENTE ENTREGADO]§r\n` +
           `§f${player.name} §7ha sido el primero en entregar §e${state.req.qty} ${state.req.label} §7al Ministro!\n` +
-          `§7Premio cobrado: §a${payEm} Esmeraldas §7+ §b${payXp}L XP!${vaultLine}\n` +
+          `§7Premio cobrado: §a${payEm} Esmeraldas §7+ §b${payXp}L XP!\n` +
           `§6===========================================§r\n`
         );
-        if (typeof ctx.sendDiscordEvent === "function") {
-          if (vaultRes.chestsCount === 0) {
-            ctx.sendDiscordEvent(
-              "staff",
-              "Boveda del Ministro sin configurar",
-              `Se entrego **${state.req.qty} ${state.req.label}**, pero no hay cofres registrados en la Boveda. Configura uno en **Reloj > Panel Admin > Boveda del Ministro**.`,
-              15844367
-            );
-          } else if (vaultRes.overflow > 0) {
-            ctx.sendDiscordEvent(
-              "staff",
-              "Boveda del Ministro llena o descargada",
-              `Se guardaron **${vaultRes.deposited}/${state.req.qty}** de **${state.req.label}** (faltaron **${vaultRes.overflow}**). Revisa que los cofres tengan espacio y esten cargados.`,
-              15158332
-            );
-          }
-        }
+        depositToVaultAsync(state.req.typeId, state.req.qty).then((vaultRes) => {
+          try {
+            if (vaultRes.deposited > 0 && player.isValid()) {
+              player.sendMessage(`§7[BOVEDA] ${vaultRes.deposited}/${state.req.qty} ${state.req.label} guardados en la Boveda del Reino.`);
+            }
+            if (typeof ctx.sendDiscordEvent === "function") {
+              if (vaultRes.chestsCount === 0) {
+                ctx.sendDiscordEvent(
+                  "staff",
+                  "Boveda del Ministro sin configurar",
+                  `Se entrego **${state.req.qty} ${state.req.label}**, pero no hay cofres registrados en la Boveda. Configura uno en **Reloj > Panel Admin > Boveda del Ministro**.`,
+                  15844367
+                );
+              } else if (vaultRes.overflow > 0) {
+                ctx.sendDiscordEvent(
+                  "staff",
+                  "Boveda del Ministro llena o descargada",
+                  `Se guardaron **${vaultRes.deposited}/${state.req.qty}** de **${state.req.label}** (faltaron **${vaultRes.overflow}**). Revisa que los cofres tengan espacio y esten accesibles.`,
+                  15158332
+                );
+              }
+            }
+          } catch (e) {}
+        }).catch(() => {});
         for (const p of world.getAllPlayers()) {
           try { p.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.1 }); } catch (e) {}
         }

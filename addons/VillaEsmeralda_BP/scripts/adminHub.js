@@ -499,7 +499,7 @@ function openAdminVaultMenu(admin, callbacks) {
     form.body(
       `§fCofres/barriles registrados: §e${chests.length}/12\n\n` +
       `§7Mira directamente a un Cofre, Cofre Doble o Barril (max 6 bloques) y pulsa §a[+ Agregar Cofre que Miro]§7.\n` +
-      `§7Todos los materiales entregados en §eEncargos Urgentes §7se guardaran ahi en cascada.`
+      `§7Funciona en §acualquier parte del mundo §7(se carga 1s al depositar) y queda §eblindado solo para Admins§7.`
     );
 
     form.button("§a[+ Agregar Cofre que Miro]", "textures/items/emerald");

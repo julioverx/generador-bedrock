@@ -28,13 +28,21 @@ import {
   openHallOfFameMenu,
   toggleAfkEscribano,
   checkAndAnnounceUrgentRequest,
-  buildWeeklySummaryDescription
+  buildWeeklySummaryDescription,
+  isVaultChestAt
 } from "./escribanoUi.js";
 
 // Initialize unified modules once
 initAAL();
 initPregen();
 initPlaytime();
+
+// Clean up any leftover temporary Vault tickingarea from an interrupted restart
+system.runTimeout(() => {
+  try {
+    world.getDimension("overworld").runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
+  } catch (e) {}
+}, 60);
 
 const redMoonFogPlayers = new Set();
 let nieblaMusicActive = false;
@@ -3267,6 +3275,14 @@ world.beforeEvents.playerBreakBlock.subscribe((event) => {
     const by = Math.floor(block.location.y);
     const bz = Math.floor(block.location.z);
 
+    if (isVaultChestAt(dimId, bx, by, bz, block.typeId) && !isClaimAdmin(player)) {
+      event.cancel = true;
+      system.run(() => {
+        try { player.sendMessage("§c[BOVEDA DEL ESTADO] Solo los Administradores pueden romper cofres de la Boveda."); } catch (e) {}
+      });
+      return;
+    }
+
     const claim = getClaimAt(dimId, bx, bz);
     if (!claim) return;
 
@@ -3318,6 +3334,14 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
     const by = Math.floor(block.location.y);
     const bz = Math.floor(block.location.z);
 
+    if (isVaultChestAt(dimId, bx, by, bz, block.typeId) && !isClaimAdmin(player)) {
+      event.cancel = true;
+      system.run(() => {
+        try { player.sendMessage("§c[BOVEDA DEL ESTADO] Solo los Administradores pueden abrir cofres de la Boveda."); } catch (e) {}
+      });
+      return;
+    }
+
     const claim = getClaimAt(dimId, bx, bz);
     if (!claim) return;
 
@@ -3359,7 +3383,13 @@ if (world.beforeEvents.explosion) {
       const impacted = event.getImpactedBlocks();
       if (!impacted || impacted.length === 0) return;
 
-      const safeBlocks = impacted.filter(b => getClaimAt(dimId, b.location.x, b.location.z) === null);
+      const safeBlocks = impacted.filter((b) => {
+        const lx = Math.floor(b.location.x);
+        const ly = Math.floor(b.location.y);
+        const lz = Math.floor(b.location.z);
+        if (isVaultChestAt(dimId, lx, ly, lz)) return false;
+        return getClaimAt(dimId, lx, lz) === null;
+      });
       if (safeBlocks.length !== impacted.length) {
         event.setImpactedBlocks(safeBlocks);
       }
