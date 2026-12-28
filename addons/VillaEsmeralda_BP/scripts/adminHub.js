@@ -14,6 +14,8 @@ import {
   addVaultChestFromLook,
   removeVaultChestAt
 } from "./escribanoUi.js";
+import { openAdminBoxingMenu } from "./boxing.js";
+import { openAdminFestivosMenu } from "./festivos.js";
 
 /**
  * Unified Master Admin Panel launched from the Clock (minecraft:clock).
@@ -37,6 +39,8 @@ export function openAdminMasterMenu(player, callbacks) {
     form.button("§4[Prision de la Isla]", "textures/items/iron_pickaxe");
     form.button("§d[Ajustar Stats / XP / Mobs]", "textures/items/experience_bottle");
     form.button("§e[Boveda del Ministro (Cofres)]", "textures/items/gold_ingot");
+    form.button("§c[Arena de Boxeo (1v1 / 2v2)]", "textures/items/leather_helmet");
+    form.button("§b[Eventos Festivos (Admin)]", "textures/items/fireworks");
     form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
 
     form.show(player).then((res) => {
@@ -57,6 +61,10 @@ export function openAdminMasterMenu(player, callbacks) {
       } else if (res.selection === 6) {
         openAdminVaultMenu(player, callbacks);
       } else if (res.selection === 7) {
+        openAdminBoxingMenu(player, callbacks, goBack);
+      } else if (res.selection === 8) {
+        openAdminFestivosMenu(player, callbacks, goBack);
+      } else if (res.selection === 9) {
         callbacks.openClockMainMenu(player);
       }
     }).catch(() => {});

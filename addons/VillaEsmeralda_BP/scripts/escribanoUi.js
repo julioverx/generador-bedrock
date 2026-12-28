@@ -144,14 +144,20 @@ function removePlainItem(player, typeId, amount) {
   }
 }
 
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+
 export function getUrgentRequestState() {
-  const day = Math.max(0, world.getDay());
-  const cycle = Math.floor(day / 3);
+  const now = Date.now();
+  const cycle = Math.floor(now / TWO_HOURS_MS);
   const req = URGENT_REQUEST_POOL[cycle % URGENT_REQUEST_POOL.length];
   const claimed = world.getDynamicProperty("urgent_req_claimed_cycle") === cycle;
   const winner = claimed ? String(world.getDynamicProperty("urgent_req_winner") || "Jugador") : "";
-  const daysLeft = 3 - (day % 3);
-  return { cycle, req, claimed, winner, daysLeft, day };
+  const msLeft = TWO_HOURS_MS - (now % TWO_HOURS_MS);
+  const minsLeft = Math.max(1, Math.ceil(msLeft / 60000));
+  const hrs = Math.floor(minsLeft / 60);
+  const mins = minsLeft % 60;
+  const timeLeftText = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+  return { cycle, req, claimed, winner, minsLeft, timeLeftText, day: Math.max(0, world.getDay()) };
 }
 
 // ============================================================
@@ -345,13 +351,13 @@ export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
     if (announced === state.cycle) return;
     world.setDynamicProperty("urgent_req_announced_cycle", state.cycle);
     // Avoid spamming on first-ever initialization if world already has history?
-    // Safe to announce once per 3-day cycle.
-    const { req, daysLeft } = state;
+    // Announce once per real 2-hour cycle.
+    const { req, timeLeftText } = state;
     world.sendMessage(
       `\n§6§l===========================================§r\n` +
       `§e§l[ENCARGO URGENTE DEL REINO]§r\n` +
       `§fEl Ministro solicita: §a${req.qty} ${req.label}§r\n` +
-      `§fRecompensa: §e${req.em} Esmeraldas + ${req.xp}L XP §7(Plazo: ${daysLeft} dias)§r\n` +
+      `§fRecompensa: §e${req.em} Esmeraldas + ${req.xp}L XP §7(Plazo: ${timeLeftText} reales)§r\n` +
       `§7Entrega en el §dMinistro del Reino §7del Spawn. ¡El primero se lo lleva!§r\n` +
       `§6===========================================§r\n`
     );
@@ -359,7 +365,7 @@ export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
       sendDiscordEvent(
         "public",
         "Encargo Urgente del Reino",
-        `El Ministro solicita **${req.qty} ${req.label}**.\nRecompensa: **${req.em} Esmeraldas + ${req.xp}L XP** (Plazo: ${daysLeft} dias).\nEl primero en entregarlo al **Ministro del Reino** en el Spawn gana el premio!`,
+        `El Ministro solicita **${req.qty} ${req.label}**.\nRecompensa: **${req.em} Esmeraldas + ${req.xp}L XP** (Plazo: ${timeLeftText} reales).\nEl primero en entregarlo al **Ministro del Reino** en el Spawn gana el premio!`,
         15844367
       );
     }
@@ -480,7 +486,7 @@ export function openMinistroMenu(player, ctx) {
 
     const reqLine = reqState.claimed
       ? `§7Completado por §f${reqState.winner}`
-      : `§e${reqState.req.qty} ${reqState.req.label} §8(${reqState.daysLeft}d)`;
+      : `§e${reqState.req.qty} ${reqState.req.label} §8(${reqState.timeLeftText})`;
 
     const form = new ActionFormData();
     form.title("§6[MINISTRO DEL REINO]§r");
@@ -890,7 +896,7 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
         `§a[ENCARGO COMPLETADO]\n\n` +
         `§fSe solicito: §e${state.req.qty} ${state.req.label}\n` +
         `§fEntregado primero por: §b${state.winner}\n\n` +
-        `§7El proximo encargo estara disponible en §e${state.daysLeft} dias§7 in-game.`
+        `§7El proximo encargo estara disponible en §e${state.timeLeftText}§7 reales.`
       );
       if (goBack) {
         form.button("§7[Volver]", "textures/items/arrow");
@@ -912,7 +918,7 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
     const canDeliver = owned >= state.req.qty;
     form.body(
       `§fEl Ministro solicita: §e${state.req.qty} ${state.req.label}\n` +
-      `§fPlazo restante: §c${state.daysLeft} dias§f in-game\n` +
+      `§fPlazo restante: §c${state.timeLeftText}§f reales\n` +
       `§fRecompensa: §a+${rewardEm} Esmeraldas §7| §b+${rewardXp}L XP${mult === 2 ? " §6(x2 Festival)" : ""}\n\n` +
       `§fTienes en inventario: ${canDeliver ? "§a" : "§c"}${owned}/${state.req.qty}\n` +
       `§7(Solo toma bloques sin nombre ni lore para proteger reliquias.)`
@@ -1038,7 +1044,7 @@ export function openKingdomStatusMenu(player, ctx, goBack) {
       `§6[GRAN FESTIVAL DOBLE XP]§r\n  ${festivalText}\n\n` +
       `§e[CONTRATO SEMANAL]§r\n  §f${contract.title}\n\n` +
       `§a[ENCARGO URGENTE]§r\n  ` +
-      (reqState.claimed ? `§7Completado por §f${reqState.winner}` : `§f${reqState.req.qty} ${reqState.req.label} §7(${reqState.daysLeft}d)`)
+      (reqState.claimed ? `§7Completado por §f${reqState.winner}` : `§f${reqState.req.qty} ${reqState.req.label} §7(${reqState.timeLeftText})`)
     );
     if (goBack) {
       form.button("§7[Volver]", "textures/items/arrow");

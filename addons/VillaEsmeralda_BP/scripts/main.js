@@ -31,11 +31,22 @@ import {
   buildWeeklySummaryDescription,
   isVaultChestAt
 } from "./escribanoUi.js";
+import { initBoxing } from "./boxing.js";
+import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
+import { openPranksMenu } from "./pranks.js";
 
 // Initialize unified modules once
 initAAL();
 initPregen();
 initPlaytime();
+initBoxing({
+  giveEnchantedBookItem,
+  sendDiscordEvent
+});
+initFestivos({
+  getScore,
+  sendDiscordEvent
+});
 
 // Clean up any leftover temporary Vault tickingarea from an interrupted restart
 system.runTimeout(() => {
@@ -2334,6 +2345,10 @@ system.runInterval(() => {
           rankingTitle = "§c[Rey de la Guerra]§r ";
         } else if (equippedTitle === "asesino_serie" && (player.hasTag("tag_asesino_serie") || mobs >= 1000)) {
           rankingTitle = "§6[Asesino en Serie]§r ";
+        } else if (equippedTitle === "campeon_boxeo" && player.hasTag("tag_campeon_boxeo")) {
+          rankingTitle = "§6[Campeon de Boxeo]§r ";
+        } else if (equippedTitle === "cazador_pascua" && player.hasTag("tag_cazador_pascua")) {
+          rankingTitle = "§a[Cazador de Pascua]§r ";
         } else if (!equippedTitle) {
           // Fallback to highest unlocked title hierarchy
           if (player.hasTag("tag_asesino_serie") && mobs >= 1000) rankingTitle = "§6[Asesino en Serie]§r ";
@@ -2345,6 +2360,8 @@ system.runInterval(() => {
           else if (player.hasTag("tag_matadrakos")) rankingTitle = "§d[Matadrakos]§r ";
           else if (player.hasTag("tag_rey_guerra")) rankingTitle = "§c[Rey de la Guerra]§r ";
           else if (player.hasTag("tag_leyenda_minera")) rankingTitle = "§e[Leyenda Minera]§r ";
+          else if (player.hasTag("tag_campeon_boxeo")) rankingTitle = "§6[Campeon de Boxeo]§r ";
+          else if (player.hasTag("tag_cazador_pascua")) rankingTitle = "§a[Cazador de Pascua]§r ";
           else if (player.hasTag("leyenda_500")) rankingTitle = "§b[Leyenda]§r ";
         }
 
@@ -2609,8 +2626,8 @@ const PRISON_CONFIG = {
     preso_nivel1: { item: "minecraft:iron_pickaxe", name: "Hierro (250 usos)", enchants: [{ id: "silk_touch", level: 1 }] },
     preso_nivel2: { item: "minecraft:iron_pickaxe", name: "Hierro Irrompible (750 usos)", enchants: [{ id: "silk_touch", level: 1 }, { id: "unbreaking", level: 3 }] },
     preso_nivel3: { item: "minecraft:diamond_pickaxe", name: "Diamante (1,561 usos)", enchants: [{ id: "silk_touch", level: 1 }] },
-    preso_nivel4: { item: "minecraft:diamond_pickaxe", name: "Diamante Irrompible (4,683 usos)", enchants: [{ id: "silk_touch", level: 1 }, { id: "unbreaking", level: 3 }] },
-    preso_nivel5: { item: "minecraft:netherite_pickaxe", name: "Netherite (2,031 usos)", enchants: [{ id: "silk_touch", level: 1 }] },
+    preso_nivel4: { item: "minecraft:netherite_pickaxe", name: "Netherite (2,031 usos)", enchants: [{ id: "silk_touch", level: 1 }] },
+    preso_nivel5: { item: "minecraft:diamond_pickaxe", name: "Diamante Irrompible (4,683 usos)", enchants: [{ id: "silk_touch", level: 1 }, { id: "unbreaking", level: 3 }] },
     preso_nivel6: { item: "minecraft:netherite_pickaxe", name: "Netherite Irrompible (6,093 usos)", enchants: [{ id: "silk_touch", level: 1 }, { id: "unbreaking", level: 3 }] }
   }
 };
@@ -2858,6 +2875,12 @@ function openTitleMenu(player) {
     if (player.hasTag("tag_asesino_serie") || player.getDynamicProperty("custom_ach_asesino_serie")) {
       availableTitles.push({ id: "asesino_serie", name: "§6[Asesino en Serie]§r" });
     }
+    if (player.hasTag("tag_campeon_boxeo")) {
+      availableTitles.push({ id: "campeon_boxeo", name: "§6[Campeon de Boxeo]§r" });
+    }
+    if (player.hasTag("tag_cazador_pascua")) {
+      availableTitles.push({ id: "cazador_pascua", name: "§a[Cazador de Pascua]§r" });
+    }
 
     const form = new ActionFormData();
     form.title("§6[SELECTOR DE TITULOS]§r");
@@ -2963,6 +2986,8 @@ function openClockMainMenu(player) {
     form.button("§6[Selector de Titulos]", "textures/items/name_tag");
     form.button("§a[Parcelas Protegidas]", "textures/items/soul_lantern");
     form.button(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat");
+    form.button("§c[Eventos Festivos]", "textures/items/fireworks");
+    form.button("§d[Bromas (Modo Prank)]", "textures/items/egg");
     form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
     if (isAdmin) {
       form.button("§6[Panel de Administracion]", "textures/items/nether_star");
@@ -2993,7 +3018,8 @@ function openClockMainMenu(player) {
         killStreaks.set(target.id, v);
         try { target.setDynamicProperty("current_streak", v); } catch (e) {}
       },
-      sendDiscordEvent
+      sendDiscordEvent,
+      giveEnchantedBookItem
     };
 
     const back = () => openClockMainMenu(player);
@@ -3014,8 +3040,12 @@ function openClockMainMenu(player) {
         toggleAfkEscribano(player);
         openClockMainMenu(player);
       } else if (res.selection === 5) {
+        openFestivosPlayerMenu(player, ctx, back);
+      } else if (res.selection === 6) {
+        openPranksMenu(player, ctx, back);
+      } else if (res.selection === 7) {
         openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 6) {
+      } else if (isAdmin && res.selection === 8) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});
