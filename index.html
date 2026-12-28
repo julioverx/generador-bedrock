@@ -922,6 +922,119 @@
         <button class="btn-copy" onclick="copySnippet('cmd-kill-npc', this)">Eliminar NPC (Para volver a invocarlo en nuevo sitio)</button>
       </div>
     </div>
+
+    <div class="section-group">
+      <div class="section-title">9. Membresías Mensuales (VIP Ilimitado y Límite de 30m Diarios)</div>
+      <div class="section-desc">
+        Los jugadores gratuitos tienen <strong>30 minutos diarios</strong> (reinicio automático a las <strong>12:00 AM UTC-4</strong>, con avisos a los 15, 20, 25 y 29 min + cuenta regresiva de 10 s antes de expulsar). La lista de pagados se reinicia automáticamente el <strong>día 16 de cada mes</strong> (respaldando el mes anterior para renovar con 1 clic). También gestionable desde el <strong>Reloj (minecraft:clock)</strong> para <em>teoremasine</em>, <em>amerot3665</em> y <em>Gllysel5913</em>.
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-list">scriptevent villa:vip list</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-list', this)">Ver Lista y Tiempos de Hoy</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-add">scriptevent villa:vip add "Gamertag"</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-add', this)">Marcar como PAGADO (Ilimitado)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-remove">scriptevent villa:vip remove "Gamertag"</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-remove', this)">Quitar de PAGADOS (30m/día)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-reset">scriptevent villa:vip reset "Gamertag"</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-reset', this)">Reiniciar 30m de Hoy</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-off">scriptevent villa:vip toggle off</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-off', this)">Pausar Límite 30m (Libre)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-on">scriptevent villa:vip toggle on</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-on', this)">Activar Límite 30m</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-vip-resetmonth">scriptevent villa:vip resetmonth</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-vip-resetmonth', this)">Forzar Corte Mensual Manual</button>
+      </div>
+    </div>
+
+    <div class="section-group">
+      <div class="section-title">10. Pre-Generador de Chunks en Espiral (PebbleHost & In-Game)</div>
+      <div class="section-desc">
+        Pre-genera terreno nuevo en bloques de <strong>6×6 chunks</strong> en espiral desde el centro. Guarda el progreso ante reinicios, reduce la velocidad automáticamente si hay jugadores conectados y limpia el área temporal <em>pregen_ve</em> al terminar, pausar o cancelar.
+      </div>
+
+      <div class="section-desc" style="margin-top: 0.5rem; font-weight: 700; color: var(--green);">Consola de PebbleHost (ideal de madrugada sin jugadores)</div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-start">scriptevent villa:pregen start 2500 0 0</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-start', this)">Iniciar Radio 2,500m (X Z centro)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-status">scriptevent villa:pregen status</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-status', this)">Ver Progreso % y ETA</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-pause">scriptevent villa:pregen pause</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-pause', this)">Pausar Pre-Generación</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-resume">scriptevent villa:pregen resume</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-resume', this)">Reanudar Pre-Generación</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-stop">scriptevent villa:pregen stop</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-stop', this)">Cancelar y Limpiar</button>
+      </div>
+
+      <div class="section-desc" style="margin-top: 1rem; font-weight: 700; color: #a855f7;">Chat In-Game (parado en el centro de tu Villa)</div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-1500">/tag @s add pregen_1500</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-1500', this)">Radio 1,500m (~36 min vacío)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-2500">/tag @s add pregen_2500</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-2500', this)">Radio 2,500m (~1.7 h vacío)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-3500">/tag @s add pregen_3500</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-3500', this)">Radio 3,500m (~3.1 h vacío)</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-status">/tag @s add pregen_estado</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-status', this)">Ver Estado y Progreso</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-pause">/tag @s add pregen_pausar</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-pause', this)">Pausar</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-resume">/tag @s add pregen_reanudar</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-resume', this)">Reanudar</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-pregen-tag-stop">/tag @s add pregen_cancelar</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-pregen-tag-stop', this)">Cancelar y Limpiar</button>
+      </div>
+    </div>
   </div>
 
   <!-- PESTAÑA 3: PLAN DE SEGURIDAD -->

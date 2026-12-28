@@ -3179,9 +3179,9 @@ const PLAYTIME_CONFIG_KEY = "villa_playtime_config";
 const PLAYTIME_DAILY_KEY = "villa_playtime_daily";
 const PLAYTIME_LIMIT_SECONDS = 1800; // 30 minutes
 const PLAYTIME_UTC_OFFSET_MS = -4 * 60 * 60 * 1000; // UTC-4
-const PLAYTIME_OWNER_NAMES = new Set(["teoremasine"]);
-const PLAYTIME_MANAGERS = new Set(["teoremasine", "gllysel5913"]);
-const INITIAL_PAID_VIPS = ["teoremasine", "mmg4054", "RoyAVL14", "danix2410", "Gllysel5913"];
+const PLAYTIME_OWNER_NAMES = new Set(["teoremasine", "amerot3665"]);
+const PLAYTIME_MANAGERS = new Set(["teoremasine", "amerot3665", "gllysel5913"]);
+const INITIAL_PAID_VIPS = ["teoremasine", "amerot3665", "mmg4054", "RoyAVL14", "danix2410", "Gllysel5913"];
 const PLAYTIME_KICK_REASON = "Tu tiempo gratuito de 30 min por hoy terminó. Vuelve mañana a las 12:00 AM o colabora en Discord para acceso ilimitado 24/7.";
 
 let playtimeConfigCache = null;
@@ -3329,7 +3329,7 @@ function checkPlaytimeRollovers() {
     if (nonOwners.length > 0) {
       playtimeConfigCache.previousVipList = nonOwners;
     }
-    playtimeConfigCache.vipList = ["teoremasine"];
+    playtimeConfigCache.vipList = ["teoremasine", "amerot3665"];
     playtimeConfigCache.billingCycle = currentCycle;
     savePlaytimeConfig(playtimeConfigCache);
 
@@ -3514,7 +3514,7 @@ function forceMonthlyReset() {
   if (nonOwners.length > 0) {
     playtimeConfigCache.previousVipList = nonOwners;
   }
-  playtimeConfigCache.vipList = ["teoremasine"];
+  playtimeConfigCache.vipList = ["teoremasine", "amerot3665"];
   playtimeConfigCache.billingCycle = getBillingCycleKey();
   savePlaytimeConfig(playtimeConfigCache);
   playtimeKickCooldown.clear();
