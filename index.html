@@ -816,11 +816,11 @@
     <div class="section-group">
       <div class="section-title">7. Invocación de NPCs y Comandos de Botones (Escribano & Ministro)</div>
       <div class="section-desc">
-        Comandos para invocar NPCs en cualquier lugar del mapa y configurar sus botones de diálogo con 1-clic de copia:
+        <strong>Auto-detección en Supervivencia:</strong> Basta con nombrar a los NPCs <code>Escribano Real</code> y <code>Ministro del Reino</code> para que al interactuar abran automáticamente su menú gráfico HUD (en modo Creativo se abre el editor normal). Los botones antiguos siguen funcionando como respaldo.
       </div>
 
       <!-- ESCRIBANO -->
-      <div class="section-desc" style="margin-top: 1rem; font-weight: 700; color: var(--green);">🧙‍♂️ NPC 1: Escribano (Administración y Ciudadanía)</div>
+      <div class="section-desc" style="margin-top: 1rem; font-weight: 700; color: var(--green);">NPC 1: Escribano Real (Misiones, Perfil, AFK y Reglas)</div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-npc-escribano">/summon npc ~ ~ ~</span>
@@ -838,27 +838,32 @@
       </div>
 
       <div class="code-row">
+        <span class="code-text" id="cmd-btn-abrir-escribano">/tag @initiator add abrir_escribano</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-abrir-escribano', this)">Botón Único: Abrir Menú Escribano</button>
+      </div>
+
+      <div class="code-row">
         <span class="code-text" id="cmd-btn-perfil">/tag @initiator add ver_perfil</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-perfil', this)">Botón 1: Ver Perfil</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-perfil', this)">Respaldo: Ver Perfil (HUD)</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-misiones">/tag @initiator add ver_misiones</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-misiones', this)">Botón 2: Misiones Diarias</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-misiones', this)">Respaldo: Misiones Diarias (HUD)</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-reglas">/tag @initiator add ver_reglas</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-reglas', this)">Botón 3: Reglas</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-reglas', this)">Respaldo: Reglas / 10 Mandamientos</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-bloques">/tag @initiator add ver_bloques</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-bloques', this)">Botón 4: Top Minería</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-bloques', this)">Respaldo: Top Minería (Privado)</button>
       </div>
 
       <!-- MINISTRO -->
-      <div class="section-desc" style="margin-top: 1.5rem; font-weight: 700; color: #a855f7;">👑 NPC 2: Ministro (Hazañas, Tops & Contratos)</div>
+      <div class="section-desc" style="margin-top: 1.5rem; font-weight: 700; color: #a855f7;">NPC 2: Ministro del Reino (Contratos, Encargos y Salón de la Fama)</div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-npc-ministro">/summon npc ~ ~ ~</span>
@@ -866,33 +871,38 @@
       </div>
 
       <div class="code-row">
-        <span class="code-text" id="dialogue-ministro">¡Saludos, héroe! Soy el Ministro del Reino. Aquí puedes asumir el Contrato Semanal Mítico para ganar Reliquias Divinas y consultar las tablas de clasificación de la villa.</span>
+        <span class="code-text" id="dialogue-ministro">¡Saludos, héroe! Soy el Ministro del Reino. Aquí puedes asumir el Contrato Semanal Mítico, entregar Encargos Urgentes y consultar el Salón de la Fama de la villa.</span>
         <button class="btn-copy" onclick="copySnippet('dialogue-ministro', this)">Copiar Diálogo Ministro</button>
       </div>
 
       <div class="code-row">
+        <span class="code-text" id="cmd-btn-abrir-ministro">/tag @initiator add abrir_ministro</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-abrir-ministro', this)">Botón Único: Abrir Menú Ministro</button>
+      </div>
+
+      <div class="code-row">
         <span class="code-text" id="cmd-btn-contrato">/tag @initiator add ver_contrato</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-contrato', this)">Botón 1: Contrato Mítico</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-contrato', this)">Respaldo: Contrato Mítico (HUD)</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-mobs">/tag @initiator add ver_mobs</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-mobs', this)">Botón 2: Top Mobs</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-mobs', this)">Respaldo: Top Mobs (Privado)</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-pvp">/tag @initiator add ver_pvp</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-pvp', this)">Botón 3: Top PvP</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-pvp', this)">Respaldo: Top PvP (Privado)</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-granja">/tag @initiator add ver_granja</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-granja', this)">Botón 4: Top Granja</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-granja', this)">Respaldo: Top Granja (Privado)</button>
       </div>
 
       <div class="code-row">
         <span class="code-text" id="cmd-btn-jefes">/tag @initiator add ver_jefes</span>
-        <button class="btn-copy" onclick="copySnippet('cmd-btn-jefes', this)">Botón 5: Top Jefes</button>
+        <button class="btn-copy" onclick="copySnippet('cmd-btn-jefes', this)">Respaldo: Top Jefes (Privado)</button>
       </div>
     </div>
 
@@ -1072,6 +1082,11 @@
       <div class="code-row">
         <span class="code-text" id="cmd-ev-furia-off">scriptevent villa:evento furia off</span>
         <button class="btn-copy" onclick="copySnippet('cmd-ev-furia-off', this)">Apagar Furia Máxima</button>
+      </div>
+
+      <div class="code-row">
+        <span class="code-text" id="cmd-ev-resumen">scriptevent villa:resumen_semanal</span>
+        <button class="btn-copy" onclick="copySnippet('cmd-ev-resumen', this)">Enviar Resumen Semanal a Discord</button>
       </div>
 
       <div class="section-desc" style="margin-top: 1rem; font-weight: 700; color: #a855f7;">Configuración de Webhooks a Discord (Solo Consola BDS)</div>

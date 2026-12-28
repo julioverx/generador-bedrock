@@ -17,6 +17,19 @@ import {
   getPlaytimeStatusBadge
 } from "./playtime.js";
 import { openAdminMasterMenu } from "./adminHub.js";
+import {
+  openEscribanoMenu,
+  openMinistroMenu,
+  openMissionsAndContractHub,
+  openDailyQuestsMenu,
+  openWeeklyContractMenu,
+  openProfileMenu,
+  openRulesMenu,
+  openHallOfFameMenu,
+  toggleAfkEscribano,
+  checkAndAnnounceUrgentRequest,
+  buildWeeklySummaryDescription
+} from "./escribanoUi.js";
 
 // Initialize unified modules once
 initAAL();
@@ -771,8 +784,82 @@ function setRedMoonFuria(enabled) {
 //   scriptevent villa:evento doble on|off
 //   scriptevent villa:evento niebla on|off  (alias: luna, eclipse)
 //   scriptevent villa:evento furia on|off
+//   scriptevent villa:resumen_semanal
+function getEscribanoContext() {
+  return {
+    getScore,
+    getRank,
+    getCitizenRank,
+    getDailyQuestConfig,
+    checkAndUpdateDailyQuests,
+    getWeeklyContractConfig,
+    checkAndUpdateWeeklyContract,
+    isDoubleEventActive,
+    isRedMoonEclipseActive,
+    getNieblaStage,
+    killStreaks,
+    openTitleMenu,
+    openMyClaimsMenu,
+    openClockMainMenu,
+    sendDiscordEvent,
+    DISCORD_RULES_LINK,
+    getTopPlayer
+  };
+}
+
+function sendWeeklySummaryToDiscord() {
+  try {
+    const desc = buildWeeklySummaryDescription(getEscribanoContext());
+    sendDiscordEvent("public", "Resumen Semanal de Villa Esmeralda", desc, 3447003);
+    world.sendMessage("§b[MINISTRO] §fResumen semanal enviado al canal publico de Discord.");
+  } catch (e) {}
+}
+
+// Auto-detect interactions with Escribano Real & Ministro del Reino NPCs
+// Creative mode is NOT intercepted so Admins can still edit NPC skin/name/commands natively.
+const npcInteractCooldown = new Map();
+world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+  try {
+    const { player, target } = event;
+    if (!player || !target || target.typeId !== "minecraft:npc") return;
+
+    const mode = String(player.getGameMode?.() ?? "").toLowerCase();
+    if (mode === "creative") return;
+
+    const npcName = (target.nameTag || "").toLowerCase();
+    const isEscribano = npcName.includes("escribano");
+    const isMinistro = npcName.includes("ministro");
+    if (!isEscribano && !isMinistro) return;
+
+    const now = Date.now();
+    const last = npcInteractCooldown.get(player.id) ?? 0;
+    if (now - last < 500) {
+      event.cancel = true;
+      return;
+    }
+    npcInteractCooldown.set(player.id, now);
+    event.cancel = true;
+
+    system.run(() => {
+      try {
+        if (!player.isValid()) return;
+        const ctx = getEscribanoContext();
+        if (isEscribano) {
+          openEscribanoMenu(player, ctx);
+        } else if (isMinistro) {
+          openMinistroMenu(player, ctx);
+        }
+      } catch (e) {}
+    });
+  } catch (e) {}
+});
+
 system.afterEvents.scriptEventReceive.subscribe((event) => {
   try {
+    if (event.id === "villa:resumen_semanal") {
+      sendWeeklySummaryToDiscord();
+      return;
+    }
     if (event.id !== "villa:evento") return;
     const parts = (event.message || "").trim().toLowerCase().split(/\s+/);
     const evName = parts[0] || "";
@@ -1530,111 +1617,58 @@ system.runInterval(() => {
   try {
     for (const player of world.getAllPlayers()) {
       try {
-        // --- SIDEBAR BUTTONS ---
+        // --- NPC MENUS (1-button fallback & auto-open aliases) ---
+        if (player.hasTag("abrir_escribano")) {
+          player.removeTag("abrir_escribano");
+          openEscribanoMenu(player, getEscribanoContext());
+        }
+        if (player.hasTag("abrir_ministro")) {
+          player.removeTag("abrir_ministro");
+          openMinistroMenu(player, getEscribanoContext());
+        }
+
+        // --- PRIVATE HALL OF FAME (Replaces global sidebar hijacking) ---
         if (player.hasTag("ver_mobs")) {
           player.removeTag("ver_mobs");
-          showSidebarWithTimer("MobsKilled");
+          openHallOfFameMenu(player, getEscribanoContext(), null, "MobsKilled");
         }
         if (player.hasTag("ver_pvp")) {
           player.removeTag("ver_pvp");
-          showSidebarWithTimer("PvPKills");
+          openHallOfFameMenu(player, getEscribanoContext(), null, "PvPKills");
         }
         if (player.hasTag("ver_bloques")) {
           player.removeTag("ver_bloques");
-          showSidebarWithTimer("BloquesPicados");
+          openHallOfFameMenu(player, getEscribanoContext(), null, "BloquesPicados");
         }
         if (player.hasTag("ver_granja")) {
           player.removeTag("ver_granja");
-          showSidebarWithTimer("GranjaTotal");
+          openHallOfFameMenu(player, getEscribanoContext(), null, "GranjaTotal");
         }
         if (player.hasTag("ver_jefes")) {
           player.removeTag("ver_jefes");
-          showSidebarWithTimer("BossesKilled");
+          openHallOfFameMenu(player, getEscribanoContext(), null, "BossesKilled");
         }
 
-        // --- PROFILE (with Full Unlocked Achievements & Badges List) ---
+        // --- PROFILE (Clean HUD) ---
         if (player.hasTag("ver_perfil")) {
           player.removeTag("ver_perfil");
-          player.playSound("item.book.page_turn", { volume: 1.0, pitch: 1.0 });
-
-          const pvp = getScore(player, "PvPKills");
-          const mobs = getScore(player, "MobsKilled");
-          const bloques = getScore(player, "BloquesPicados");
-          const bosses = getScore(player, "BossesKilled");
-          const muertes = getScore(player, "MuertesTotal");
-          const streak = killStreaks.get(player.id) ?? 0;
-
-          // K/D Ratio
-          const totalKills = pvp + mobs;
-          const kd = muertes > 0 ? (totalKills / muertes).toFixed(1) : totalKills > 0 ? "Perfecto" : "0.0";
-
-          // 1. Leaderboard Top #1 Badges
-          let leaderBadges = [];
-          if (getRank(player, "PvPKills") === "#1" && pvp > 0) leaderBadges.push("§4[Caballero Negro]§r (#1 PvP)");
-          if (getRank(player, "MobsKilled") === "#1" && mobs > 0) leaderBadges.push("§c[Cazador Leyenda]§r (#1 Mobs)");
-          if (getRank(player, "BloquesPicados") === "#1" && bloques > 0) leaderBadges.push("§e[Maestro Minero]§r (#1 Minero)");
-          if (getRank(player, "BossesKilled") === "#1" && bosses > 0) leaderBadges.push("§5[Matadrakos]§r (#1 Jefes)");
-
-          // 2. Elite Badges Unlocked
-          let eliteBadges = [];
-          if (player.getDynamicProperty("custom_ach_matadrakos") || player.hasTag("tag_matadrakos")) eliteBadges.push("Matadrakos (Ender Dragon)");
-          if (player.getDynamicProperty("custom_ach_dios_wither") || player.hasTag("tag_dios_wither")) eliteBadges.push("Dios Wither (Wither Boss)");
-          if (player.getDynamicProperty("custom_ach_rey_poseidon") || player.hasTag("tag_rey_poseidon")) eliteBadges.push("Rey Poseidon (Elder Guardian)");
-          if (player.getDynamicProperty("reward_lider_granjero") || player.hasTag("tag_lider_granjero")) eliteBadges.push("Lider Granjero (Cultivos y Tala)");
-          if (player.getDynamicProperty("reward_50pvp") || player.hasTag("tag_rey_guerra")) eliteBadges.push("Rey de la Guerra (50 PvP)");
-          if (player.getDynamicProperty("reward_5000bloques") || player.hasTag("tag_leyenda_minera")) eliteBadges.push("Leyenda Minera (5,000 Bloques)");
-          if (player.getDynamicProperty("reward_1000mobs") || player.hasTag("tag_asesino_serie")) eliteBadges.push("Asesino en Serie (1,000 Mobs Racha)");
-
-          // 3. Secondary Achievements Unlocked
-          let subBadges = [];
-          if (player.getDynamicProperty("custom_ach_nooo_chiquito")) subBadges.push("¡NOOO! el chiquito");
-          if (player.getDynamicProperty("custom_ach_lechero") || player.hasTag("tag_lechero")) subBadges.push("Lechero");
-          if (player.getDynamicProperty("custom_ach_rey_paja") || player.hasTag("tag_pajizo")) subBadges.push("El rey de la paja");
-          if (player.getDynamicProperty("custom_ach_coporero")) subBadges.push("Coporero");
-          if (player.getDynamicProperty("custom_ach_canoero")) subBadges.push("Canoero");
-          if (player.getDynamicProperty("custom_ach_pecho_duro")) subBadges.push("Pecho duro");
-          if (player.getDynamicProperty("custom_ach_dios_palos")) subBadges.push("Dios de los palos");
-          if (player.getDynamicProperty("custom_ach_aventurero")) subBadges.push("Aventurero");
-          if (player.getDynamicProperty("custom_ach_sixseven")) subBadges.push("SIXSEVEN BRO");
-          if (player.getDynamicProperty("custom_ach_warzone")) subBadges.push("¡WARZONE!");
-
-          const textLeader = leaderBadges.length > 0 ? leaderBadges.map(b => "  §6- " + b).join("\n") + "\n" : "  §7- Ninguno actualmente\n";
-          const textElite = eliteBadges.length > 0 ? eliteBadges.map(b => "  §a[x] §f" + b).join("\n") + "\n" : "  §7- Ninguna todavía\n";
-          const textSub = subBadges.length > 0 ? subBadges.map(b => "  §b[x] §f" + b).join("\n") + "\n" : "  §7- Ninguno todavía\n";
-
-          player.sendMessage(
-            `§r\n§l§6=== PERFIL COMPLETO: §f${player.name} §6===§r\n` +
-            `§fRango Actual: ${getCitizenRank(player)}\n\n` +
-            `§l§e[+] LIDERES DE CLASIFICACION (#1):§r\n${textLeader}\n` +
-            `§l§a[+] INSIGNIAS DE ELITE CONSEGUIDAS:§r\n${textElite}\n` +
-            `§l§b[+] LOGROS SECUNDARIOS DESBLOQUEADOS:§r\n${textSub}\n` +
-            `§l§e[+] ESTADISTICAS GENERALES:§r\n` +
-            `  §fBajas PvP:§r ${pvp} §8(${getRank(player, "PvPKills")})\n` +
-            `  §fMobs Asesinados:§r ${mobs} §8(${getRank(player, "MobsKilled")})\n` +
-            `  §fBloques Picados:§r ${bloques} §8(${getRank(player, "BloquesPicados")})\n` +
-            `  §fJefes Derrotados:§r ${bosses} §8(${getRank(player, "BossesKilled")})\n` +
-            `  §fMuertes Totales:§r ${muertes}\n\n` +
-            `§l§c[+] COMBATE Y RACHAS:§r\n` +
-            `  §fK/D Ratio:§r ${kd} §8(${totalKills} kills / ${muertes} muertes)\n` +
-            `  §fRacha Actual:§r ${streak} bajas seguidas\n` +
-            `§6===========================================§r\n`
-          );
+          openProfileMenu(player, getEscribanoContext());
         }
 
-        // --- ACTIVAR / DESACTIVAR ESCRIBANO VIA TAGS (Ideal para botones de NPC) ---
+        // --- ACTIVAR / DESACTIVAR ESCRIBANO VIA TAGS ---
         if (player.hasTag("activar_escribano")) {
           player.removeTag("activar_escribano");
           player.removeTag("ignorar_escribano");
           player.removeTag("ignorar_sistema");
           player.removeTag("ignorar_escribano_temp");
-          player.sendMessage("§a[ESCRIBANO] ¡Has ACTIVADO el sistema de misiones y estadísticas!");
+          player.sendMessage("§a[ESCRIBANO] ¡Has ACTIVADO el sistema de misiones y estadisticas!");
           try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
         }
 
         if (player.hasTag("desactivar_escribano")) {
           player.removeTag("desactivar_escribano");
           player.addTag("ignorar_escribano");
-          player.sendMessage("§c[ESCRIBANO] ¡Has PAUSADO el sistema de misiones y estadísticas!");
+          player.sendMessage("§c[ESCRIBANO] ¡Has PAUSADO el sistema de misiones y estadisticas!");
           try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
         }
 
@@ -1642,18 +1676,7 @@ system.runInterval(() => {
           player.removeTag("toggle_escribano");
           player.removeTag("cambiar_escribano");
           player.removeTag("abrir_menu");
-          const isIgnored = player.hasTag("ignorar_escribano") || player.hasTag("ignorar_sistema");
-          if (isIgnored) {
-            player.removeTag("ignorar_escribano");
-            player.removeTag("ignorar_sistema");
-            player.removeTag("ignorar_escribano_temp");
-            player.sendMessage("§a[ESCRIBANO] ¡Has ACTIVADO el sistema de misiones y estadísticas!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.addTag("ignorar_escribano");
-            player.sendMessage("§c[ESCRIBANO] ¡Has PAUSADO el sistema de misiones y estadísticas!");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
+          toggleAfkEscribano(player);
         }
 
         // --- EVENTO GRAN FESTIVAL (DOBLE XP Y ESMERALDAS) ---
@@ -1666,111 +1689,6 @@ system.runInterval(() => {
           player.removeTag("desactivar_hora_doble");
           player.removeTag("desactivar_doble_xp");
           setDoubleEvent(false);
-        }
-
-        // --- SELECTOR DE TÍTULO SOBRE LA CABEZA VIA TAGS ---
-        if (player.hasTag("equipar_titulo_matadrakos")) {
-          player.removeTag("equipar_titulo_matadrakos");
-          if (player.hasTag("tag_matadrakos") || player.getDynamicProperty("custom_ach_matadrakos")) {
-            player.setDynamicProperty("active_equipped_title", "matadrakos");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §d[Matadrakos]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has derrotado al Ender Dragon para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_wither")) {
-          player.removeTag("equipar_titulo_wither");
-          if (player.hasTag("tag_dios_wither") || player.getDynamicProperty("custom_ach_dios_wither")) {
-            player.setDynamicProperty("active_equipped_title", "dios_wither");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §5[Dios Wither]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has derrotado al Wither Boss para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_poseidon")) {
-          player.removeTag("equipar_titulo_poseidon");
-          if (player.hasTag("tag_rey_poseidon") || player.getDynamicProperty("custom_ach_rey_poseidon")) {
-            player.setDynamicProperty("active_equipped_title", "rey_poseidon");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §b[Rey Poseidon]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has derrotado al Guardián Anciano para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_contratista")) {
-          player.removeTag("equipar_titulo_contratista");
-          if (player.hasTag("tag_contratista_real") || player.getDynamicProperty("custom_ach_contratista_real")) {
-            player.setDynamicProperty("active_equipped_title", "contratista_real");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §c[Contratista Real]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has completado un Contrato Semanal Mítico para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_minero")) {
-          player.removeTag("equipar_titulo_minero");
-          if (player.hasTag("tag_leyenda_minera")) {
-            player.setDynamicProperty("active_equipped_title", "leyenda_minera");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §e[Leyenda Minera]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has picado 5,000 bloques para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_granjero")) {
-          player.removeTag("equipar_titulo_granjero");
-          if (player.hasTag("tag_lider_granjero")) {
-            player.setDynamicProperty("active_equipped_title", "lider_granjero");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §a[Líder Granjero]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has alcanzado 5,000 cosechas/talas para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_guerra")) {
-          player.removeTag("equipar_titulo_guerra");
-          if (player.hasTag("tag_rey_guerra")) {
-            player.setDynamicProperty("active_equipped_title", "rey_guerra");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §c[Rey de la Guerra]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has alcanzado la racha de 50 bajas PvP para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_asesino")) {
-          player.removeTag("equipar_titulo_asesino");
-          if (player.hasTag("tag_asesino_serie") || player.getDynamicProperty("custom_ach_asesino_serie")) {
-            player.setDynamicProperty("active_equipped_title", "asesino_serie");
-            player.sendMessage("§a[ESCRIBANO] ¡Has equipado el título: §6[Asesino en Serie]§a!");
-            try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
-          } else {
-            player.sendMessage("§c[ESCRIBANO] Aún no has alcanzado la racha de 1,000 mobs para desbloquear este título.");
-            try { player.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
-          }
-        }
-
-        if (player.hasTag("equipar_titulo_ninguno") || player.hasTag("quitar_titulo")) {
-          player.removeTag("equipar_titulo_ninguno");
-          player.removeTag("quitar_titulo");
-          player.setDynamicProperty("active_equipped_title", null);
-          player.sendMessage("§a[ESCRIBANO] Has quitado tu título personalizado.");
-          try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
         }
 
         if (player.hasTag("ver_titulos") || player.hasTag("abrir_titulos") || player.hasTag("abrir_menu_titulos")) {
@@ -1825,97 +1743,22 @@ system.runInterval(() => {
           stopPregen();
         }
 
-        // --- RULES ---
+        // --- RULES (Clean HUD) ---
         if (player.hasTag("ver_reglas")) {
           player.removeTag("ver_reglas");
-          player.playSound("item.book.page_turn", { volume: 1.0, pitch: 1.0 });
-
-          player.sendMessage(
-            `§r\n§l§6CONSTITUCION DE VILLA ESMERALDA§r\n\n` +
-            `§a1.§f No griefing ni destruccion de propiedades ajenas.\n` +
-            `§a2.§f Respetar los pactos de comercio y no estafar.\n` +
-            `§a3.§f Respetar las zonas protegidas del Spawn.\n` +
-            `§a4.§f El PvP solo esta permitido si ambas partes lo acuerdan.\n\n` +
-            `§eReglamento completo en Discord:\n§b${DISCORD_RULES_LINK}\n`
-          );
+          openRulesMenu(player, getEscribanoContext());
         }
 
-        // --- MISIONES DIARIAS ---
+        // --- MISIONES DIARIAS (Clean HUD) ---
         if (player.hasTag("ver_misiones")) {
           player.removeTag("ver_misiones");
-          player.playSound("item.book.page_turn", { volume: 1.0, pitch: 1.0 });
-
-          checkAndUpdateDailyQuests(player);
-
-          const dailyCfg = getDailyQuestConfig(world.getDay());
-
-          const qM = player.getDynamicProperty("q_mine_cnt") ?? 0;
-          const qMDone = player.getDynamicProperty("q_mine_done") ?? false;
-          const qH = player.getDynamicProperty("q_hunt_cnt") ?? 0;
-          const qHDone = player.getDynamicProperty("q_hunt_done") ?? false;
-          const qE = player.getDynamicProperty("q_explore_cnt") ?? 0;
-          const qEDone = player.getDynamicProperty("q_explore_done") ?? false;
-          const qF = player.getDynamicProperty("q_farm_cnt") ?? 0;
-          const qFDone = player.getDynamicProperty("q_farm_done") ?? false;
-
-          const pctM = Math.min(Math.floor((qM / dailyCfg.mine.target) * 100), 100);
-          const pctH = Math.min(Math.floor((qH / dailyCfg.hunt.target) * 100), 100);
-          const pctE = Math.min(Math.floor((qE / dailyCfg.explore.target) * 100), 100);
-          const pctF = Math.min(Math.floor((qF / dailyCfg.farm.target) * 100), 100);
-
-          const textM = qMDone ? "§a[COMPLETADA 100%]" : `§e${pctM}% §8(${qM}/${dailyCfg.mine.target}) §a[+${dailyCfg.mine.em} Em / ${dailyCfg.mine.xp}L XP]`;
-          const textH = qHDone ? "§a[COMPLETADA 100%]" : `§e${pctH}% §8(${qH}/${dailyCfg.hunt.target}) §a[+${dailyCfg.hunt.em} Em / ${dailyCfg.hunt.xp}L XP]`;
-          const textE = qEDone ? "§a[COMPLETADA 100%]" : `§e${pctE}% §8(${Math.floor(qE)}/${dailyCfg.explore.target}) §a[+${dailyCfg.explore.em} Em / ${dailyCfg.explore.xp}L XP]`;
-          const textF = qFDone ? "§a[COMPLETADA 100%]" : `§e${pctF}% §8(${qF}/${dailyCfg.farm.target}) §a[+${dailyCfg.farm.em} Em / ${dailyCfg.farm.xp}L XP]`;
-
-          player.sendMessage(
-            `§r\n§l§6=== MISIONES DIARIAS DE LA VILLA ===§r\n` +
-            `§7Recompensas por Dificultad (Estándar: 10, Difícil: 30, Extrema: 70, Ultra: 250)\n\n` +
-            `§e[MINA] §f${dailyCfg.mine.title}:§r ${textM}\n` +
-            `§c[CAZA] §f${dailyCfg.hunt.title}:§r ${textH}\n` +
-            `§b[RUTA] §f${dailyCfg.explore.title}:§r ${textE}\n` +
-            `§a[GRANJA] §f${dailyCfg.farm.title}:§r ${textF}\n\n` +
-            `§8Misiones rotadas automáticamente cada día in-game.\n`
-          );
+          openDailyQuestsMenu(player, getEscribanoContext());
         }
 
-        // --- CONTRATO SEMANAL MÍTICO ---
+        // --- CONTRATO SEMANAL MÍTICO (Clean HUD) ---
         if (player.hasTag("ver_contrato")) {
           player.removeTag("ver_contrato");
-          player.playSound("item.book.page_turn", { volume: 1.0, pitch: 1.0 });
-
-          checkAndUpdateWeeklyContract(player);
-
-          const currentDay = world.getDay();
-          const contract = getWeeklyContractConfig(currentDay);
-          const qW = player.getDynamicProperty("q_weekly_cnt") ?? 0;
-          const qWDone = player.getDynamicProperty("q_weekly_done") ?? false;
-          const dayInWeek = (currentDay % 7) + 1;
-          const daysLeft = 7 - dayInWeek;
-
-          const pctW = Math.min(Math.floor((qW / contract.target) * 100), 100);
-          let breakdownW = "";
-          if (!qWDone && contract.typeCheck === "contract_king") {
-            const kw = player.getDynamicProperty("q_king_withers_cnt") ?? 0;
-            const kd = player.getDynamicProperty("q_king_dragon_cnt") ?? 0;
-            const kdeb = player.getDynamicProperty("q_king_debris_cnt") ?? 0;
-            breakdownW = ` §8(Withers: ${kw}/2 | Dragon: ${kd}/1 | Debris: ${kdeb}/50)`;
-          } else if (!qWDone && contract.typeCheck === "contract_farm") {
-            const kc = player.getDynamicProperty("q_farm_crops_cnt") ?? 0;
-            const kl = player.getDynamicProperty("q_farm_logs_cnt") ?? 0;
-            breakdownW = ` §8(Cultivos: ${kc}/3000 | Troncos: ${kl}/2000)`;
-          }
-          const textW = qWDone ? "§a[CONTRATO COMPLETADO 100%]" : `§e${pctW}% §8(${Math.floor(qW)}/${contract.target}) §c[Quedan ${daysLeft} días de plazo]${breakdownW}`;
-
-          player.sendMessage(
-            `§r\n§l§6=== CONTRATO SEMANAL MÍTICO DE LA VILLA ===§r\n` +
-            `§7Semana actual: Día ${dayInWeek}/7 (Quedan ${daysLeft} días)\n\n` +
-            `§e[DESAFÍO MÍTICO] §f${contract.title}:§r\n` +
-            `  §7Objetivo: §f${contract.desc}\n` +
-            `  §7Progreso: ${textW}\n` +
-            `  §7Reliquia en Juego: §e${contract.relicName} + 256 Bloques Esmeralda + 8 Netherite + 500L XP\n\n` +
-            `§8Sanción por retraso: Si empiezas 2 días tarde, será matemáticamente imposible completar a tiempo.\n`
-          );
+          openWeeklyContractMenu(player, getEscribanoContext());
         }
 
         // --- SUITE ADMIN DE PRUEBAS INSTANTÁNEAS (/tag @s add test_...) ---
@@ -2390,9 +2233,20 @@ system.runInterval(() => {
   } catch (e) {}
 }, 20);
 
-// Periodic Chat Status Reminder (Every 2.5 minutes / 3000 ticks)
+// Periodic Chat Status Reminder, Urgent Kingdom Requests & Weekly Summary (Every 2.5 min / 3000 ticks)
 system.runInterval(() => {
   try {
+    checkAndAnnounceUrgentRequest(sendDiscordEvent);
+
+    const currentWeek = Math.floor(Math.max(0, world.getDay()) / 7);
+    const lastWeek = world.getDynamicProperty("last_weekly_summary_week");
+    if (lastWeek === undefined) {
+      world.setDynamicProperty("last_weekly_summary_week", currentWeek);
+    } else if (currentWeek > lastWeek) {
+      world.setDynamicProperty("last_weekly_summary_week", currentWeek);
+      sendWeeklySummaryToDiscord();
+    }
+
     const stage = getNieblaStage();
     if (stage > 0) {
       const statusText = stage === 3
@@ -3129,14 +2983,18 @@ function openClockMainMenu(player) {
 
     const statusBadge = getPlaytimeStatusBadge(player.name);
     const isAdmin = canManageVip(player);
+    const afkOn = player.hasTag("ignorar_escribano") || player.hasTag("ignorar_sistema") || player.hasTag("ignorar_escribano_temp");
 
     const form = new ActionFormData();
     form.title("§6[MENU PRINCIPAL DE LA VILLA]§r");
-    form.body(`§f¡Hola, §e${player.name}§f!\n${statusBadge}\n§7Usa este menu para personalizar tu titulo o gestionar tus parcelas protegidas.`);
+    form.body(`§f¡Hola, §e${player.name}§f!\n${statusBadge}\n§7Acceso rapido a misiones, perfil, titulos, parcelas y reglas.`);
 
-    form.button("§e[Titulos] §fSelector de Titulos", "textures/items/name_tag");
-    form.button("§a[Parcelas] §fGestion de Parcelas Protegidas", "textures/items/soul_lantern");
-    form.button("§b[Perfil] §fVer Estadisticas", "textures/items/book_writable");
+    form.button("§e[Misiones y Contrato]", "textures/items/book_writable");
+    form.button("§b[Mi Perfil y Logros]", "textures/items/paper");
+    form.button("§6[Selector de Titulos]", "textures/items/name_tag");
+    form.button("§a[Parcelas Protegidas]", "textures/items/soul_lantern");
+    form.button(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat");
+    form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
     if (isAdmin) {
       form.button("§6[Panel de Administracion]", "textures/items/nether_star");
     }
@@ -3155,16 +3013,26 @@ function openClockMainMenu(player) {
       releasePlayer: releasePlayerFromHub
     };
 
+    const back = () => openClockMainMenu(player);
+    const ctx = getEscribanoContext();
+
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
 
       if (res.selection === 0) {
-        openTitleMenu(player);
+        openMissionsAndContractHub(player, ctx, back);
       } else if (res.selection === 1) {
-        openMyClaimsMenu(player);
+        openProfileMenu(player, ctx, back);
       } else if (res.selection === 2) {
-        player.addTag("ver_perfil");
-      } else if (isAdmin && res.selection === 3) {
+        openTitleMenu(player);
+      } else if (res.selection === 3) {
+        openMyClaimsMenu(player);
+      } else if (res.selection === 4) {
+        toggleAfkEscribano(player);
+        openClockMainMenu(player);
+      } else if (res.selection === 5) {
+        openRulesMenu(player, ctx, back);
+      } else if (isAdmin && res.selection === 6) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});

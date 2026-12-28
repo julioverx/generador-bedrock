@@ -1,0 +1,746 @@
+import { world } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+
+// ============================================================
+// VILLA ESMERALDA - ESCRIBANO REAL & MINISTRO DEL REINO (HUD UI)
+// Clean Mojang text, [ ] brackets, vanilla icons, ZERO emojis.
+// ============================================================
+
+const URGENT_REQUEST_POOL = [
+  { typeId: "minecraft:iron_block", label: "Bloques de Hierro", qty: 32, em: 48, xp: 35 },
+  { typeId: "minecraft:copper_block", label: "Bloques de Cobre", qty: 64, em: 40, xp: 30 },
+  { typeId: "minecraft:gold_block", label: "Bloques de Oro", qty: 16, em: 56, xp: 40 },
+  { typeId: "minecraft:coal_block", label: "Bloques de Carbon", qty: 32, em: 36, xp: 25 },
+  { typeId: "minecraft:lapis_block", label: "Bloques de Lapislazuli", qty: 32, em: 44, xp: 30 },
+  { typeId: "minecraft:redstone_block", label: "Bloques de Redstone", qty: 32, em: 44, xp: 30 },
+  { typeId: "minecraft:hay_block", label: "Bloques de Heno", qty: 64, em: 36, xp: 25 },
+  { typeId: "minecraft:quartz_block", label: "Bloques de Cuarzo", qty: 48, em: 48, xp: 35 },
+  { typeId: "minecraft:obsidian", label: "Obsidiana", qty: 16, em: 40, xp: 30 },
+  { typeId: "minecraft:oak_log", label: "Troncos de Roble", qty: 64, em: 32, xp: 25 }
+];
+
+const HALL_CATEGORIES = [
+  { objId: "BloquesPicados", label: "Mineria (Bloques)", icon: "textures/items/iron_pickaxe" },
+  { objId: "MobsKilled", label: "Caza de Mobs", icon: "textures/items/iron_sword" },
+  { objId: "PvPKills", label: "Duelos PvP", icon: "textures/items/diamond_sword" },
+  { objId: "GranjaTotal", label: "Granja y Tala", icon: "textures/items/wheat" },
+  { objId: "BossesKilled", label: "Jefes Supremos", icon: "textures/items/nether_star" }
+];
+
+function makeBar(current, target, width = 10) {
+  const safeTarget = target > 0 ? target : 1;
+  const ratio = Math.max(0, Math.min(1, current / safeTarget));
+  const filled = Math.round(ratio * width);
+  return `§a[${"|".repeat(filled)}§8${"-".repeat(width - filled)}§a]§r`;
+}
+
+function isAfkIgnored(player) {
+  try {
+    return (
+      player.hasTag("ignorar_escribano") ||
+      player.hasTag("ignorar_sistema") ||
+      player.hasTag("ignorar_escribano_temp")
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+export function toggleAfkEscribano(player) {
+  try {
+    if (!player || !player.isValid()) return false;
+    if (isAfkIgnored(player)) {
+      player.removeTag("ignorar_escribano");
+      player.removeTag("ignorar_sistema");
+      player.removeTag("ignorar_escribano_temp");
+      player.sendMessage("§a[ESCRIBANO] Modo Granja AFK DESACTIVADO. Tus misiones y estadisticas vuelven a contar.");
+      try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+      return false;
+    } else {
+      player.addTag("ignorar_escribano");
+      player.sendMessage("§e[ESCRIBANO] Modo Granja AFK ACTIVADO. Tus contadores quedan en pausa mientras usas granjas.");
+      try { player.playSound("random.fizz", { volume: 0.9, pitch: 1.0 }); } catch (e) {}
+      return true;
+    }
+  } catch (e) {
+    return false;
+  }
+}
+
+function isPlainItem(item, typeId) {
+  if (!item || item.typeId !== typeId) return false;
+  if (item.nameTag) return false;
+  try {
+    const lore = item.getLore?.();
+    if (Array.isArray(lore) && lore.length > 0) return false;
+  } catch (e) {}
+  return true;
+}
+
+function countPlainItem(player, typeId) {
+  let total = 0;
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return 0;
+    for (let i = 0; i < inv.size; i++) {
+      const item = inv.getItem(i);
+      if (isPlainItem(item, typeId)) {
+        total += item.amount;
+      }
+    }
+  } catch (e) {}
+  return total;
+}
+
+function removePlainItem(player, typeId, amount) {
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return false;
+    if (countPlainItem(player, typeId) < amount) return false;
+    let remaining = amount;
+    for (let i = 0; i < inv.size && remaining > 0; i++) {
+      const item = inv.getItem(i);
+      if (!isPlainItem(item, typeId)) continue;
+      if (item.amount <= remaining) {
+        remaining -= item.amount;
+        inv.setItem(i, undefined);
+      } else {
+        item.amount -= remaining;
+        inv.setItem(i, item);
+        remaining = 0;
+      }
+    }
+    return remaining === 0;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function getUrgentRequestState() {
+  const day = Math.max(0, world.getDay());
+  const cycle = Math.floor(day / 3);
+  const req = URGENT_REQUEST_POOL[cycle % URGENT_REQUEST_POOL.length];
+  const claimed = world.getDynamicProperty("urgent_req_claimed_cycle") === cycle;
+  const winner = claimed ? String(world.getDynamicProperty("urgent_req_winner") || "Jugador") : "";
+  const daysLeft = 3 - (day % 3);
+  return { cycle, req, claimed, winner, daysLeft, day };
+}
+
+export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
+  try {
+    const state = getUrgentRequestState();
+    const announced = world.getDynamicProperty("urgent_req_announced_cycle");
+    if (announced === state.cycle) return;
+    world.setDynamicProperty("urgent_req_announced_cycle", state.cycle);
+    // Avoid spamming on first-ever initialization if world already has history?
+    // Safe to announce once per 3-day cycle.
+    const { req, daysLeft } = state;
+    world.sendMessage(
+      `\n§6§l===========================================§r\n` +
+      `§e§l[ENCARGO URGENTE DEL REINO]§r\n` +
+      `§fEl Ministro solicita: §a${req.qty} ${req.label}§r\n` +
+      `§fRecompensa: §e${req.em} Esmeraldas + ${req.xp}L XP §7(Plazo: ${daysLeft} dias)§r\n` +
+      `§7Entrega en el §dMinistro del Reino §7del Spawn. ¡El primero se lo lleva!§r\n` +
+      `§6===========================================§r\n`
+    );
+    if (typeof sendDiscordEvent === "function") {
+      sendDiscordEvent(
+        "public",
+        "Encargo Urgente del Reino",
+        `El Ministro solicita **${req.qty} ${req.label}**.\nRecompensa: **${req.em} Esmeraldas + ${req.xp}L XP** (Plazo: ${daysLeft} dias).\nEl primero en entregarlo al **Ministro del Reino** en el Spawn gana el premio!`,
+        15844367
+      );
+    }
+  } catch (e) {}
+}
+
+export function buildWeeklySummaryDescription(ctx) {
+  try {
+    const lines = [];
+    const leaders = [
+      { objId: "BloquesPicados", label: "Mineria" },
+      { objId: "MobsKilled", label: "Caza de Mobs" },
+      { objId: "PvPKills", label: "PvP" },
+      { objId: "GranjaTotal", label: "Granja y Tala" },
+      { objId: "BossesKilled", label: "Jefes" }
+    ];
+    lines.push("**Lideres de la Semana (#1):**");
+    for (const l of leaders) {
+      const top = ctx.getTopPlayer(l.objId);
+      if (top && top.score > 0) {
+        lines.push(`- ${l.label}: **${top.name}** (${top.score})`);
+      } else {
+        lines.push(`- ${l.label}: Sin registros aun`);
+      }
+    }
+    const day = world.getDay();
+    const contract = ctx.getWeeklyContractConfig(day);
+    lines.push("");
+    lines.push(`**Contrato Semanal Mitico Activo:** ${contract.title}`);
+    lines.push(`Objetivo: ${contract.desc}`);
+    const reqState = getUrgentRequestState();
+    lines.push("");
+    if (reqState.claimed) {
+      lines.push(`**Encargo Urgente:** Completado por **${reqState.winner}**`);
+    } else {
+      lines.push(`**Encargo Urgente Activo:** ${reqState.req.qty} ${reqState.req.label} (${reqState.req.em} Esmeraldas + ${reqState.req.xp}L XP)`);
+    }
+    return lines.join("\n");
+  } catch (e) {
+    return "Resumen semanal de Villa Esmeralda.";
+  }
+}
+
+export function openEscribanoMenu(player, ctx) {
+  try {
+    if (!player || !player.isValid()) return;
+    const afkOn = isAfkIgnored(player);
+    const rank = ctx.getCitizenRank(player);
+    const day = world.getDay();
+
+    const form = new ActionFormData();
+    form.title("§6[ESCRIBANO REAL]§r");
+    form.body(
+      `§fBienvenido, §e${player.name}§f.\n` +
+      `§fRango: ${rank}\n` +
+      `§fDia del mundo: §e${day}\n` +
+      `§fModo Granja AFK: ${afkOn ? "§eACTIVO (Pausado)" : "§aDesactivado (Contando)"}`
+    );
+
+    form.button("§e[Misiones Diarias]", "textures/items/book_writable");
+    form.button("§b[Mi Perfil y Logros]", "textures/items/paper");
+    form.button(
+      afkOn ? "§a[Modo Granja AFK: ON -> Apagar]" : "§e[Modo Granja AFK: OFF -> Activar]",
+      "textures/items/wheat"
+    );
+    form.button("§f[Reglas - 10 Mandamientos]", "textures/items/book_normal");
+    form.button("§6[Titulos y Parcelas]", "textures/items/name_tag");
+    form.button("§c[Cerrar]", "textures/blocks/barrier");
+
+    const back = () => openEscribanoMenu(player, ctx);
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) {
+        openDailyQuestsMenu(player, ctx, back);
+      } else if (res.selection === 1) {
+        openProfileMenu(player, ctx, back);
+      } else if (res.selection === 2) {
+        toggleAfkEscribano(player);
+        openEscribanoMenu(player, ctx);
+      } else if (res.selection === 3) {
+        openRulesMenu(player, ctx, back);
+      } else if (res.selection === 4) {
+        openTitlesAndClaimsSubmenu(player, ctx, back);
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openTitlesAndClaimsSubmenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    const form = new ActionFormData();
+    form.title("§6[TITULOS Y PARCELAS]§r");
+    form.body("§fElige que deseas administrar:");
+    form.button("§6[Selector de Titulos]", "textures/items/name_tag");
+    form.button("§a[Mis Parcelas Protegidas]", "textures/items/soul_lantern");
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) ctx.openTitleMenu(player);
+      else if (res.selection === 1) ctx.openMyClaimsMenu(player);
+      else if (typeof goBack === "function") goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openMinistroMenu(player, ctx) {
+  try {
+    if (!player || !player.isValid()) return;
+    ctx.checkAndUpdateWeeklyContract(player);
+    const day = world.getDay();
+    const contract = ctx.getWeeklyContractConfig(day);
+    const qWDone = Boolean(player.getDynamicProperty("q_weekly_done"));
+    const reqState = getUrgentRequestState();
+    const doubleOn = ctx.isDoubleEventActive();
+    const nieblaStage = ctx.getNieblaStage();
+
+    const reqLine = reqState.claimed
+      ? `§7Completado por §f${reqState.winner}`
+      : `§e${reqState.req.qty} ${reqState.req.label} §8(${reqState.daysLeft}d)`;
+
+    const form = new ActionFormData();
+    form.title("§6[MINISTRO DEL REINO]§r");
+    form.body(
+      `§fSaludos, §e${player.name}§f.\n` +
+      `§fContrato: §e${contract.title} ${qWDone ? "§a[Listo]" : "§7[En curso]"}\n` +
+      `§fEncargo Urgente: ${reqLine}\n` +
+      `§fFestival Doble XP: ${doubleOn ? "§aACTIVO" : "§7Inactivo"}\n` +
+      `§fLa Niebla: ${nieblaStage > 0 ? `§cACTIVA (Fase ${nieblaStage})` : "§7Despejado"}`
+    );
+
+    form.button("§e[Contrato Semanal Mitico]", "textures/items/gold_ingot");
+    form.button("§a[Encargo Urgente del Reino]", "textures/items/emerald");
+    form.button("§b[Salon de la Fama (Top 5)]", "textures/items/nether_star");
+    form.button("§d[Estado del Reino y Eventos]", "textures/items/clock_item");
+    form.button("§c[Cerrar]", "textures/blocks/barrier");
+
+    const back = () => openMinistroMenu(player, ctx);
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) {
+        openWeeklyContractMenu(player, ctx, back);
+      } else if (res.selection === 1) {
+        openUrgentRequestMenu(player, ctx, back);
+      } else if (res.selection === 2) {
+        openHallOfFameMenu(player, ctx, back, null);
+      } else if (res.selection === 3) {
+        openKingdomStatusMenu(player, ctx, back);
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openMissionsAndContractHub(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    const form = new ActionFormData();
+    form.title("§6[MISIONES Y CONTRATO]§r");
+    form.body("§fConsulta tu progreso diario o el Contrato Semanal Mitico.\n§7(Para entregar Encargos Urgentes visita al Ministro del Reino en el Spawn.)");
+    form.button("§e[Misiones Diarias]", "textures/items/book_writable");
+    form.button("§6[Contrato Semanal Mitico]", "textures/items/gold_ingot");
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    const back = () => openMissionsAndContractHub(player, ctx, goBack);
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) openDailyQuestsMenu(player, ctx, back);
+      else if (res.selection === 1) openWeeklyContractMenu(player, ctx, back);
+      else if (typeof goBack === "function") goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openDailyQuestsMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    try { player.playSound("item.book.page_turn", { volume: 0.9, pitch: 1.0 }); } catch (e) {}
+    ctx.checkAndUpdateDailyQuests(player);
+    const dailyCfg = ctx.getDailyQuestConfig(world.getDay());
+    const mult = ctx.isDoubleEventActive() ? 2 : 1;
+
+    const buildLine = (tag, cfg, cntKey, doneKey) => {
+      const cnt = Math.floor(player.getDynamicProperty(cntKey) ?? 0);
+      const done = Boolean(player.getDynamicProperty(doneKey));
+      if (done) return `${tag} §f${cfg.title}\n  §a[COMPLETADA 100%]`;
+      const pct = Math.min(100, Math.floor((cnt / cfg.target) * 100));
+      return (
+        `${tag} §f${cfg.title}\n` +
+        `  ${makeBar(cnt, cfg.target)} §e${pct}% §7(${cnt}/${cfg.target})\n` +
+        `  §7Premio: §a+${cfg.em * mult} Em §7| §b+${cfg.xp * mult}L XP`
+      );
+    };
+
+    const festivalBanner = mult === 2 ? "§6[FESTIVAL DOBLE XP Y ESMERALDAS ACTIVO]\n\n" : "";
+    const afkBanner = isAfkIgnored(player) ? "§e[AVISO] Modo Granja AFK activo: no sumas progreso.\n\n" : "";
+
+    const form = new ActionFormData();
+    form.title("§6[MISIONES DIARIAS]§r");
+    form.body(
+      festivalBanner +
+      afkBanner +
+      buildLine("§e[MINA]", dailyCfg.mine, "q_mine_cnt", "q_mine_done") + "\n\n" +
+      buildLine("§c[CAZA]", dailyCfg.hunt, "q_hunt_cnt", "q_hunt_done") + "\n\n" +
+      buildLine("§b[RUTA]", dailyCfg.explore, "q_explore_cnt", "q_explore_done") + "\n\n" +
+      buildLine("§a[GRANJA]", dailyCfg.farm, "q_farm_cnt", "q_farm_done") + "\n\n" +
+      "§8Las misiones rotan automaticamente cada dia in-game."
+    );
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled) return;
+      if (goBack) goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openWeeklyContractMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    try { player.playSound("item.book.page_turn", { volume: 0.9, pitch: 1.0 }); } catch (e) {}
+    ctx.checkAndUpdateWeeklyContract(player);
+
+    const currentDay = world.getDay();
+    const contract = ctx.getWeeklyContractConfig(currentDay);
+    const qW = Math.floor(player.getDynamicProperty("q_weekly_cnt") ?? 0);
+    const qWDone = Boolean(player.getDynamicProperty("q_weekly_done"));
+    const alreadyRewarded = Boolean(player.getDynamicProperty(`reward_contract_${contract.id}`));
+    const dayInWeek = (currentDay % 7) + 1;
+    const daysLeft = 7 - dayInWeek;
+    const pctW = Math.min(100, Math.floor((qW / contract.target) * 100));
+
+    let breakdown = "";
+    if (!qWDone && contract.typeCheck === "contract_king") {
+      const kw = player.getDynamicProperty("q_king_withers_cnt") ?? 0;
+      const kd = player.getDynamicProperty("q_king_dragon_cnt") ?? 0;
+      const kdeb = player.getDynamicProperty("q_king_debris_cnt") ?? 0;
+      breakdown = `\n§7Desglose: §fWithers ${kw}/2 | Dragon ${kd}/1 | Debris ${kdeb}/50`;
+    } else if (!qWDone && contract.typeCheck === "contract_farm") {
+      const kc = player.getDynamicProperty("q_farm_crops_cnt") ?? 0;
+      const kl = player.getDynamicProperty("q_farm_logs_cnt") ?? 0;
+      breakdown = `\n§7Desglose: §fCultivos ${kc}/3000 | Troncos ${kl}/2000`;
+    }
+
+    const rewardText = alreadyRewarded
+      ? "§eRecompensa Veterana: §f1 Lingote Netherite + 500L XP"
+      : contract.id === 7
+        ? `§e${contract.relicName} §f+ 512 Bloques Esmeralda + 16 Netherite + 1000L XP`
+        : `§e${contract.relicName} §f+ 256 Bloques Esmeralda + 8 Netherite + 500L XP`;
+
+    const form = new ActionFormData();
+    form.title("§6[CONTRATO SEMANAL MITICO]§r");
+    form.body(
+      `§7Semana: Dia ${dayInWeek}/7 (Quedan §c${daysLeft} dias§7)\n\n` +
+      `§e${contract.title}\n` +
+      `§7Objetivo: §f${contract.desc}\n\n` +
+      (qWDone
+        ? "§a[CONTRATO COMPLETADO 100%]\n"
+        : `${makeBar(qW, contract.target)} §e${pctW}% §7(${qW}/${contract.target})${breakdown}\n`) +
+      `\n§fRecompensa:\n${rewardText}`
+    );
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled) return;
+      if (goBack) goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openProfileMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    try { player.playSound("item.book.page_turn", { volume: 0.9, pitch: 1.0 }); } catch (e) {}
+
+    const pvp = ctx.getScore(player, "PvPKills");
+    const mobs = ctx.getScore(player, "MobsKilled");
+    const bloques = ctx.getScore(player, "BloquesPicados");
+    const granja = ctx.getScore(player, "GranjaTotal");
+    const bosses = ctx.getScore(player, "BossesKilled");
+    const muertes = ctx.getScore(player, "MuertesTotal");
+    const streak = ctx.killStreaks.get(player.id) ?? 0;
+
+    const totalKills = pvp + mobs;
+    const kd = muertes > 0 ? (totalKills / muertes).toFixed(1) : totalKills > 0 ? "Perfecto" : "0.0";
+
+    const leaderBadges = [];
+    if (ctx.getRank(player, "PvPKills") === "#1" && pvp > 0) leaderBadges.push("[Caballero Negro] (#1 PvP)");
+    if (ctx.getRank(player, "MobsKilled") === "#1" && mobs > 0) leaderBadges.push("[Cazador Leyenda] (#1 Mobs)");
+    if (ctx.getRank(player, "BloquesPicados") === "#1" && bloques > 0) leaderBadges.push("[Maestro Minero] (#1 Mineria)");
+    if (ctx.getRank(player, "GranjaTotal") === "#1" && granja > 0) leaderBadges.push("[Maestro Granjero] (#1 Granja)");
+    if (ctx.getRank(player, "BossesKilled") === "#1" && bosses > 0) leaderBadges.push("[Matadrakos] (#1 Jefes)");
+
+    const eliteBadges = [];
+    if (player.getDynamicProperty("custom_ach_matadrakos") || player.hasTag("tag_matadrakos")) eliteBadges.push("Matadrakos (Ender Dragon)");
+    if (player.getDynamicProperty("custom_ach_dios_wither") || player.hasTag("tag_dios_wither")) eliteBadges.push("Dios Wither");
+    if (player.getDynamicProperty("custom_ach_rey_poseidon") || player.hasTag("tag_rey_poseidon")) eliteBadges.push("Rey Poseidon");
+    if (player.getDynamicProperty("tag_contratista_real") || player.getDynamicProperty("custom_ach_contratista_real")) eliteBadges.push("Contratista Real");
+    if (player.getDynamicProperty("reward_lider_granjero") || player.hasTag("tag_lider_granjero")) eliteBadges.push("Lider Granjero (5,000 Granja)");
+    // FIXED: reward_50pvpkills (was broken reward_50pvp)
+    if (player.getDynamicProperty("reward_50pvpkills") || player.hasTag("tag_rey_guerra")) eliteBadges.push("Rey de la Guerra (50 PvP)");
+    if (player.getDynamicProperty("reward_5000bloques") || player.hasTag("tag_leyenda_minera")) eliteBadges.push("Leyenda Minera (5,000 Bloques)");
+    if (player.getDynamicProperty("reward_1000mobs") || player.hasTag("tag_asesino_serie")) eliteBadges.push("Asesino en Serie (1,000 Racha)");
+
+    const subBadges = [];
+    if (player.getDynamicProperty("custom_ach_nooo_chiquito")) subBadges.push("NOOO el chiquito");
+    if (player.getDynamicProperty("custom_ach_lechero") || player.hasTag("tag_lechero")) subBadges.push("Lechero");
+    if (player.getDynamicProperty("custom_ach_rey_paja") || player.hasTag("tag_pajizo")) subBadges.push("El rey de la paja");
+    if (player.getDynamicProperty("custom_ach_coporero")) subBadges.push("Coporero");
+    if (player.getDynamicProperty("custom_ach_canoero")) subBadges.push("Canoero");
+    if (player.getDynamicProperty("custom_ach_pecho_duro")) subBadges.push("Pecho duro");
+    if (player.getDynamicProperty("custom_ach_dios_palos")) subBadges.push("Dios de los palos");
+    if (player.getDynamicProperty("custom_ach_aventurero")) subBadges.push("Aventurero");
+    if (player.getDynamicProperty("custom_ach_sixseven")) subBadges.push("SIXSEVEN BRO");
+    if (player.getDynamicProperty("custom_ach_warzone")) subBadges.push("WARZONE");
+
+    const nextLines = [];
+    if (bloques < 5000) nextLines.push(`  Leyenda Minera: ${bloques}/5000 (${Math.floor((bloques / 5000) * 100)}%)`);
+    if (granja < 5000) nextLines.push(`  Lider Granjero: ${granja}/5000 (${Math.floor((granja / 5000) * 100)}%)`);
+    if (pvp < 50) nextLines.push(`  Rey de la Guerra: ${pvp}/50 PvP`);
+    if (streak < 1000) nextLines.push(`  Asesino en Serie: ${streak}/1000 racha`);
+
+    const body =
+      `§fJugador: §e${player.name}\n` +
+      `§fRango: ${ctx.getCitizenRank(player)}\n` +
+      `§fModo Granja AFK: ${isAfkIgnored(player) ? "§eACTIVO" : "§aInactivo"}\n\n` +
+      `§e[ESTADISTICAS GENERALES]§r\n` +
+      `  §fMineria: §a${bloques} §8(${ctx.getRank(player, "BloquesPicados")})\n` +
+      `  §fGranja y Tala: §a${granja} §8(${ctx.getRank(player, "GranjaTotal")})\n` +
+      `  §fMobs: §a${mobs} §8(${ctx.getRank(player, "MobsKilled")})\n` +
+      `  §fPvP: §a${pvp} §8(${ctx.getRank(player, "PvPKills")})\n` +
+      `  §fJefes: §a${bosses} §8(${ctx.getRank(player, "BossesKilled")})\n` +
+      `  §fMuertes: §c${muertes} §7| K/D: §f${kd} §7| Racha: §e${streak}\n\n` +
+      (nextLines.length > 0 ? `§b[PROXIMOS HITOS]§r\n${nextLines.join("\n")}\n\n` : "") +
+      `§6[LIDERAZGOS #1]§r\n${leaderBadges.length ? leaderBadges.map(b => "  - " + b).join("\n") : "  - Ninguno actualmente"}\n\n` +
+      `§a[INSIGNIAS DE ELITE (${eliteBadges.length}/8)]§r\n${eliteBadges.length ? eliteBadges.map(b => "  [x] " + b).join("\n") : "  - Ninguna todavia"}\n\n` +
+      `§7[LOGROS SECUNDARIOS (${subBadges.length})]§r\n${subBadges.length ? "  " + subBadges.join(", ") : "  - Ninguno todavia"}`;
+
+    const form = new ActionFormData();
+    form.title(`§6[PERFIL: ${player.name}]§r`);
+    form.body(body);
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled) return;
+      if (goBack) goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openRulesMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    try { player.playSound("item.book.page_turn", { volume: 0.9, pitch: 1.0 }); } catch (e) {}
+
+    const form = new ActionFormData();
+    form.title("§6[10 MANDAMIENTOS DE LA VILLA]§r");
+    form.body(
+      `§a1. §fProtege tu base con §eFarola de Alma §7(16x16, max 12). Gestiona amigos en Reloj > Parcelas.\n` +
+      `§a2. §fNo robes ni rompas nada ajeno, aunque no tenga Farola.\n` +
+      `§a3. §fPvP solo con acuerdo previo (Anti-RDM). En eventos oficiales no se pierden items.\n` +
+      `§a4. §fCero hacks, X-Ray, Fullbright, Reach o dupes.\n` +
+      `§a5. §fAldeanos de granjas y mascotas sagrados. (Wandering Traders nomadas si son libres.)\n` +
+      `§a6. §fEn granjas AFK activa §eModo Granja AFK §7(Escribano o Reloj).\n` +
+      `§a7. §fNo dejes arboles flotando, tapa crateres y no bloquees caminos o el Spawn.\n` +
+      `§a8. §fRespeto y juego limpio: aportar al hosting NO da ventajas in-game ni inmunidad.\n` +
+      `§a9. §fTodo deja rastro en §eAAL y Discord #log§f.\n` +
+      `§a10. §fReglamento completo en Discord:\n§b${ctx.DISCORD_RULES_LINK}`
+    );
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled) return;
+      if (goBack) goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function getTopList(objId, limit = 5) {
+  try {
+    const obj = world.scoreboard.getObjective(objId);
+    if (!obj) return [];
+    const entries = obj.getScores()
+      .filter((s) => s.score > 0 && s.participant)
+      .sort((a, b) => b.score - a.score);
+    return entries.map((s) => {
+      let name = s.participant.displayName || "Jugador";
+      try {
+        const entity = s.participant.getEntity();
+        if (entity && entity.nameTag) {
+          name = entity.nameTag.replace(/§./g, "").trim().split(/\s+/).pop() || entity.name || name;
+        }
+        if (entity && entity.name) name = entity.name;
+      } catch (e) {}
+      if (name === "commands.scoreboard.players.offlinePlayerName") {
+        name = "Jugador Offline";
+      }
+      return { name, score: s.score, id: s.participant.id };
+    }).slice(0, limit);
+  } catch (e) {
+    return [];
+  }
+}
+
+export function openHallOfFameMenu(player, ctx, goBack, initialObjectiveId = null) {
+  try {
+    if (!player || !player.isValid()) return;
+    if (initialObjectiveId) {
+      openHallCategoryMenu(player, ctx, initialObjectiveId, () => openHallOfFameMenu(player, ctx, goBack, null));
+      return;
+    }
+
+    const form = new ActionFormData();
+    form.title("§6[SALON DE LA FAMA - TOP 5]§r");
+    form.body("§fSelecciona una categoria para ver el Top 5 privado (sin molestar al resto del servidor):");
+    for (const cat of HALL_CATEGORIES) {
+      form.button(`§e[${cat.label}]`, cat.icon);
+    }
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection < HALL_CATEGORIES.length) {
+        const cat = HALL_CATEGORIES[res.selection];
+        openHallCategoryMenu(player, ctx, cat.objId, () => openHallOfFameMenu(player, ctx, goBack, null));
+      } else if (goBack) {
+        goBack();
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openHallCategoryMenu(player, ctx, objId, backToCategories) {
+  try {
+    if (!player || !player.isValid()) return;
+    const cat = HALL_CATEGORIES.find((c) => c.objId === objId) || { objId, label: objId };
+    const top = getTopList(objId, 5);
+    const myScore = ctx.getScore(player, objId);
+    const myRank = ctx.getRank(player, objId);
+
+    const lines = top.length > 0
+      ? top.map((entry, idx) => `  §e#${idx + 1} §f${entry.name} §8- §a${entry.score}`).join("\n")
+      : "  §7Aun no hay registros en esta categoria.";
+
+    const form = new ActionFormData();
+    form.title(`§6[TOP 5: ${cat.label}]§r`);
+    form.body(
+      `${lines}\n\n` +
+      `§bTu posicion: §f${myRank} §8(${myScore} pts)`
+    );
+    form.button("§e[Otras Categorias]", "textures/items/nether_star");
+    form.button("§c[Cerrar]", "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) backToCategories();
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openUrgentRequestMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    const state = getUrgentRequestState();
+    const mult = ctx.isDoubleEventActive() ? 2 : 1;
+    const rewardEm = state.req.em * mult;
+    const rewardXp = state.req.xp * mult;
+    const owned = countPlainItem(player, state.req.typeId);
+
+    const form = new ActionFormData();
+    form.title("§6[ENCARGO URGENTE DEL REINO]§r");
+
+    if (state.claimed) {
+      form.body(
+        `§a[ENCARGO COMPLETADO]\n\n` +
+        `§fSe solicito: §e${state.req.qty} ${state.req.label}\n` +
+        `§fEntregado primero por: §b${state.winner}\n\n` +
+        `§7El proximo encargo estara disponible en §e${state.daysLeft} dias§7 in-game.`
+      );
+      form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+      form.show(player).then((res) => {
+        if (res.canceled) return;
+        if (goBack) goBack();
+      }).catch(() => {});
+      return;
+    }
+
+    const canDeliver = owned >= state.req.qty;
+    form.body(
+      `§fEl Ministro solicita: §e${state.req.qty} ${state.req.label}\n` +
+      `§fPlazo restante: §c${state.daysLeft} dias§f in-game\n` +
+      `§fRecompensa: §a+${rewardEm} Esmeraldas §7| §b+${rewardXp}L XP${mult === 2 ? " §6(x2 Festival)" : ""}\n\n` +
+      `§fTienes en inventario: ${canDeliver ? "§a" : "§c"}${owned}/${state.req.qty}\n` +
+      `§7(Solo toma bloques sin nombre ni lore para proteger reliquias.)`
+    );
+
+    if (canDeliver) {
+      form.button("§a[Entregar Encargo Ahora]", "textures/items/emerald");
+    } else {
+      form.button(`§8[Te faltan ${state.req.qty - owned} unidades]`, "textures/items/paper");
+    }
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0 && canDeliver) {
+        const fresh = getUrgentRequestState();
+        if (fresh.claimed || fresh.cycle !== state.cycle) {
+          player.sendMessage("§c[MINISTRO] Otro jugador acaba de entregar este encargo antes que tu.");
+          openUrgentRequestMenu(player, ctx, goBack);
+          return;
+        }
+        if (!removePlainItem(player, state.req.typeId, state.req.qty)) {
+          player.sendMessage("§c[MINISTRO] No tienes suficientes bloques sin renombrar en tu inventario.");
+          openUrgentRequestMenu(player, ctx, goBack);
+          return;
+        }
+        world.setDynamicProperty("urgent_req_claimed_cycle", state.cycle);
+        world.setDynamicProperty("urgent_req_winner", player.name);
+
+        const freshMult = ctx.isDoubleEventActive() ? 2 : 1;
+        const payEm = state.req.em * freshMult;
+        const payXp = state.req.xp * freshMult;
+        player.runCommandAsync(`give @s emerald ${payEm}`).catch(() => {});
+        player.runCommandAsync(`xp ${payXp}L @s`).catch(() => {});
+
+        world.sendMessage(
+          `\n§6§l===========================================§r\n` +
+          `§a§l[ENCARGO URGENTE ENTREGADO]§r\n` +
+          `§f${player.name} §7ha sido el primero en entregar §e${state.req.qty} ${state.req.label} §7al Ministro!\n` +
+          `§7Premio cobrado: §a${payEm} Esmeraldas §7+ §b${payXp}L XP!\n` +
+          `§6===========================================§r\n`
+        );
+        for (const p of world.getAllPlayers()) {
+          try { p.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.1 }); } catch (e) {}
+        }
+        if (typeof ctx.sendDiscordEvent === "function") {
+          ctx.sendDiscordEvent(
+            "public",
+            "Encargo Urgente Entregado",
+            `**${player.name}** entrego primero **${state.req.qty} ${state.req.label}** al Ministro del Reino y cobro **${payEm} Esmeraldas + ${payXp}L XP**!`,
+            3066993
+          );
+        }
+        openUrgentRequestMenu(player, ctx, goBack);
+      } else if (res.selection === 1 && goBack) {
+        goBack();
+      } else if (res.selection === 0 && !canDeliver) {
+        player.sendMessage(`§e[MINISTRO] Trae ${state.req.qty} ${state.req.label} sin renombrar para cobrar la recompensa.`);
+        openUrgentRequestMenu(player, ctx, goBack);
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+export function openKingdomStatusMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    const day = Math.max(0, world.getDay());
+    const nextNiebla = day % 30 === 0 && day >= 30 ? 0 : 30 - (day % 30);
+    const nextFestival = day % 100 === 0 && day >= 100 ? 0 : 100 - (day % 100);
+    const nieblaStage = ctx.getNieblaStage();
+    const doubleOn = ctx.isDoubleEventActive();
+    const contract = ctx.getWeeklyContractConfig(day);
+    const reqState = getUrgentRequestState();
+
+    const nieblaText = nieblaStage > 0
+      ? `§cACTIVA (Fase ${nieblaStage})`
+      : nextNiebla === 0
+        ? "§c¡Esta noche cae La Niebla!"
+        : `§fFaltan §e${nextNiebla} dias§f in-game`;
+
+    const festivalText = doubleOn
+      ? "§aACTIVO (Doble XP y Esmeraldas)"
+      : nextFestival === 0
+        ? "§a¡Hoy es dia de Festival!"
+        : `§fProximo automatico en §e${nextFestival} dias§f (o sabados)`;
+
+    const form = new ActionFormData();
+    form.title("§6[ESTADO DEL REINO]§r");
+    form.body(
+      `§fDia actual del servidor: §e${day}\n\n` +
+      `§c[LA NIEBLA]§r\n  ${nieblaText}\n\n` +
+      `§6[GRAN FESTIVAL DOBLE XP]§r\n  ${festivalText}\n\n` +
+      `§e[CONTRATO SEMANAL]§r\n  §f${contract.title}\n\n` +
+      `§a[ENCARGO URGENTE]§r\n  ` +
+      (reqState.claimed ? `§7Completado por §f${reqState.winner}` : `§f${reqState.req.qty} ${reqState.req.label} §7(${reqState.daysLeft}d)`)
+    );
+    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+
+    form.show(player).then((res) => {
+      if (res.canceled) return;
+      if (goBack) goBack();
+    }).catch(() => {});
+  } catch (e) {}
+}
