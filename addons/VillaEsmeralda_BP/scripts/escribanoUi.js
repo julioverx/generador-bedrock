@@ -1,4 +1,4 @@
-import { world, system } from "@minecraft/server";
+import { world, system, ItemStack } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 
 // ============================================================
@@ -152,6 +152,102 @@ export function getUrgentRequestState() {
   const winner = claimed ? String(world.getDynamicProperty("urgent_req_winner") || "Jugador") : "";
   const daysLeft = 3 - (day % 3);
   return { cycle, req, claimed, winner, daysLeft, day };
+}
+
+// ============================================================
+// BOVEDA DEL MINISTRO (Physical Vault Chests / Barrels)
+// Stores up to 12 registered containers for Urgent Request items.
+// ============================================================
+
+const VAULT_CHESTS_KEY = "ministro_vault_chests";
+const MAX_VAULT_CHESTS = 12;
+
+export function getVaultChests() {
+  try {
+    const raw = world.getDynamicProperty(VAULT_CHESTS_KEY);
+    if (!raw || typeof raw !== "string") return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveVaultChests(list) {
+  try {
+    world.setDynamicProperty(VAULT_CHESTS_KEY, JSON.stringify(list));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function addVaultChestFromLook(player) {
+  try {
+    if (!player || !player.isValid()) return { ok: false, reason: "Jugador invalido." };
+    const hit = player.getBlockFromViewDirection({ maxDistance: 6 });
+    const block = hit?.block;
+    if (!block) return { ok: false, reason: "Mira directamente a un cofre o barril (max 6 bloques)." };
+    const inv = block.getComponent("minecraft:inventory")?.container;
+    if (!inv) return { ok: false, reason: `El bloque (${block.typeId}) no es un cofre ni barril.` };
+
+    const list = getVaultChests();
+    if (list.length >= MAX_VAULT_CHESTS) {
+      return { ok: false, reason: `Limite alcanzado (${MAX_VAULT_CHESTS}/${MAX_VAULT_CHESTS} cofres).` };
+    }
+    const loc = {
+      x: Math.floor(block.location.x),
+      y: Math.floor(block.location.y),
+      z: Math.floor(block.location.z),
+      dim: block.dimension.id
+    };
+    const dup = list.some((c) => c.x === loc.x && c.y === loc.y && c.z === loc.z && c.dim === loc.dim);
+    if (dup) return { ok: false, reason: "Ese cofre o barril ya esta registrado en la Boveda." };
+
+    list.push(loc);
+    saveVaultChests(list);
+    return { ok: true, loc };
+  } catch (e) {
+    return { ok: false, reason: "No se pudo registrar el cofre." };
+  }
+}
+
+export function removeVaultChestAt(index) {
+  try {
+    const list = getVaultChests();
+    if (index < 0 || index >= list.length) return false;
+    list.splice(index, 1);
+    return saveVaultChests(list);
+  } catch (e) {
+    return false;
+  }
+}
+
+export function depositToVault(typeId, qty) {
+  const list = getVaultChests();
+  if (list.length === 0) {
+    return { deposited: 0, overflow: qty, chestsCount: 0 };
+  }
+  let remaining = qty;
+  for (const entry of list) {
+    if (remaining <= 0) break;
+    try {
+      const dim = world.getDimension(entry.dim);
+      const block = dim.getBlock({ x: entry.x, y: entry.y, z: entry.z });
+      const container = block?.getComponent("minecraft:inventory")?.container;
+      if (!container) continue;
+      while (remaining > 0) {
+        const take = Math.min(64, remaining);
+        const leftover = container.addItem(new ItemStack(typeId, take));
+        const inserted = take - (leftover ? leftover.amount : 0);
+        if (inserted <= 0) break; // Chest full
+        remaining -= inserted;
+      }
+    } catch (e) {
+      // Chunk unloaded or block inaccessible - try next chest
+    }
+  }
+  return { deposited: qty - remaining, overflow: remaining, chestsCount: list.length };
 }
 
 export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
@@ -763,19 +859,41 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
         world.setDynamicProperty("urgent_req_claimed_cycle", state.cycle);
         world.setDynamicProperty("urgent_req_winner", player.name);
 
+        const vaultRes = depositToVault(state.req.typeId, state.req.qty);
         const freshMult = ctx.isDoubleEventActive() ? 2 : 1;
         const payEm = state.req.em * freshMult;
         const payXp = state.req.xp * freshMult;
         player.runCommandAsync(`give @s emerald ${payEm}`).catch(() => {});
         player.runCommandAsync(`xp ${payXp}L @s`).catch(() => {});
 
+        const vaultLine = vaultRes.deposited > 0
+          ? `\n§7Material guardado en la Boveda del Reino: §f${vaultRes.deposited}/${state.req.qty}`
+          : "";
+
         world.sendMessage(
           `\n§6§l===========================================§r\n` +
           `§a§l[ENCARGO URGENTE ENTREGADO]§r\n` +
           `§f${player.name} §7ha sido el primero en entregar §e${state.req.qty} ${state.req.label} §7al Ministro!\n` +
-          `§7Premio cobrado: §a${payEm} Esmeraldas §7+ §b${payXp}L XP!\n` +
+          `§7Premio cobrado: §a${payEm} Esmeraldas §7+ §b${payXp}L XP!${vaultLine}\n` +
           `§6===========================================§r\n`
         );
+        if (typeof ctx.sendDiscordEvent === "function") {
+          if (vaultRes.chestsCount === 0) {
+            ctx.sendDiscordEvent(
+              "staff",
+              "Boveda del Ministro sin configurar",
+              `Se entrego **${state.req.qty} ${state.req.label}**, pero no hay cofres registrados en la Boveda. Configura uno en **Reloj > Panel Admin > Boveda del Ministro**.`,
+              15844367
+            );
+          } else if (vaultRes.overflow > 0) {
+            ctx.sendDiscordEvent(
+              "staff",
+              "Boveda del Ministro llena o descargada",
+              `Se guardaron **${vaultRes.deposited}/${state.req.qty}** de **${state.req.label}** (faltaron **${vaultRes.overflow}**). Revisa que los cofres tengan espacio y esten cargados.`,
+              15158332
+            );
+          }
+        }
         for (const p of world.getAllPlayers()) {
           try { p.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.1 }); } catch (e) {}
         }

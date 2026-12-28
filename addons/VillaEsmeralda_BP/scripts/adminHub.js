@@ -9,6 +9,11 @@ import {
   stopPregen,
   getPregenSummary
 } from "./pregen.js";
+import {
+  getVaultChests,
+  addVaultChestFromLook,
+  removeVaultChestAt
+} from "./escribanoUi.js";
 
 /**
  * Unified Master Admin Panel launched from the Clock (minecraft:clock).
@@ -31,6 +36,7 @@ export function openAdminMasterMenu(player, callbacks) {
     form.button("§b[Pre-Generador de Chunks]", "textures/items/map_filled");
     form.button("§4[Prision de la Isla]", "textures/items/iron_pickaxe");
     form.button("§d[Ajustar Stats / XP / Mobs]", "textures/items/experience_bottle");
+    form.button("§e[Boveda del Ministro (Cofres)]", "textures/items/gold_ingot");
     form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
 
     form.show(player).then((res) => {
@@ -49,6 +55,8 @@ export function openAdminMasterMenu(player, callbacks) {
       } else if (res.selection === 5) {
         openAdminStatsPlayerList(player, callbacks);
       } else if (res.selection === 6) {
+        openAdminVaultMenu(player, callbacks);
+      } else if (res.selection === 7) {
         callbacks.openClockMainMenu(player);
       }
     }).catch(() => {});
@@ -473,6 +481,54 @@ function openProgressAdjustModal(admin, target, callbacks) {
       }
 
       openAdminStatsPlayerMenu(admin, target, callbacks);
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+// ============================================================
+// BOVEDA DEL MINISTRO (Vault Chest Manager)
+// ============================================================
+
+function openAdminVaultMenu(admin, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !canManageVip(admin)) return;
+
+    const chests = getVaultChests();
+    const form = new ActionFormData();
+    form.title("§6[BOVEDA DEL MINISTRO]§r");
+    form.body(
+      `§fCofres/barriles registrados: §e${chests.length}/12\n\n` +
+      `§7Mira directamente a un Cofre, Cofre Doble o Barril (max 6 bloques) y pulsa §a[+ Agregar Cofre que Miro]§7.\n` +
+      `§7Todos los materiales entregados en §eEncargos Urgentes §7se guardaran ahi en cascada.`
+    );
+
+    form.button("§a[+ Agregar Cofre que Miro]", "textures/items/emerald");
+    for (let i = 0; i < chests.length; i++) {
+      const c = chests[i];
+      form.button(`§e[Cofre #${i + 1}] §7(${c.x}, ${c.y}, ${c.z}) [Quitar]`, "textures/items/paper");
+    }
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) {
+        const result = addVaultChestFromLook(admin);
+        if (result.ok) {
+          admin.sendMessage(`§a[BOVEDA] Cofre registrado en X:${result.loc.x}, Y:${result.loc.y}, Z:${result.loc.z}.`);
+          try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+        } else {
+          admin.sendMessage(`§c[BOVEDA] ${result.reason}`);
+          try { admin.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
+        }
+        openAdminVaultMenu(admin, callbacks);
+      } else if (res.selection <= chests.length) {
+        const idx = res.selection - 1;
+        removeVaultChestAt(idx);
+        admin.sendMessage(`§e[BOVEDA] Cofre #${idx + 1} quitado de la lista.`);
+        openAdminVaultMenu(admin, callbacks);
+      } else {
+        openAdminMasterMenu(admin, callbacks);
+      }
     }).catch(() => {});
   } catch (e) {}
 }
