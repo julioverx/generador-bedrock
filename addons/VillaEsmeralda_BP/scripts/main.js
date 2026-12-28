@@ -501,9 +501,15 @@ function checkAndUpdateDailyQuests(player) {
 
 function isDoubleEventActive() {
   try {
-    const currentDay = world.getDay();
-    if (currentDay > 0 && currentDay % 100 === 0) return true;
     if (world.getDynamicProperty("evento_doble_xp") === true) return true;
+    const currentDay = world.getDay();
+    if (
+      currentDay >= 100 &&
+      currentDay % 100 === 0 &&
+      world.getDynamicProperty("evento_doble_xp_cancel_day") !== currentDay
+    ) {
+      return true;
+    }
   } catch (e) {}
   return false;
 }
@@ -515,8 +521,9 @@ function isRedMoonEclipseActive() {
 
     // SAFETY OVERRIDE: If sun is up, ECLIPSE ENDS IMMEDIATELY and resets manual tags!
     if (!isNight) {
-      if (world.getDynamicProperty("evento_luna_roja") === true) {
+      if (world.getDynamicProperty("evento_luna_roja") === true || world.getDynamicProperty("evento_luna_roja_furia") === true) {
         world.setDynamicProperty("evento_luna_roja", false);
+        world.setDynamicProperty("evento_luna_roja_furia", false);
         world.sendMessage("\n§a§l[ECLIPSE FINALIZADO]§r §7El sol ha salido y la Luna Roja se ha disipado por completo.\n");
       }
       return false;
@@ -525,9 +532,15 @@ function isRedMoonEclipseActive() {
     // Manual activation (lasts ONLY for the current night)
     if (world.getDynamicProperty("evento_luna_roja") === true) return true;
 
-    // Automatic Calendar Activation: Day 30, 60, 90, 120... (Day 0 excluded!)
+    // Automatic Calendar Activation: Day 30, 60, 90, 120... (Day 0 excluded, respects manual cancel)
     const currentDay = world.getDay();
-    if (currentDay >= 30 && currentDay % 30 === 0) return true;
+    if (
+      currentDay >= 30 &&
+      currentDay % 30 === 0 &&
+      world.getDynamicProperty("evento_luna_roja_cancel_day") !== currentDay
+    ) {
+      return true;
+    }
   } catch (e) {}
   return false;
 }
@@ -543,7 +556,15 @@ function isRedMoonPhase2Active() {
 
 function setDoubleEvent(enabled) {
   const active = Boolean(enabled);
-  try { world.setDynamicProperty("evento_doble_xp", active); } catch (e) {}
+  try {
+    if (active) {
+      world.setDynamicProperty("evento_doble_xp_cancel_day", -1);
+      world.setDynamicProperty("evento_doble_xp", true);
+    } else {
+      world.setDynamicProperty("evento_doble_xp", false);
+      world.setDynamicProperty("evento_doble_xp_cancel_day", world.getDay());
+    }
+  } catch (e) {}
   if (active) {
     world.sendMessage(`\n§6§l===========================================§r\n§e§l[¡GRAN FESTIVAL DE LA VILLA ACTIVADO!]§r\n§f¡Se ha activado el evento de §eDOBLE ESMERALDAS Y DOBLE XP §fen todas las misiones y contratos!\n§6===========================================§r\n`);
     sendDiscordEvent("public", "Gran Festival Doble XP Activado", "Todas las Misiones Diarias y Contratos entregan **DOBLE ESMERALDAS Y DOBLE XP**.", 15844367);
@@ -562,9 +583,17 @@ function setDoubleEvent(enabled) {
 
 function setRedMoonEclipse(enabled) {
   const active = Boolean(enabled);
-  try { world.setDynamicProperty("evento_luna_roja", active); } catch (e) {}
   if (active) {
+    try {
+      world.setDynamicProperty("evento_luna_roja_cancel_day", -1);
+      world.setDynamicProperty("evento_luna_roja", true);
+    } catch (e) {}
+    const timeOfDay = world.getTimeOfDay();
+    const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
     world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡ECLIPSE DE LUNA ROJA ACTIVADO!]§r\n§f¡Se ha invocado el Eclipse Nocturno! Las criaturas obtienen Fuerza y Velocidad, otorgando Doble XP y Esmeraldas.\n§c===========================================§r\n`);
+    if (!isNight) {
+      world.sendMessage("§e[ECLIPSE] Es de dia: ejecuta /time set night para que inicie la Luna Roja.\n");
+    }
     sendDiscordEvent("public", "Eclipse de Luna Roja Activado", "Las criaturas nocturnas se han fortalecido. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
     for (const p of world.getAllPlayers()) {
       try {
@@ -574,7 +603,17 @@ function setRedMoonEclipse(enabled) {
       } catch (e) {}
     }
   } else {
-    try { world.setDynamicProperty("evento_luna_roja_furia", false); } catch (e) {}
+    try {
+      world.setDynamicProperty("evento_luna_roja", false);
+      world.setDynamicProperty("evento_luna_roja_furia", false);
+      world.setDynamicProperty("evento_luna_roja_cancel_day", world.getDay());
+    } catch (e) {}
+    for (const p of world.getAllPlayers()) {
+      try {
+        redMoonFogPlayers.delete(p.id);
+        p.runCommandAsync("fog @s remove villa_red_moon").catch(() => {});
+      } catch (e) {}
+    }
     world.sendMessage(`\n§a§l[ECLIPSE FINALIZADO]§r §7El sol vuelve a brillar y la Luna Roja se ha disipado.\n`);
     sendDiscordEvent("public", "Eclipse de Luna Roja Finalizado", "La Luna Roja se ha disipado y la noche vuelve a la normalidad.", 3066993);
   }
