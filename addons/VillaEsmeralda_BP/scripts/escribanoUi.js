@@ -1,10 +1,38 @@
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 
 // ============================================================
 // VILLA ESMERALDA - ESCRIBANO REAL & MINISTRO DEL REINO (HUD UI)
 // Clean Mojang text, [ ] brackets, vanilla icons, ZERO emojis.
 // ============================================================
+
+const pendingFormTokens = new Map();
+
+/**
+ * Safely opens a Bedrock ActionFormData, automatically retrying when
+ * the client reports "UserBusy" (e.g. closing a native NPC dialog).
+ */
+export async function showFormSafely(player, form, maxAttempts = 30) {
+  if (!player || !player.isValid()) return null;
+  const token = (pendingFormTokens.get(player.id) ?? 0) + 1;
+  pendingFormTokens.set(player.id, token);
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (!player || !player.isValid()) return null;
+    if (pendingFormTokens.get(player.id) !== token) return null;
+    try {
+      const res = await form.show(player);
+      if (res.cancelationReason === "UserBusy") {
+        await new Promise((resolve) => system.runTimeout(resolve, 4));
+        continue;
+      }
+      return res;
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
+}
 
 const URGENT_REQUEST_POOL = [
   { typeId: "minecraft:iron_block", label: "Bloques de Hierro", qty: 32, em: 48, xp: 35 },
@@ -218,8 +246,8 @@ export function openEscribanoMenu(player, ctx) {
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
     const back = () => openEscribanoMenu(player, ctx);
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0) {
         openDailyQuestsMenu(player, ctx, back);
       } else if (res.selection === 1) {
@@ -232,7 +260,7 @@ export function openEscribanoMenu(player, ctx) {
       } else if (res.selection === 4) {
         openTitlesAndClaimsSubmenu(player, ctx, back);
       }
-    }).catch(() => {});
+    });
   } catch (e) {}
 }
 
@@ -246,12 +274,12 @@ function openTitlesAndClaimsSubmenu(player, ctx, goBack) {
     form.button("§a[Mis Parcelas Protegidas]", "textures/items/soul_lantern");
     form.button("§7[Volver]", "textures/items/arrow");
 
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0) ctx.openTitleMenu(player);
       else if (res.selection === 1) ctx.openMyClaimsMenu(player);
       else if (typeof goBack === "function") goBack();
-    }).catch(() => {});
+    });
   } catch (e) {}
 }
 
@@ -287,8 +315,8 @@ export function openMinistroMenu(player, ctx) {
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
     const back = () => openMinistroMenu(player, ctx);
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0) {
         openWeeklyContractMenu(player, ctx, back);
       } else if (res.selection === 1) {
@@ -298,7 +326,7 @@ export function openMinistroMenu(player, ctx) {
       } else if (res.selection === 3) {
         openKingdomStatusMenu(player, ctx, back);
       }
-    }).catch(() => {});
+    });
   } catch (e) {}
 }
 
@@ -313,12 +341,12 @@ export function openMissionsAndContractHub(player, ctx, goBack) {
     form.button("§7[Volver]", "textures/items/arrow");
 
     const back = () => openMissionsAndContractHub(player, ctx, goBack);
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0) openDailyQuestsMenu(player, ctx, back);
       else if (res.selection === 1) openWeeklyContractMenu(player, ctx, back);
       else if (typeof goBack === "function") goBack();
-    }).catch(() => {});
+    });
   } catch (e) {}
 }
 
@@ -356,12 +384,21 @@ export function openDailyQuestsMenu(player, ctx, goBack) {
       buildLine("§a[GRANJA]", dailyCfg.farm, "q_farm_cnt", "q_farm_done") + "\n\n" +
       "§8Las misiones rotan automaticamente cada dia in-game."
     );
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Escribano]", "textures/items/book_writable");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled) return;
-      if (goBack) goBack();
-    }).catch(() => {});
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
+      if (goBack) {
+        goBack();
+      } else if (res.selection === 0) {
+        openEscribanoMenu(player, ctx);
+      }
+    });
   } catch (e) {}
 }
 
@@ -409,12 +446,21 @@ export function openWeeklyContractMenu(player, ctx, goBack) {
         : `${makeBar(qW, contract.target)} §e${pctW}% §7(${qW}/${contract.target})${breakdown}\n`) +
       `\n§fRecompensa:\n${rewardText}`
     );
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Ministro]", "textures/items/emerald");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled) return;
-      if (goBack) goBack();
-    }).catch(() => {});
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
+      if (goBack) {
+        goBack();
+      } else if (res.selection === 0) {
+        openMinistroMenu(player, ctx);
+      }
+    });
   } catch (e) {}
 }
 
@@ -489,12 +535,21 @@ export function openProfileMenu(player, ctx, goBack) {
     const form = new ActionFormData();
     form.title(`§6[PERFIL: ${player.name}]§r`);
     form.body(body);
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Escribano]", "textures/items/book_writable");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled) return;
-      if (goBack) goBack();
-    }).catch(() => {});
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
+      if (goBack) {
+        goBack();
+      } else if (res.selection === 0) {
+        openEscribanoMenu(player, ctx);
+      }
+    });
   } catch (e) {}
 }
 
@@ -517,12 +572,21 @@ export function openRulesMenu(player, ctx, goBack) {
       `§a9. §fTodo deja rastro en §eAAL y Discord #log§f.\n` +
       `§a10. §fReglamento completo en Discord:\n§b${ctx.DISCORD_RULES_LINK}`
     );
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Escribano]", "textures/items/book_writable");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled) return;
-      if (goBack) goBack();
-    }).catch(() => {});
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
+      if (goBack) {
+        goBack();
+      } else if (res.selection === 0) {
+        openEscribanoMenu(player, ctx);
+      }
+    });
   } catch (e) {}
 }
 
@@ -556,7 +620,13 @@ export function openHallOfFameMenu(player, ctx, goBack, initialObjectiveId = nul
   try {
     if (!player || !player.isValid()) return;
     if (initialObjectiveId) {
-      openHallCategoryMenu(player, ctx, initialObjectiveId, () => openHallOfFameMenu(player, ctx, goBack, null));
+      openHallCategoryMenu(
+        player,
+        ctx,
+        initialObjectiveId,
+        () => openHallOfFameMenu(player, ctx, goBack, null),
+        !goBack
+      );
       return;
     }
 
@@ -566,21 +636,28 @@ export function openHallOfFameMenu(player, ctx, goBack, initialObjectiveId = nul
     for (const cat of HALL_CATEGORIES) {
       form.button(`§e[${cat.label}]`, cat.icon);
     }
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Ministro]", "textures/items/emerald");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection < HALL_CATEGORIES.length) {
         const cat = HALL_CATEGORIES[res.selection];
-        openHallCategoryMenu(player, ctx, cat.objId, () => openHallOfFameMenu(player, ctx, goBack, null));
+        openHallCategoryMenu(player, ctx, cat.objId, () => openHallOfFameMenu(player, ctx, goBack, null), !goBack);
       } else if (goBack) {
         goBack();
+      } else if (res.selection === HALL_CATEGORIES.length) {
+        openMinistroMenu(player, ctx);
       }
-    }).catch(() => {});
+    });
   } catch (e) {}
 }
 
-function openHallCategoryMenu(player, ctx, objId, backToCategories) {
+function openHallCategoryMenu(player, ctx, objId, backToCategories, showMinistroBtn = false) {
   try {
     if (!player || !player.isValid()) return;
     const cat = HALL_CATEGORIES.find((c) => c.objId === objId) || { objId, label: objId };
@@ -599,12 +676,16 @@ function openHallCategoryMenu(player, ctx, objId, backToCategories) {
       `§bTu posicion: §f${myRank} §8(${myScore} pts)`
     );
     form.button("§e[Otras Categorias]", "textures/items/nether_star");
+    if (showMinistroBtn) {
+      form.button("§a[Menu Completo del Ministro]", "textures/items/emerald");
+    }
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0) backToCategories();
-    }).catch(() => {});
+      else if (showMinistroBtn && res.selection === 1) openMinistroMenu(player, ctx);
+    });
   } catch (e) {}
 }
 
@@ -627,11 +708,20 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
         `§fEntregado primero por: §b${state.winner}\n\n` +
         `§7El proximo encargo estara disponible en §e${state.daysLeft} dias§7 in-game.`
       );
-      form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
-      form.show(player).then((res) => {
-        if (res.canceled) return;
-        if (goBack) goBack();
-      }).catch(() => {});
+      if (goBack) {
+        form.button("§7[Volver]", "textures/items/arrow");
+      } else {
+        form.button("§e[Menu Completo del Ministro]", "textures/items/emerald");
+        form.button("§c[Cerrar]", "textures/blocks/barrier");
+      }
+      showFormSafely(player, form).then((res) => {
+        if (!res || res.canceled || res.selection === undefined) return;
+        if (goBack) {
+          goBack();
+        } else if (res.selection === 0) {
+          openMinistroMenu(player, ctx);
+        }
+      });
       return;
     }
 
@@ -649,10 +739,15 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
     } else {
       form.button(`§8[Te faltan ${state.req.qty - owned} unidades]`, "textures/items/paper");
     }
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Ministro]", "textures/items/emerald");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled || res.selection === undefined) return;
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0 && canDeliver) {
         const fresh = getUrgentRequestState();
         if (fresh.claimed || fresh.cycle !== state.cycle) {
@@ -693,13 +788,14 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
           );
         }
         openUrgentRequestMenu(player, ctx, goBack);
-      } else if (res.selection === 1 && goBack) {
-        goBack();
+      } else if (res.selection === 1) {
+        if (goBack) goBack();
+        else openMinistroMenu(player, ctx);
       } else if (res.selection === 0 && !canDeliver) {
         player.sendMessage(`§e[MINISTRO] Trae ${state.req.qty} ${state.req.label} sin renombrar para cobrar la recompensa.`);
         openUrgentRequestMenu(player, ctx, goBack);
       }
-    }).catch(() => {});
+    });
   } catch (e) {}
 }
 
@@ -736,11 +832,20 @@ export function openKingdomStatusMenu(player, ctx, goBack) {
       `§a[ENCARGO URGENTE]§r\n  ` +
       (reqState.claimed ? `§7Completado por §f${reqState.winner}` : `§f${reqState.req.qty} ${reqState.req.label} §7(${reqState.daysLeft}d)`)
     );
-    form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    if (goBack) {
+      form.button("§7[Volver]", "textures/items/arrow");
+    } else {
+      form.button("§e[Menu Completo del Ministro]", "textures/items/emerald");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+    }
 
-    form.show(player).then((res) => {
-      if (res.canceled) return;
-      if (goBack) goBack();
-    }).catch(() => {});
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
+      if (goBack) {
+        goBack();
+      } else if (res.selection === 0) {
+        openMinistroMenu(player, ctx);
+      }
+    });
   } catch (e) {}
 }

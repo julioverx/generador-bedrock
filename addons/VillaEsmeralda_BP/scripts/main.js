@@ -815,45 +815,6 @@ function sendWeeklySummaryToDiscord() {
   } catch (e) {}
 }
 
-// Auto-detect interactions with Escribano Real & Ministro del Reino NPCs
-// Creative mode is NOT intercepted so Admins can still edit NPC skin/name/commands natively.
-const npcInteractCooldown = new Map();
-world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
-  try {
-    const { player, target } = event;
-    if (!player || !target || target.typeId !== "minecraft:npc") return;
-
-    const mode = String(player.getGameMode?.() ?? "").toLowerCase();
-    if (mode === "creative") return;
-
-    const npcName = (target.nameTag || "").toLowerCase();
-    const isEscribano = npcName.includes("escribano");
-    const isMinistro = npcName.includes("ministro");
-    if (!isEscribano && !isMinistro) return;
-
-    const now = Date.now();
-    const last = npcInteractCooldown.get(player.id) ?? 0;
-    if (now - last < 500) {
-      event.cancel = true;
-      return;
-    }
-    npcInteractCooldown.set(player.id, now);
-    event.cancel = true;
-
-    system.run(() => {
-      try {
-        if (!player.isValid()) return;
-        const ctx = getEscribanoContext();
-        if (isEscribano) {
-          openEscribanoMenu(player, ctx);
-        } else if (isMinistro) {
-          openMinistroMenu(player, ctx);
-        }
-      } catch (e) {}
-    });
-  } catch (e) {}
-});
-
 system.afterEvents.scriptEventReceive.subscribe((event) => {
   try {
     if (event.id === "villa:resumen_semanal") {
