@@ -24,6 +24,33 @@ initPregen();
 initPlaytime();
 
 const redMoonFogPlayers = new Set();
+let nieblaMusicActive = false;
+let nieblaAmbientTimerSec = 0;
+let nieblaPhase2AlertedDay = -1;
+const NIEBLA_AMBIENT_SOUNDS = [
+  "ambient.cave",
+  "ambient.crimson_forest.mood",
+  "ambient.soulsand_valley.mood",
+  "ambient.nether_wastes.mood"
+];
+
+function startNieblaMusic() {
+  if (nieblaMusicActive) return;
+  nieblaMusicActive = true;
+  try {
+    world.getDimension("overworld").runCommandAsync("music play music.game.nether 0.85 2 loop").catch(() => {});
+  } catch (e) {}
+}
+
+function stopNieblaMusic() {
+  if (!nieblaMusicActive) return;
+  nieblaMusicActive = false;
+  nieblaAmbientTimerSec = 0;
+  try {
+    world.getDimension("overworld").runCommandAsync("music stop 2").catch(() => {});
+  } catch (e) {}
+}
+
 world.afterEvents.playerLeave.subscribe((event) => {
   try { redMoonFogPlayers.delete(event.playerId); } catch (e) {}
 });
@@ -42,6 +69,7 @@ function applyRedMoonFog(player) {
   try {
     if (!player || !player.isValid()) return;
     redMoonFogPlayers.add(player.id);
+    startNieblaMusic();
     player.runCommandAsync('fog @s remove "villa_red_moon"').catch(() => {}).then(() => {
       try {
         if (!player.isValid() || !isRedMoonEclipseActive()) {
@@ -53,13 +81,14 @@ function applyRedMoonFog(player) {
             if (!player.isValid()) return;
             player.runCommandAsync('fog @s push "minecraft:fog_crimson_forest" "villa_red_moon"').catch((fallbackErr) => {
               redMoonFogPlayers.delete(player.id);
-              console.warn(`[Villa Esmeralda] No se pudo aplicar niebla de Luna Roja a ${player.name}: ${fallbackErr}`);
+              console.warn(`[Villa Esmeralda] No se pudo aplicar La Niebla a ${player.name}: ${fallbackErr}`);
             });
           } catch (e2) {
             redMoonFogPlayers.delete(player.id);
           }
         });
-        player.runCommandAsync("camera @s fade time 0.3 0.25 1.1 color 160 10 10").catch(() => {});
+        player.runCommandAsync("camera @s fade time 0.3 0.25 1.1 color 175 10 10").catch(() => {});
+        player.playSound("ambient.cave", { volume: 0.9, pitch: 0.85 });
       } catch (e) {
         redMoonFogPlayers.delete(player.id);
       }
@@ -560,12 +589,14 @@ function isRedMoonEclipseActive() {
     const timeOfDay = world.getTimeOfDay();
     const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
 
-    // SAFETY OVERRIDE: If sun is up, ECLIPSE ENDS IMMEDIATELY and resets manual tags!
+    // SAFETY OVERRIDE: If sun is up, LA NIEBLA ENDS IMMEDIATELY and resets manual tags!
     if (!isNight) {
       if (world.getDynamicProperty("evento_luna_roja") === true || world.getDynamicProperty("evento_luna_roja_furia") === true) {
         world.setDynamicProperty("evento_luna_roja", false);
         world.setDynamicProperty("evento_luna_roja_furia", false);
-        world.sendMessage("\n§a§l[ECLIPSE FINALIZADO]§r §7El sol ha salido y la Luna Roja se ha disipado por completo.\n");
+        world.setDynamicProperty("evento_luna_roja_furia_cancel_day", -1);
+        stopNieblaMusic();
+        world.sendMessage("\n§a§l[LA NIEBLA DISIPADA]§r §7El sol ha salido y La Niebla se ha retirado por completo.\n");
       }
       return false;
     }
@@ -588,8 +619,11 @@ function isRedMoonEclipseActive() {
 
 function isRedMoonPhase2Active() {
   try {
-    const timeOfDay = world.getTimeOfDay();
-    return timeOfDay >= 18000 || world.getDynamicProperty("evento_luna_roja_furia") === true;
+    if (!isRedMoonEclipseActive()) return false;
+    if (world.getDynamicProperty("evento_luna_roja_furia") === true) return true;
+    const currentDay = world.getDay();
+    if (world.getDynamicProperty("evento_luna_roja_furia_cancel_day") === currentDay) return false;
+    return world.getTimeOfDay() >= 18000;
   } catch (e) {
     return false;
   }
@@ -627,20 +661,24 @@ function setRedMoonEclipse(enabled) {
   if (active) {
     try {
       world.setDynamicProperty("evento_luna_roja_cancel_day", -1);
+      world.setDynamicProperty("evento_luna_roja_furia_cancel_day", -1);
       world.setDynamicProperty("evento_luna_roja", true);
     } catch (e) {}
     const timeOfDay = world.getTimeOfDay();
     const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
-    world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡ECLIPSE DE LUNA ROJA ACTIVADO!]§r\n§f¡Se ha invocado el Eclipse Nocturno! Las criaturas obtienen Fuerza y Velocidad, otorgando Doble XP y Esmeraldas.\n§c===========================================§r\n`);
+    world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡LA NIEBLA HA CAIDO!]§r\n§f¡Una espesa niebla carmesi envuelve el mundo! Las criaturas obtienen Fuerza y Velocidad, otorgando Doble XP y Esmeraldas.\n§c===========================================§r\n`);
     if (!isNight) {
-      world.sendMessage("§e[ECLIPSE] Es de dia: ejecuta /time set night para que inicie la Luna Roja.\n");
+      world.sendMessage("§e[LA NIEBLA] Es de dia: ejecuta /time set night para que descienda La Niebla.\n");
+    } else {
+      startNieblaMusic();
     }
-    sendDiscordEvent("public", "Eclipse de Luna Roja Activado", "Las criaturas nocturnas se han fortalecido. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
+    sendDiscordEvent("public", "La Niebla Activada", "Una espesa niebla carmesi envuelve el servidor. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
     for (const p of world.getAllPlayers()) {
       try {
-        p.onScreenDisplay.setTitle("§c§l[LUNA ROJA EN CURSO]§r");
+        p.onScreenDisplay.setTitle("§c§l[LA NIEBLA]§r");
         p.onScreenDisplay.setSubtitle("§4¡Furia de las Sombras!");
         p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.8 });
+        p.playSound("ambient.cave", { volume: 0.9, pitch: 0.85 });
       } catch (e) {}
     }
   } else {
@@ -648,32 +686,51 @@ function setRedMoonEclipse(enabled) {
       world.setDynamicProperty("evento_luna_roja", false);
       world.setDynamicProperty("evento_luna_roja_furia", false);
       world.setDynamicProperty("evento_luna_roja_cancel_day", world.getDay());
+      world.setDynamicProperty("evento_luna_roja_furia_cancel_day", -1);
     } catch (e) {}
+    stopNieblaMusic();
     for (const p of world.getAllPlayers()) {
       clearRedMoonFog(p);
     }
-    world.sendMessage(`\n§a§l[ECLIPSE FINALIZADO]§r §7El sol vuelve a brillar y la Luna Roja se ha disipado.\n`);
-    sendDiscordEvent("public", "Eclipse de Luna Roja Finalizado", "La Luna Roja se ha disipado y la noche vuelve a la normalidad.", 3066993);
+    world.sendMessage(`\n§a§l[LA NIEBLA DISIPADA]§r §7El aire se despeja y La Niebla se ha retirado.\n`);
+    sendDiscordEvent("public", "La Niebla Disipada", "La niebla carmesi se ha retirado y la noche vuelve a la normalidad.", 3066993);
   }
 }
 
 function setRedMoonFuria(enabled) {
   const active = Boolean(enabled);
   try {
-    world.setDynamicProperty("evento_luna_roja_furia", active);
-    if (active) world.setDynamicProperty("evento_luna_roja", true);
+    if (active) {
+      world.setDynamicProperty("evento_luna_roja_furia", true);
+      world.setDynamicProperty("evento_luna_roja_furia_cancel_day", -1);
+      world.setDynamicProperty("evento_luna_roja_cancel_day", -1);
+      world.setDynamicProperty("evento_luna_roja", true);
+    } else {
+      world.setDynamicProperty("evento_luna_roja_furia", false);
+      world.setDynamicProperty("evento_luna_roja_furia_cancel_day", world.getDay());
+    }
   } catch (e) {}
   if (active) {
-    world.sendMessage(`\n§4§l[ZENIT DEL ECLIPSE]§r §c¡Furia Maxima activada! Oleadas cada 15s, Velocidad V y Fuerza IV.\n`);
-    sendDiscordEvent("public", "Zenit de Luna Roja (Furia Maxima)", "Las sombras alcanzan su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
+    const timeOfDay = world.getTimeOfDay();
+    const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
+    if (isNight) startNieblaMusic();
+    world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La niebla se intensifica! Oleadas cada 15s, Velocidad V y Fuerza IV.\n`);
+    sendDiscordEvent("public", "La Niebla: Furia Maxima", "La niebla alcanza su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
+    for (const p of world.getAllPlayers()) {
+      try {
+        p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.7 });
+        p.playSound("ambient.crimson_forest.mood", { volume: 0.9, pitch: 0.85 });
+        p.runCommandAsync("camera @s fade time 0.25 0.3 1.0 color 190 0 0").catch(() => {});
+      } catch (e) {}
+    }
   } else {
-    world.sendMessage(`\n§e[ECLIPSE] §fFuria Maxima desactivada.\n`);
+    world.sendMessage(`\n§e[LA NIEBLA] §fFuria Maxima desactivada.\n`);
   }
 }
 
 // Console & PebbleHost Scheduled Tasks controller:
 //   scriptevent villa:evento doble on|off
-//   scriptevent villa:evento luna on|off
+//   scriptevent villa:evento niebla on|off  (alias: luna, eclipse)
 //   scriptevent villa:evento furia on|off
 system.afterEvents.scriptEventReceive.subscribe((event) => {
   try {
@@ -685,12 +742,12 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
 
     if (evName === "doble" || evName === "festival") {
       setDoubleEvent(enable);
-    } else if (evName === "luna" || evName === "eclipse") {
+    } else if (evName === "niebla" || evName === "luna" || evName === "eclipse") {
       setRedMoonEclipse(enable);
     } else if (evName === "furia" || evName === "zenit") {
       setRedMoonFuria(enable);
     } else {
-      console.warn("[EVENTO] Uso: scriptevent villa:evento <doble|luna|furia> <on|off>");
+      console.warn("[EVENTO] Uso: scriptevent villa:evento <doble|niebla|furia> <on|off>");
     }
   } catch (e) {}
 });
@@ -1684,14 +1741,16 @@ system.runInterval(() => {
           openTitleMenu(player);
         }
 
-        // --- EVENTO ECLIPSE DE LUNA ROJA ---
-        if (player.hasTag("activar_luna_roja") || player.hasTag("activar_eclipse")) {
+        // --- EVENTO LA NIEBLA ---
+        if (player.hasTag("activar_niebla") || player.hasTag("activar_luna_roja") || player.hasTag("activar_eclipse")) {
+          player.removeTag("activar_niebla");
           player.removeTag("activar_luna_roja");
           player.removeTag("activar_eclipse");
           setRedMoonEclipse(true);
         }
 
-        if (player.hasTag("desactivar_luna_roja") || player.hasTag("desactivar_eclipse")) {
+        if (player.hasTag("desactivar_niebla") || player.hasTag("desactivar_luna_roja") || player.hasTag("desactivar_eclipse")) {
+          player.removeTag("desactivar_niebla");
           player.removeTag("desactivar_luna_roja");
           player.removeTag("desactivar_eclipse");
           setRedMoonEclipse(false);
@@ -2044,21 +2103,34 @@ system.runInterval(() => {
 
         // Red Actionbar Status Banner right above hotbar
         try {
-          const actionText = isPhase2 ? "§4§l[ZENIT DE LUNA ROJA] §c¡Furia Máxima Activa! §e(+3 Em + Doble XP)" : "§c§l[ECLIPSE DE LUNA ROJA] §4¡Criaturas Veloces! §a(+1 Em Extra)";
+          const actionText = isPhase2
+            ? "§4§l[LA NIEBLA: FURIA MAXIMA] §c¡Peligro Extremo! §e(+3 Em + Doble XP)"
+            : "§c§l[LA NIEBLA] §4¡Criaturas Veloces! §a(+1 Em Extra)";
           player.onScreenDisplay.setActionBar(actionText);
         } catch (e) {}
 
-        // Potion-Swirl Style Particles around moving player
+        // Wide-area drifting crimson embers/spores around player (Option 1 atmosphere)
         try {
           const loc = player.location;
           const dim = player.dimension;
-          for (let i = 0; i < 5; i++) {
-            const rx = loc.x + (Math.random() - 0.5) * 1.2;
-            const ry = loc.y + Math.random() * 1.8;
-            const rz = loc.z + (Math.random() - 0.5) * 1.2;
+          for (let i = 0; i < 12; i++) {
+            const rx = loc.x + (Math.random() - 0.5) * 16;
+            const ry = loc.y + 0.5 + Math.random() * 6;
+            const rz = loc.z + (Math.random() - 0.5) * 16;
             dim.spawnParticle("minecraft:redstone_ore_dust_particle", { x: rx, y: ry, z: rz });
-            if (isPhase2) {
-              dim.spawnParticle("minecraft:basic_flame_particle", { x: rx, y: ry, z: rz });
+          }
+          for (let i = 0; i < 4; i++) {
+            const lx = loc.x + (Math.random() - 0.5) * 14;
+            const ly = loc.y + 0.5 + Math.random() * 5;
+            const lz = loc.z + (Math.random() - 0.5) * 14;
+            dim.spawnParticle("minecraft:lava_particle", { x: lx, y: ly, z: lz });
+          }
+          if (isPhase2) {
+            for (let i = 0; i < 5; i++) {
+              const fx = loc.x + (Math.random() - 0.5) * 12;
+              const fy = loc.y + 0.5 + Math.random() * 4;
+              const fz = loc.z + (Math.random() - 0.5) * 12;
+              dim.spawnParticle("minecraft:basic_flame_particle", { x: fx, y: fy, z: fz });
             }
           }
         } catch (e) {}
@@ -2070,14 +2142,44 @@ system.runInterval(() => {
   }
 }, 20);
 
-// Dynamic Mob Surge Spawner during Red Moon Eclipse (Phase 1: 45s vs Phase 2 Furia Máxima: 15s!)
+// Dynamic Mob Surge Spawner & Ambient Audio during La Niebla (Phase 1: 45s vs Phase 2 Furia Máxima: 15s!)
 let eclipseSurgeTimerSec = 0;
 
 system.runInterval(() => {
   try {
     if (isRedMoonEclipseActive()) {
+      startNieblaMusic();
       eclipseSurgeTimerSec++;
       const isPhase2 = isRedMoonPhase2Active();
+      const currentDay = world.getDay();
+
+      // Automatic transition alert into Phase 2 (Furia Maxima)
+      if (isPhase2 && nieblaPhase2AlertedDay !== currentDay) {
+        nieblaPhase2AlertedDay = currentDay;
+        world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La niebla se intensifica! Oleadas cada 15s, Velocidad V y Fuerza IV.\n`);
+        for (const p of world.getAllPlayers()) {
+          try {
+            if (!p || !p.isValid()) continue;
+            p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.7 });
+            p.playSound("ambient.crimson_forest.mood", { volume: 0.9, pitch: 0.85 });
+            p.runCommandAsync("camera @s fade time 0.25 0.3 1.0 color 190 0 0").catch(() => {});
+          } catch (e) {}
+        }
+      }
+
+      // Eerie cave / Nether ambient sounds every 28 seconds
+      nieblaAmbientTimerSec++;
+      if (nieblaAmbientTimerSec >= 28) {
+        nieblaAmbientTimerSec = 0;
+        const soundId = NIEBLA_AMBIENT_SOUNDS[Math.floor(Math.random() * NIEBLA_AMBIENT_SOUNDS.length)];
+        for (const p of world.getAllPlayers()) {
+          try {
+            if (!p || !p.isValid()) continue;
+            p.playSound(soundId, { volume: 0.7, pitch: 0.8 + Math.random() * 0.25 });
+          } catch (e) {}
+        }
+      }
+
       const targetIntervalSec = isPhase2 ? 15 : 45; // 15 seconds in Phase 2 vs 45 seconds in Phase 1!
 
       if (eclipseSurgeTimerSec >= targetIntervalSec) {
@@ -2123,13 +2225,15 @@ system.runInterval(() => {
               spawnedAny = true;
             }
             if (spawnedAny) {
-              player.sendMessage(isPhase2 ? "§4[FURIA MÁXIMA] §c¡Una oleada de criaturas furiosas ha emergido de las sombras!" : "§c[LUNA ROJA] §4¡Una oleada de criaturas ha emergido cerca de ti!");
+              player.sendMessage(isPhase2 ? "§4[LA NIEBLA: FURIA MAXIMA] §c¡Una oleada de criaturas furiosas ha emergido de la niebla!" : "§c[LA NIEBLA] §4¡Una oleada de criaturas ha emergido cerca de ti!");
             }
           } catch (e) {}
         }
       }
     } else {
       eclipseSurgeTimerSec = 0;
+      nieblaAmbientTimerSec = 0;
+      stopNieblaMusic();
     }
   } catch (e) {}
 }, 20);
@@ -2139,7 +2243,9 @@ system.runInterval(() => {
   try {
     if (isRedMoonEclipseActive()) {
       const isPhase2 = isRedMoonPhase2Active();
-      const statusText = isPhase2 ? "§4[ZENIT DEL ECLIPSE] ¡Furia máxima activa! Mobs con Velocidad V, Fuerza IV y Resistencia. (+3 Esmeraldas + 2x XP por baja)" : "§c[LUNA ROJA EN CURSO] ¡Mobs con Velocidad III y Fuerza II activos! (+1 Esmeralda extra por baja)";
+      const statusText = isPhase2
+        ? "§4[LA NIEBLA: FURIA MAXIMA] ¡Mobs con Velocidad V, Fuerza IV y Resistencia! (+3 Esmeraldas + 2x XP por baja)"
+        : "§c[LA NIEBLA] ¡Mobs con Velocidad III y Fuerza II activos! (+1 Esmeralda extra por baja)";
       world.sendMessage(`\n§c§l===========================================§r\n${statusText}\n§c===========================================§r\n`);
     }
   } catch (e) {}
@@ -2880,7 +2986,7 @@ function openClockMainMenu(player) {
     if (isAdmin) {
       form.button("§6[Panel de Administracion]", "textures/items/nether_star");
     }
-    form.button("§c[Cerrar]§r", "textures/items/barrier");
+    form.button("§c[Cerrar]§r", "textures/blocks/barrier");
 
     const adminCallbacks = {
       openClockMainMenu,

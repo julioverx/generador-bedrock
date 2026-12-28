@@ -27,10 +27,10 @@ export function openAdminMasterMenu(player, callbacks) {
 
     form.button("§a[Pagos y Limite 30m]", "textures/items/emerald");
     form.button("§c[Auditoria y Seguridad (AAL)]", "textures/items/compass_item");
-    form.button("§e[Eventos: Luna Roja / Doble XP]", "textures/items/clock_item");
+    form.button("§e[Eventos: La Niebla / Doble XP]", "textures/items/clock_item");
     form.button("§b[Pre-Generador de Chunks]", "textures/items/map_filled");
     form.button("§4[Prision de la Isla]", "textures/items/iron_pickaxe");
-    form.button("§7[Volver al Menu Principal]", "textures/items/barrier");
+    form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
@@ -64,14 +64,14 @@ function openAdminEventsMenu(player, callbacks) {
     form.title("§6[EVENTOS DEL SERVIDOR]§r");
     form.body(
       `§fGran Festival (Doble XP): ${doubleOn ? "§aACTIVO" : "§7Inactivo"}\n` +
-      `§fEclipse de Luna Roja: ${eclipseOn ? "§cACTIVO" : "§7Inactivo"}\n` +
-      `§fFuria Maxima (Zenit): ${furiaOn ? "§4ACTIVO" : "§7Inactivo"}`
+      `§fLa Niebla: ${eclipseOn ? "§cACTIVO" : "§7Inactivo"}\n` +
+      `§fLa Niebla (Furia Maxima): ${furiaOn ? "§4ACTIVO" : "§7Inactivo"}`
     );
 
     form.button(doubleOn ? "§c[Apagar] §fDoble XP y Esmeraldas" : "§a[Activar] §fDoble XP y Esmeraldas", "textures/items/emerald");
-    form.button(eclipseOn ? "§c[Apagar] §fEclipse de Luna Roja" : "§4[Activar] §fEclipse de Luna Roja", "textures/items/redstone_dust");
-    form.button(furiaOn ? "§c[Apagar] §fFuria Maxima (Zenit)" : "§4[Activar] §fFuria Maxima (Zenit)", "textures/items/blaze_powder");
-    form.button("§7[Volver]", "textures/items/barrier");
+    form.button(eclipseOn ? "§c[Apagar] §fLa Niebla" : "§4[Activar] §fLa Niebla", "textures/items/redstone_dust");
+    form.button(furiaOn ? "§c[Apagar] §fLa Niebla (Furia Maxima)" : "§4[Activar] §fLa Niebla (Furia Maxima)", "textures/items/blaze_powder");
+    form.button("§7[Volver]", "textures/items/arrow");
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
@@ -105,7 +105,7 @@ function openAdminPregenMenu(player, callbacks) {
     form.button("§a[Iniciar 3,500m] §7(Aqui)", "textures/items/map_filled");
     form.button("§e[Pausar]", "textures/items/clock_item");
     form.button("§b[Reanudar]", "textures/items/compass_item");
-    form.button("§c[Cancelar y Limpiar]", "textures/items/barrier");
+    form.button("§c[Cancelar y Limpiar]", "textures/blocks/barrier");
     form.button("§7[Volver]", "textures/items/arrow");
 
     form.show(player).then((res) => {
@@ -144,7 +144,7 @@ function openAdminPrisonMenu(player, callbacks) {
       const jailed = Boolean(p.getDynamicProperty("jailed_active"));
       form.button(jailed ? `§c[PRESO] §f${p.name}` : `§f${p.name}`);
     }
-    form.button("§7[Volver]", "textures/items/barrier");
+    form.button("§7[Volver]", "textures/items/arrow");
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
