@@ -133,11 +133,15 @@ function incrementScore(player, objId) {
   } catch (e) {}
 }
 
-function givePreEnchantedItem(player, itemTypeId, enchantments, customName = null) {
+function givePreEnchantedItem(player, itemTypeId, enchantments, customName = null, isMythicRelic = false) {
   try {
     if (!player || !player.isValid()) return;
     const item = new ItemStack(itemTypeId, 1);
     if (customName) item.nameTag = customName;
+    if (isMythicRelic) {
+      try { item.setLore(["§6Reliquia Mitica Oficial - Villa Esmeralda"]); } catch (e) {}
+      try { item.setDynamicProperty("villa_mythic_relic", true); } catch (e) {}
+    }
     const enchantComp = item.getComponent("minecraft:enchantable");
     if (enchantComp) {
       for (const enc of enchantments) {
@@ -154,6 +158,31 @@ function givePreEnchantedItem(player, itemTypeId, enchantments, customName = nul
       inv.addItem(item);
     }
   } catch (e) {}
+}
+
+function isAuthenticMythicRelic(player, item) {
+  if (!item) return false;
+  try {
+    if (item.getDynamicProperty("villa_mythic_relic") === true) return true;
+  } catch (e) {}
+  try {
+    const lore = item.getLore();
+    if (Array.isArray(lore) && lore.some(l => l.includes("Reliquia Mitica Oficial"))) return true;
+  } catch (e) {}
+  // Legacy compatibility for genuine relics earned before the anti-anvil patch
+  try {
+    const name = item.nameTag ?? "";
+    if (
+      name.startsWith("§c") &&
+      name.endsWith("§r") &&
+      (name.includes("Mítico") || name.includes("Mítica")) &&
+      player &&
+      player.hasTag("tag_contratista_real")
+    ) {
+      return true;
+    }
+  } catch (e) {}
+  return false;
 }
 
 function giveEnchantedBookItem(player, enchantments) {
@@ -282,6 +311,9 @@ function checkAndUpdateWeeklyContract(player) {
       player.setDynamicProperty("q_weekly_cnt", 0);
       player.setDynamicProperty("q_farm_crops_cnt", 0);
       player.setDynamicProperty("q_farm_logs_cnt", 0);
+      player.setDynamicProperty("q_king_withers_cnt", 0);
+      player.setDynamicProperty("q_king_dragon_cnt", 0);
+      player.setDynamicProperty("q_king_debris_cnt", 0);
       player.setDynamicProperty("q_weekly_done", false);
 
       // Title Screen Alert & Chat Announcement on start of new Weekly Contract!
@@ -367,27 +399,27 @@ function processWeeklyContractReward(player, contract) {
     }
 
     if (contract.id === 0) { // Devorador de Titanes
-      givePreEnchantedItem(player, "minecraft:netherite_sword", [{id:"sharpness",level:5},{id:"fire_aspect",level:2},{id:"looting",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cEspada Mítica Divina§r");
+      givePreEnchantedItem(player, "minecraft:netherite_sword", [{id:"sharpness",level:5},{id:"fire_aspect",level:2},{id:"looting",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cEspada Mítica Divina§r", true);
     } else if (contract.id === 1) { // El Infierno de Netherite
-      givePreEnchantedItem(player, "minecraft:netherite_pickaxe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPico Mítico Divino§r");
+      givePreEnchantedItem(player, "minecraft:netherite_pickaxe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPico Mítico Divino§r", true);
     } else if (contract.id === 2) { // El Granero Imperial
-      givePreEnchantedItem(player, "minecraft:netherite_hoe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cAzada Mítica Divina§r");
-      givePreEnchantedItem(player, "minecraft:netherite_axe", [{id:"efficiency",level:5},{id:"sharpness",level:5},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cHacha Mítica Divina§r");
+      givePreEnchantedItem(player, "minecraft:netherite_hoe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cAzada Mítica Divina§r", true);
+      givePreEnchantedItem(player, "minecraft:netherite_axe", [{id:"efficiency",level:5},{id:"sharpness",level:5},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cHacha Mítica Divina§r", true);
     } else if (contract.id === 3) { // La Odisea Dimensional
-      givePreEnchantedItem(player, "minecraft:netherite_boots", [{id:"protection",level:4},{id:"feather_falling",level:4},{id:"depth_strider",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cBotas Míticas Divinas§r");
+      givePreEnchantedItem(player, "minecraft:netherite_boots", [{id:"protection",level:4},{id:"feather_falling",level:4},{id:"depth_strider",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cBotas Míticas Divinas§r", true);
       player.runCommandAsync("give @s enchanted_golden_apple 8");
     } else if (contract.id === 4) { // Señor de la Guerra Total
-      givePreEnchantedItem(player, "minecraft:netherite_chestplate", [{id:"protection",level:4},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPechera Mítica Divina§r");
-      givePreEnchantedItem(player, "minecraft:netherite_sword", [{id:"sharpness",level:5},{id:"fire_aspect",level:2},{id:"looting",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cEspada Mítica Divina§r");
+      givePreEnchantedItem(player, "minecraft:netherite_chestplate", [{id:"protection",level:4},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPechera Mítica Divina§r", true);
+      givePreEnchantedItem(player, "minecraft:netherite_sword", [{id:"sharpness",level:5},{id:"fire_aspect",level:2},{id:"looting",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cEspada Mítica Divina§r", true);
     } else if (contract.id === 5) { // Buscador de Mitos Submarinos
-      givePreEnchantedItem(player, "minecraft:netherite_helmet", [{id:"protection",level:4},{id:"respiration",level:3},{id:"aqua_affinity",level:1},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cCasco Mítico Divino§r");
-      givePreEnchantedItem(player, "minecraft:trident", [{id:"channeling",level:1},{id:"loyalty",level:3},{id:"impaling",level:5},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cTridente Mítico Divino§r");
+      givePreEnchantedItem(player, "minecraft:netherite_helmet", [{id:"protection",level:4},{id:"respiration",level:3},{id:"aqua_affinity",level:1},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cCasco Mítico Divino§r", true);
+      givePreEnchantedItem(player, "minecraft:trident", [{id:"channeling",level:1},{id:"loyalty",level:3},{id:"impaling",level:5},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cTridente Mítico Divino§r", true);
     } else if (contract.id === 6) { // Fiebre de Esmeraldas Intactas
-      givePreEnchantedItem(player, "minecraft:netherite_pickaxe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPico Mítico Divino§r");
+      givePreEnchantedItem(player, "minecraft:netherite_pickaxe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPico Mítico Divino§r", true);
     } else if (contract.id === 7) { // La Prueba del Rey
-      givePreEnchantedItem(player, "minecraft:netherite_leggings", [{id:"protection",level:4},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPolainas Míticas Divinas§r");
-      givePreEnchantedItem(player, "minecraft:netherite_sword", [{id:"sharpness",level:5},{id:"fire_aspect",level:2},{id:"looting",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cEspada Mítica Divina§r");
-      givePreEnchantedItem(player, "minecraft:netherite_pickaxe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPico Mítico Divino§r");
+      givePreEnchantedItem(player, "minecraft:netherite_leggings", [{id:"protection",level:4},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPolainas Míticas Divinas§r", true);
+      givePreEnchantedItem(player, "minecraft:netherite_sword", [{id:"sharpness",level:5},{id:"fire_aspect",level:2},{id:"looting",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cEspada Mítica Divina§r", true);
+      givePreEnchantedItem(player, "minecraft:netherite_pickaxe", [{id:"efficiency",level:5},{id:"fortune",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§cPico Mítico Divino§r", true);
     }
   } catch (e) {}
 }
@@ -535,7 +567,11 @@ function getTopPlayer(objId) {
       if (s.score === topScore) {
         const dName = s.participant.displayName;
         if (dName && !dName.includes("commands.scoreboard.players")) {
-          try { world.setDynamicProperty("top_name_" + objId, dName); } catch (e) {}
+          try {
+            if (world.getDynamicProperty("top_name_" + objId) !== dName) {
+              world.setDynamicProperty("top_name_" + objId, dName);
+            }
+          } catch (e) {}
           return { name: dName, score: topScore };
         }
       }
@@ -898,8 +934,24 @@ world.afterEvents.entityDie.subscribe((event) => {
           if (contractW.typeCheck === "contract_mobs" || contractW.typeCheck === "contract_war") {
             points = 1;
           } else if (contractW.typeCheck === "contract_king") {
-            if (deadEntity.typeId === "minecraft:wither" || deadEntity.typeId === "minecraft:ender_dragon" || deadEntity.typeId === "minecraft:elder_guardian") {
-              points = 10;
+            let withers = attacker.getDynamicProperty("q_king_withers_cnt") ?? 0;
+            let dragon = attacker.getDynamicProperty("q_king_dragon_cnt") ?? 0;
+            const debris = attacker.getDynamicProperty("q_king_debris_cnt") ?? 0;
+            let changed = false;
+            if (deadEntity.typeId === "minecraft:wither" && withers < 2) {
+              withers++;
+              attacker.setDynamicProperty("q_king_withers_cnt", withers);
+              changed = true;
+            } else if (deadEntity.typeId === "minecraft:ender_dragon" && dragon < 1) {
+              dragon++;
+              attacker.setDynamicProperty("q_king_dragon_cnt", dragon);
+              changed = true;
+            }
+            if (changed) {
+              attacker.setDynamicProperty("q_weekly_cnt", withers + dragon + debris);
+              if (withers >= 2 && dragon >= 1 && debris >= 50) {
+                processWeeklyContractReward(attacker, contractW);
+              }
             }
           } else if (contractW.typeCheck === "contract_ocean") {
             if (deadEntity.typeId === "minecraft:elder_guardian" || deadEntity.typeId === "minecraft:drowned" || deadEntity.typeId === "minecraft:guardian") {
@@ -918,8 +970,7 @@ world.afterEvents.entityDie.subscribe((event) => {
 
         // Red Moon Eclipse Bonus Loot
         if (isRedMoonEclipseActive()) {
-          const timeOfDay = world.getTimeOfDay();
-          const isPhase2 = timeOfDay >= 18000;
+          const isPhase2 = isRedMoonPhase2Active();
           const bonusEmeralds = isPhase2 ? 3 : 1;
           const bonusXP = isPhase2 ? 20 : 10;
           attacker.runCommandAsync(`give @s emerald ${bonusEmeralds}`);
@@ -952,6 +1003,8 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
 
     const brokenId = event.brokenBlockPermutation?.type?.id ?? event.block.typeId;
 
+    // Prisoners & ignored players cannot progress quests, contracts, scores or achievements
+    if (!isPlayerIgnored(event.player)) {
     // Daily Quest Check (Mining)
     checkAndUpdateDailyQuests(event.player);
     const cfgM = getDailyQuestConfig(world.getDay()).mine;
@@ -1019,8 +1072,19 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
     const contractW = getWeeklyContractConfig(world.getDay());
     if (!event.player.getDynamicProperty("q_weekly_done")) {
       let countsWeekly = false;
-      if (contractW.typeCheck === "contract_debris" || contractW.typeCheck === "contract_king") {
+      if (contractW.typeCheck === "contract_debris") {
         if (brokenId === "minecraft:ancient_debris") countsWeekly = true;
+      } else if (contractW.typeCheck === "contract_king") {
+        if (brokenId === "minecraft:ancient_debris") {
+          const withers = event.player.getDynamicProperty("q_king_withers_cnt") ?? 0;
+          const dragon = event.player.getDynamicProperty("q_king_dragon_cnt") ?? 0;
+          const debris = Math.min(50, (event.player.getDynamicProperty("q_king_debris_cnt") ?? 0) + 1);
+          event.player.setDynamicProperty("q_king_debris_cnt", debris);
+          event.player.setDynamicProperty("q_weekly_cnt", withers + dragon + debris);
+          if (withers >= 2 && dragon >= 1 && debris >= 50) {
+            processWeeklyContractReward(event.player, contractW);
+          }
+        }
       } else if (contractW.typeCheck === "contract_deepslate") {
         if (brokenId.includes("deepslate")) countsWeekly = true;
       } else if (contractW.typeCheck === "contract_farm") {
@@ -1080,6 +1144,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
     } else if (brokenId === "minecraft:quartz_ore" || brokenId === "minecraft:nether_quartz_ore") {
       grantCustomAchievement(event.player, "warzone", "¡WARZONE!");
     }
+    } // End !isPlayerIgnored progression guard
 
     // DYNAMIC PROTECTION ZONE: Check if block was broken near ANY NPC or in original Escribano perimeter
     const block = event.block;
@@ -1542,7 +1607,18 @@ system.runInterval(() => {
           const daysLeft = 7 - dayInWeek;
 
           const pctW = Math.min(Math.floor((qW / contract.target) * 100), 100);
-          const textW = qWDone ? "§a[CONTRATO COMPLETADO 100%]" : `§e${pctW}% §8(${Math.floor(qW)}/${contract.target}) §c[Quedan ${daysLeft} días de plazo]`;
+          let breakdownW = "";
+          if (!qWDone && contract.typeCheck === "contract_king") {
+            const kw = player.getDynamicProperty("q_king_withers_cnt") ?? 0;
+            const kd = player.getDynamicProperty("q_king_dragon_cnt") ?? 0;
+            const kdeb = player.getDynamicProperty("q_king_debris_cnt") ?? 0;
+            breakdownW = ` §8(Withers: ${kw}/2 | Dragon: ${kd}/1 | Debris: ${kdeb}/50)`;
+          } else if (!qWDone && contract.typeCheck === "contract_farm") {
+            const kc = player.getDynamicProperty("q_farm_crops_cnt") ?? 0;
+            const kl = player.getDynamicProperty("q_farm_logs_cnt") ?? 0;
+            breakdownW = ` §8(Cultivos: ${kc}/3000 | Troncos: ${kl}/2000)`;
+          }
+          const textW = qWDone ? "§a[CONTRATO COMPLETADO 100%]" : `§e${pctW}% §8(${Math.floor(qW)}/${contract.target}) §c[Quedan ${daysLeft} días de plazo]${breakdownW}`;
 
           player.sendMessage(
             `§r\n§l§6=== CONTRATO SEMANAL MÍTICO DE LA VILLA ===§r\n` +
@@ -1693,6 +1769,9 @@ system.runInterval(() => {
             player.setDynamicProperty("q_weekly_cnt", 0);
             player.setDynamicProperty("q_farm_crops_cnt", 0);
             player.setDynamicProperty("q_farm_logs_cnt", 0);
+            player.setDynamicProperty("q_king_withers_cnt", 0);
+            player.setDynamicProperty("q_king_dragon_cnt", 0);
+            player.setDynamicProperty("q_king_debris_cnt", 0);
             player.setDynamicProperty("q_weekly_done", false);
             player.setDynamicProperty("custom_ach_rey_poseidon", false);
             player.setDynamicProperty("custom_ach_dios_wither", false);
@@ -1705,7 +1784,7 @@ system.runInterval(() => {
       } catch (e) {}
     }
   } catch (e) {}
-}, 4);
+}, 10);
 
 // ============================================================
 // MYTHIC RELIC PASSIVE POWERS (Every 1 second / 20 ticks)
@@ -1729,9 +1808,8 @@ system.runInterval(() => {
       const chestName = chest?.nameTag ?? "";
       const feetName = feet?.nameTag ?? "";
 
-      // --- WEAPONS / TOOLS PASSIVE BUFFS (WEEKLY CONTRACT RELICS ONLY!) ---
-      // Matches "Mítico", "Mítica", "Divino" or "Divina"
-      if (mainHandName.includes("Mítico") || mainHandName.includes("Mítica")) {
+      // --- WEAPONS / TOOLS PASSIVE BUFFS (AUTHENTIC WEEKLY CONTRACT RELICS ONLY!) ---
+      if (isAuthenticMythicRelic(player, mainHand)) {
         if (mainHand?.typeId === "minecraft:netherite_sword") {
           player.addEffect("strength", 40, { amplifier: 1, showParticles: false });
         }
@@ -1740,20 +1818,20 @@ system.runInterval(() => {
         }
       }
 
-      // --- ARMOR PASSIVE BUFFS (WEEKLY CONTRACT RELICS ONLY!) ---
+      // --- ARMOR PASSIVE BUFFS (AUTHENTIC WEEKLY CONTRACT RELICS ONLY!) ---
       // Pechera Mítica Divina -> Resistencia II
-      if (chestName.includes("Mítica") && (chestName.includes("Pechera") || chestName.includes("Guerra"))) {
+      if (isAuthenticMythicRelic(player, chest) && chestName.includes("Mítica") && (chestName.includes("Pechera") || chestName.includes("Guerra"))) {
         player.addEffect("resistance", 40, { amplifier: 1, showParticles: false });
       }
 
       // Botas Míticas Divinas -> Velocidad II + Regeneración I
-      if (feetName.includes("Míticas") && (feetName.includes("Botas") || feetName.includes("Dimensionales"))) {
+      if (isAuthenticMythicRelic(player, feet) && feetName.includes("Míticas") && (feetName.includes("Botas") || feetName.includes("Dimensionales"))) {
         player.addEffect("speed", 40, { amplifier: 1, showParticles: false });
         player.addEffect("regeneration", 40, { amplifier: 0, showParticles: false });
       }
 
       // Casco Mítico Divino -> Visión Nocturna + Gracia de Delfín
-      if (headName.includes("Mítico") && (headName.includes("Casco") || headName.includes("Submarino"))) {
+      if (isAuthenticMythicRelic(player, head) && headName.includes("Mítico") && (headName.includes("Casco") || headName.includes("Submarino"))) {
         player.addEffect("night_vision", 300, { amplifier: 0, showParticles: false });
         player.addEffect("dolphins_grace", 40, { amplifier: 1, showParticles: false });
       }
@@ -1818,18 +1896,40 @@ system.runInterval(() => {
             const pos = player.location;
             const dim = player.dimension;
 
+            let spawnedAny = false;
             for (let i = 0; i < numToSpawn; i++) {
               const angle = Math.random() * Math.PI * 2;
               const dist = 12 + Math.random() * 6; // 12 to 18 blocks away
               const sx = Math.floor(pos.x + Math.cos(angle) * dist);
               const sz = Math.floor(pos.z + Math.sin(angle) * dist);
-              const sy = pos.y;
+
+              // Never spawn surge mobs inside protected Soul Lantern parcels
+              if (getClaimAt(dim.id, sx, sz)) continue;
+
+              // Find safe surface spot around player Y (solid floor + 2 air blocks)
+              const baseY = Math.floor(pos.y);
+              let safeY = null;
+              for (let y = baseY + 3; y >= baseY - 3; y--) {
+                try {
+                  const floor = dim.getBlock({ x: sx, y: y - 1, z: sz });
+                  const feet = dim.getBlock({ x: sx, y: y, z: sz });
+                  const head = dim.getBlock({ x: sx, y: y + 1, z: sz });
+                  if (floor && !floor.isAir && !floor.isLiquid && feet && feet.isAir && head && head.isAir) {
+                    safeY = y;
+                    break;
+                  }
+                } catch (e) {}
+              }
+              if (safeY === null) continue;
 
               const chosenMob = mobTypes[Math.floor(Math.random() * mobTypes.length)];
-              const spawned = dim.spawnEntity(chosenMob, { x: sx, y: sy + 1, z: sz });
+              const spawned = dim.spawnEntity(chosenMob, { x: sx + 0.5, y: safeY, z: sz + 0.5 });
               spawned.addEffect("speed", 200, { amplifier: 3, showParticles: true });
+              spawnedAny = true;
             }
-            player.sendMessage(isPhase2 ? "§4[FURIA MÁXIMA] §c¡Una oleada de criaturas furiosas ha emergido de las sombras!" : "§c[LUNA ROJA] §4¡Una oleada de criaturas ha emergido cerca de ti!");
+            if (spawnedAny) {
+              player.sendMessage(isPhase2 ? "§4[FURIA MÁXIMA] §c¡Una oleada de criaturas furiosas ha emergido de las sombras!" : "§c[LUNA ROJA] §4¡Una oleada de criaturas ha emergido cerca de ti!");
+            }
           } catch (e) {}
         }
       }
@@ -2091,54 +2191,60 @@ system.runInterval(() => {
     for (const player of world.getAllPlayers()) {
       try {
         // --- 1. Position Check (Aventurero: 20k blocks from spawn) ---
-        const { x, z } = player.location;
-        const distance = Math.sqrt(x * x + z * z);
-        if (distance >= 20000) {
-          grantCustomAchievement(player, "aventurero", "Aventurero");
-        }
-
-        // --- 2. Inventory Check ---
-        const invComp = player.getComponent("inventory");
-        if (!invComp || !invComp.container) continue;
-        
-        const inv = invComp.container;
-        const boatTypes = [
-          "minecraft:oak_boat", "minecraft:spruce_boat", "minecraft:birch_boat", "minecraft:jungle_boat", 
-          "minecraft:acacia_boat", "minecraft:dark_oak_boat", "minecraft:mangrove_boat", "minecraft:cherry_boat", 
-          "minecraft:bamboo_raft", "minecraft:oak_chest_boat", "minecraft:spruce_chest_boat", "minecraft:birch_chest_boat", 
-          "minecraft:jungle_chest_boat", "minecraft:acacia_chest_boat", "minecraft:dark_oak_chest_boat", 
-          "minecraft:mangrove_chest_boat", "minecraft:cherry_chest_boat", "minecraft:bamboo_chest_raft"
-        ];
-        
-        let stickCount = 0;
-        let hasHay = false;
-        let hasNetheriteChest = false;
-        let hasBoat = false;
-        let hasNetheriteHoe = false;
-        let hasAxe = false;
-
-        for (let i = 0; i < inv.size; i++) {
-          const item = inv.getItem(i);
-          if (item) {
-            if (item.typeId === "minecraft:stick") stickCount += item.amount;
-            else if (item.typeId === "minecraft:hay_block") hasHay = true;
-            else if (item.typeId === "minecraft:netherite_chestplate") hasNetheriteChest = true;
-            else if (boatTypes.includes(item.typeId)) hasBoat = true;
-            else if (item.typeId === "minecraft:netherite_hoe") hasNetheriteHoe = true;
-            else if (item.typeId.endsWith("_axe")) hasAxe = true;
+        if (!player.getDynamicProperty("custom_ach_aventurero")) {
+          const { x, z } = player.location;
+          const distance = Math.sqrt(x * x + z * z);
+          if (distance >= 20000) {
+            grantCustomAchievement(player, "aventurero", "Aventurero");
           }
         }
 
-        if (stickCount >= 64) grantCustomAchievement(player, "dios_palos", "Dios de los palos");
-        if (hasHay) {
-          grantCustomAchievement(player, "rey_paja", "El rey de la paja");
-          if (!player.hasTag("tag_pajizo")) {
-            player.addTag("tag_pajizo");
-            player.runCommandAsync("give @s milk_bucket 1");
+        // --- 2. Inventory Check (Skip 36-slot scan once all 4 achievements are unlocked) ---
+        const needsInvScan =
+          !player.getDynamicProperty("custom_ach_dios_palos") ||
+          !player.getDynamicProperty("custom_ach_rey_paja") ||
+          !player.getDynamicProperty("custom_ach_pecho_duro") ||
+          !player.getDynamicProperty("custom_ach_canoero");
+
+        if (needsInvScan) {
+          const invComp = player.getComponent("inventory");
+          if (invComp && invComp.container) {
+            const inv = invComp.container;
+            const boatTypes = [
+              "minecraft:oak_boat", "minecraft:spruce_boat", "minecraft:birch_boat", "minecraft:jungle_boat",
+              "minecraft:acacia_boat", "minecraft:dark_oak_boat", "minecraft:mangrove_boat", "minecraft:cherry_boat",
+              "minecraft:bamboo_raft", "minecraft:oak_chest_boat", "minecraft:spruce_chest_boat", "minecraft:birch_chest_boat",
+              "minecraft:jungle_chest_boat", "minecraft:acacia_chest_boat", "minecraft:dark_oak_chest_boat",
+              "minecraft:mangrove_chest_boat", "minecraft:cherry_chest_boat", "minecraft:bamboo_chest_raft"
+            ];
+
+            let stickCount = 0;
+            let hasHay = false;
+            let hasNetheriteChest = false;
+            let hasBoat = false;
+
+            for (let i = 0; i < inv.size; i++) {
+              const item = inv.getItem(i);
+              if (item) {
+                if (item.typeId === "minecraft:stick") stickCount += item.amount;
+                else if (item.typeId === "minecraft:hay_block") hasHay = true;
+                else if (item.typeId === "minecraft:netherite_chestplate") hasNetheriteChest = true;
+                else if (boatTypes.includes(item.typeId)) hasBoat = true;
+              }
+            }
+
+            if (stickCount >= 64) grantCustomAchievement(player, "dios_palos", "Dios de los palos");
+            if (hasHay) {
+              grantCustomAchievement(player, "rey_paja", "El rey de la paja");
+              if (!player.hasTag("tag_pajizo")) {
+                player.addTag("tag_pajizo");
+                player.runCommandAsync("give @s milk_bucket 1");
+              }
+            }
+            if (hasNetheriteChest) grantCustomAchievement(player, "pecho_duro", "Pecho duro");
+            if (hasBoat) grantCustomAchievement(player, "canoero", "Canoero");
           }
         }
-        if (hasNetheriteChest) grantCustomAchievement(player, "pecho_duro", "Pecho duro");
-        if (hasBoat) grantCustomAchievement(player, "canoero", "Canoero");
 
         // Líder Granjero Élite Achievement (5,000 Cultivos o 5,000 Troncos)
         const totCrops = player.getDynamicProperty("total_crops_harvested") ?? 0;
@@ -2240,7 +2346,7 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
 
     // Daily Quest Check (Farming - Planting Saplings)
     const placedId = block.typeId;
-    if (placedId.includes("sapling") || placedId.includes("propagule")) {
+    if (!isPlayerIgnored(player) && (placedId.includes("sapling") || placedId.includes("propagule"))) {
       checkAndUpdateDailyQuests(player);
       const cfgF = getDailyQuestConfig(world.getDay()).farm;
       if (!player.getDynamicProperty("q_farm_done")) {
@@ -2691,18 +2797,24 @@ function openSingleClaimMenu(player, claim) {
 // Protects blocks, chests, doors & interactables against non-members.
 // ============================================================
 
+let claimsCache = null;
+
 function getClaims() {
+  if (claimsCache !== null) return claimsCache;
   try {
     const raw = world.getDynamicProperty("claimed_lands") ?? "[]";
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    claimsCache = Array.isArray(parsed) ? parsed : [];
   } catch (e) {
-    return [];
+    claimsCache = [];
   }
+  return claimsCache;
 }
 
 function saveClaims(claimsArr) {
+  claimsCache = Array.isArray(claimsArr) ? claimsArr : [];
   try {
-    world.setDynamicProperty("claimed_lands", JSON.stringify(claimsArr));
+    world.setDynamicProperty("claimed_lands", JSON.stringify(claimsCache));
   } catch (e) {}
 }
 
@@ -2720,6 +2832,30 @@ function getClaimAt(dimId, x, z) {
   return null;
 }
 
+function getOverlappingClaim(dimId, x, z, ownerName) {
+  const claims = getClaims();
+  const bx = Math.floor(x);
+  const bz = Math.floor(z);
+  for (const c of claims) {
+    if (c.dimId !== dimId) continue;
+    const minSpacing = c.ownerName === ownerName ? 8 : 16;
+    if (Math.abs(bx - Math.floor(c.x)) <= minSpacing && Math.abs(bz - Math.floor(c.z)) <= minSpacing) {
+      return c;
+    }
+  }
+  return null;
+}
+
+function isClaimAdmin(player) {
+  if (!player) return false;
+  try {
+    if (player.hasTag("admin") || player.hasTag("op") || player.hasTag("admin_logged")) return true;
+    if (typeof PLAYTIME_OWNER_NAMES !== "undefined" && player.name && PLAYTIME_OWNER_NAMES.has(player.name.toLowerCase())) return true;
+    if (typeof player.isOp === "function" && player.isOp()) return true;
+  } catch (e) {}
+  return false;
+}
+
 world.afterEvents.playerPlaceBlock.subscribe((event) => {
   try {
     const { block, player } = event;
@@ -2729,15 +2865,19 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
       const by = Math.floor(block.location.y);
       const bz = Math.floor(block.location.z);
 
-      const existing = getClaimAt(dimId, bx, bz);
+      const existing = getOverlappingClaim(dimId, bx, bz, player.name);
       if (existing) {
-        player.sendMessage(`§c[PROTECCIÓN] Este área ya está dentro de la parcela de ${existing.ownerName}.`);
+        if (existing.ownerName === player.name) {
+          player.sendMessage("§c[PROTECCION] Este punto ya esta dentro de tu propia parcela.");
+        } else {
+          player.sendMessage(`§c[PROTECCION] Esta Farola de Alma se solapa con la parcela de ${existing.ownerName}. Alejate un poco mas.`);
+        }
         return;
       }
 
       const claims = getClaims();
       const playerClaims = claims.filter(c => c.ownerName === player.name);
-      if (playerClaims.length >= 12 && !player.hasTag("admin")) {
+      if (playerClaims.length >= 12 && !isClaimAdmin(player)) {
         player.sendMessage("§c[PROTECCION] Has alcanzado el limite maximo de 12 parcelas protegidas por jugador.");
         return;
       }
@@ -2772,12 +2912,11 @@ world.beforeEvents.playerBreakBlock.subscribe((event) => {
     const claim = getClaimAt(dimId, bx, bz);
     if (!claim) return;
 
-    const isAdmin = player.hasTag("admin") || player.hasTag("op") || player.hasTag("admin_logged");
-    if (isAdmin) return; // Admins can break anything inside any claim!
-
+    const isAdmin = isClaimAdmin(player);
     const isOwner = claim.ownerName === player.name;
     const isMember = claim.members && claim.members.includes(player.name);
 
+    // Check Soul Lantern removal BEFORE admin early-return so broken lanterns never leave ghost claims!
     if (block.typeId === "minecraft:soul_lantern" &&
         bx === Math.floor(claim.x) &&
         by === Math.floor(claim.y) &&
@@ -2789,18 +2928,20 @@ world.beforeEvents.playerBreakBlock.subscribe((event) => {
           if (isAdmin && !isOwner) {
             player.sendMessage(`§e[ADMIN] Has retirado la Farola de Alma y eliminado la parcela de ${claim.ownerName}.`);
           } else {
-            player.sendMessage("§e[PROTECCIÓN] Has retirado tu Farola de Alma. La parcela ha sido desprotegida.");
+            player.sendMessage("§e[PROTECCION] Has retirado tu Farola de Alma. La parcela ha sido desprotegida.");
           }
         });
         return;
       } else {
         event.cancel = true;
         system.run(() => {
-          player.sendMessage(`§c[PROTECCIÓN] Solo ${claim.ownerName} (o un Administrador OP) puede retirar esta Farola de Alma.`);
+          player.sendMessage(`§c[PROTECCION] Solo ${claim.ownerName} (o un Administrador OP) puede retirar esta Farola de Alma.`);
         });
         return;
       }
     }
+
+    if (isAdmin) return;
 
     if (!isOwner && !isMember) {
       event.cancel = true;
@@ -2822,8 +2963,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
     const claim = getClaimAt(dimId, bx, bz);
     if (!claim) return;
 
-    const isAdmin = player.hasTag("admin") || player.hasTag("op") || player.hasTag("admin_logged");
-    if (isAdmin) return; // Admins can interact with anything inside any claim!
+    if (isClaimAdmin(player)) return;
 
     const isOwner = claim.ownerName === player.name;
     const isMember = claim.members && claim.members.includes(player.name);
@@ -2842,6 +2982,43 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       system.run(() => {
         player.sendMessage(`§c[TERRENO PROTEGIDO] Esta propiedad pertenece a ${claim.ownerName}.`);
       });
+    }
+  } catch (e) {}
+});
+
+// Protect parcels against unauthorized block placement (lava, obsidian, TNT, etc.)
+world.beforeEvents.playerPlaceBlock.subscribe((event) => {
+  try {
+    const { block, player } = event;
+    const dimId = player.dimension.id;
+    const bx = Math.floor(block.location.x);
+    const bz = Math.floor(block.location.z);
+
+    const claim = getClaimAt(dimId, bx, bz);
+    if (!claim) return;
+
+    if (isClaimAdmin(player)) return;
+    const isOwner = claim.ownerName === player.name;
+    const isMember = claim.members && claim.members.includes(player.name);
+    if (isOwner || isMember) return;
+
+    event.cancel = true;
+    system.run(() => {
+      player.sendMessage(`§c[TERRENO PROTEGIDO] No puedes colocar bloques en la propiedad de ${claim.ownerName}.`);
+    });
+  } catch (e) {}
+});
+
+// Protect parcels against explosions (Creepers, TNT, Withers, Ghasts)
+world.beforeEvents.explosion.subscribe((event) => {
+  try {
+    const dimId = event.dimension.id;
+    const impacted = event.getImpactedBlocks();
+    if (!impacted || impacted.length === 0) return;
+
+    const safeBlocks = impacted.filter(b => getClaimAt(dimId, b.location.x, b.location.z) === null);
+    if (safeBlocks.length !== impacted.length) {
+      event.setImpactedBlocks(safeBlocks);
     }
   } catch (e) {}
 });
