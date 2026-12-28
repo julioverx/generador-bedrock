@@ -25,8 +25,11 @@ initPlaytime();
 
 const redMoonFogPlayers = new Set();
 let nieblaMusicActive = false;
+let nieblaStormActive = false;
 let nieblaAmbientTimerSec = 0;
 let nieblaPhase2AlertedDay = -1;
+let nieblaStage3AlertedDay = -1;
+let nieblaStage3WaveCount = 0;
 const NIEBLA_AMBIENT_SOUNDS = [
   "ambient.cave",
   "ambient.crimson_forest.mood",
@@ -48,6 +51,22 @@ function stopNieblaMusic() {
   nieblaAmbientTimerSec = 0;
   try {
     world.getDimension("overworld").runCommandAsync("music stop 2").catch(() => {});
+  } catch (e) {}
+}
+
+function startNieblaStorm() {
+  if (nieblaStormActive) return;
+  nieblaStormActive = true;
+  try {
+    world.getDimension("overworld").runCommandAsync("weather thunder 1200").catch(() => {});
+  } catch (e) {}
+}
+
+function stopNieblaStorm() {
+  if (!nieblaStormActive) return;
+  nieblaStormActive = false;
+  try {
+    world.getDimension("overworld").runCommandAsync("weather clear").catch(() => {});
   } catch (e) {}
 }
 
@@ -587,16 +606,18 @@ function isDoubleEventActive() {
 function isRedMoonEclipseActive() {
   try {
     const timeOfDay = world.getTimeOfDay();
-    const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
+    // End at 22050 so La Niebla dissipates BEFORE dawn sky brightening turns fog neon red
+    const isNight = timeOfDay >= 13200 && timeOfDay <= 22050;
 
-    // SAFETY OVERRIDE: If sun is up, LA NIEBLA ENDS IMMEDIATELY and resets manual tags!
+    // SAFETY OVERRIDE: If sun is rising / up, LA NIEBLA ENDS IMMEDIATELY and resets manual tags!
     if (!isNight) {
       if (world.getDynamicProperty("evento_luna_roja") === true || world.getDynamicProperty("evento_luna_roja_furia") === true) {
         world.setDynamicProperty("evento_luna_roja", false);
         world.setDynamicProperty("evento_luna_roja_furia", false);
         world.setDynamicProperty("evento_luna_roja_furia_cancel_day", -1);
         stopNieblaMusic();
-        world.sendMessage("\n§a§l[LA NIEBLA DISIPADA]§r §7El sol ha salido y La Niebla se ha retirado por completo.\n");
+        stopNieblaStorm();
+        world.sendMessage("\n§a§l[LA NIEBLA DISIPADA]§r §7El horizonte comienza a clarear y La Niebla se retira por completo.\n");
       }
       return false;
     }
@@ -626,6 +647,19 @@ function isRedMoonPhase2Active() {
     return world.getTimeOfDay() >= 18000;
   } catch (e) {
     return false;
+  }
+}
+
+function getNieblaStage() {
+  try {
+    if (!isRedMoonEclipseActive()) return 0;
+    if (isRedMoonPhase2Active()) {
+      if (world.getTimeOfDay() >= 20500) return 3;
+      return 2;
+    }
+    return 1;
+  } catch (e) {
+    return 0;
   }
 }
 
@@ -665,14 +699,15 @@ function setRedMoonEclipse(enabled) {
       world.setDynamicProperty("evento_luna_roja", true);
     } catch (e) {}
     const timeOfDay = world.getTimeOfDay();
-    const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
-    world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡LA NIEBLA HA CAIDO!]§r\n§f¡Una espesa niebla carmesi envuelve el mundo! Las criaturas obtienen Fuerza y Velocidad, otorgando Doble XP y Esmeraldas.\n§c===========================================§r\n`);
+    const isNight = timeOfDay >= 13200 && timeOfDay <= 22050;
+    world.sendMessage(`\n§c§l===========================================§r\n§4§l[¡LA NIEBLA HA CAIDO!]§r\n§f¡Una espesa niebla carmesi y una tormenta envuelven el mundo! Las criaturas se acercan y se vuelven feroces. ¡Sobrevive hasta el amanecer!\n§c===========================================§r\n`);
     if (!isNight) {
       world.sendMessage("§e[LA NIEBLA] Es de dia: ejecuta /time set night para que descienda La Niebla.\n");
     } else {
       startNieblaMusic();
+      startNieblaStorm();
     }
-    sendDiscordEvent("public", "La Niebla Activada", "Una espesa niebla carmesi envuelve el servidor. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
+    sendDiscordEvent("public", "La Niebla Activada", "Una espesa niebla carmesi y tormenta envuelven el servidor. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
     for (const p of world.getAllPlayers()) {
       try {
         p.onScreenDisplay.setTitle("§c§l[LA NIEBLA]§r");
@@ -689,6 +724,7 @@ function setRedMoonEclipse(enabled) {
       world.setDynamicProperty("evento_luna_roja_furia_cancel_day", -1);
     } catch (e) {}
     stopNieblaMusic();
+    stopNieblaStorm();
     for (const p of world.getAllPlayers()) {
       clearRedMoonFog(p);
     }
@@ -712,9 +748,12 @@ function setRedMoonFuria(enabled) {
   } catch (e) {}
   if (active) {
     const timeOfDay = world.getTimeOfDay();
-    const isNight = timeOfDay >= 13000 && timeOfDay <= 23000;
-    if (isNight) startNieblaMusic();
-    world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La niebla se intensifica! Oleadas cada 15s, Velocidad V y Fuerza IV.\n`);
+    const isNight = timeOfDay >= 13200 && timeOfDay <= 22050;
+    if (isNight) {
+      startNieblaMusic();
+      startNieblaStorm();
+    }
+    world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 12s, Velocidad V y Fuerza IV.\n`);
     sendDiscordEvent("public", "La Niebla: Furia Maxima", "La niebla alcanza su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
     for (const p of world.getAllPlayers()) {
       try {
@@ -1215,11 +1254,11 @@ world.afterEvents.entityDie.subscribe((event) => {
           }
         }
 
-        // Red Moon Eclipse Bonus Loot
-        if (isRedMoonEclipseActive()) {
-          const isPhase2 = isRedMoonPhase2Active();
-          const bonusEmeralds = isPhase2 ? 3 : 1;
-          const bonusXP = isPhase2 ? 20 : 10;
+        // Red Moon Eclipse / La Niebla Bonus Loot (3 stages)
+        const nieblaStage = getNieblaStage();
+        if (nieblaStage > 0) {
+          const bonusEmeralds = nieblaStage === 3 ? 4 : nieblaStage === 2 ? 3 : 1;
+          const bonusXP = nieblaStage === 3 ? 30 : nieblaStage === 2 ? 20 : 10;
           attacker.runCommandAsync(`give @s emerald ${bonusEmeralds}`);
           attacker.runCommandAsync(`xp ${bonusXP} @s`);
           try { attacker.playSound("random.orb", { volume: 0.6, pitch: 1.5 }); } catch (e) {}
@@ -2084,28 +2123,32 @@ system.runInterval(() => {
         player.addEffect("dolphins_grace", 40, { amplifier: 1, showParticles: false });
       }
 
-      // --- RED MOON ECLIPSE MOB BUFFS & VISUAL ATMOSPHERE ---
-      if (isRedMoonEclipseActive()) {
+      // --- LA NIEBLA MOB BUFFS & VISUAL ATMOSPHERE (3 Stages) ---
+      const nieblaStage = getNieblaStage();
+      if (nieblaStage > 0) {
         // Apply official crimson Red Moon Fog (VillaEsmeralda_RP) with vanilla fallback
         if (!redMoonFogPlayers.has(player.id)) {
           applyRedMoonFog(player);
         }
-        const isPhase2 = isRedMoonPhase2Active();
-        const speedAmp = isPhase2 ? 4 : 2;     // Speed V vs Speed III (Súper veloz)
-        const strengthAmp = isPhase2 ? 3 : 1;  // Strength IV vs Strength II
+        const isPhase2Plus = nieblaStage >= 2;
+        const isStage3 = nieblaStage === 3;
+        const speedAmp = isPhase2Plus ? 4 : 2;     // Speed V vs Speed III
+        const strengthAmp = isPhase2Plus ? 3 : 1;  // Strength IV vs Strength II
 
         // Command Native Execution forces Minecraft C++ pathfinding engine to accelerate mobs!
         player.runCommandAsync(`effect @e[family=monster,r=40] speed 3 ${speedAmp} true`);
         player.runCommandAsync(`effect @e[family=monster,r=40] strength 3 ${strengthAmp} true`);
-        if (isPhase2) {
+        if (isPhase2Plus) {
           player.runCommandAsync(`effect @e[family=monster,r=40] resistance 3 1 true`);
         }
 
         // Red Actionbar Status Banner right above hotbar
         try {
-          const actionText = isPhase2
-            ? "§4§l[LA NIEBLA: FURIA MAXIMA] §c¡Peligro Extremo! §e(+3 Em + Doble XP)"
-            : "§c§l[LA NIEBLA] §4¡Criaturas Veloces! §a(+1 Em Extra)";
+          const actionText = isStage3
+            ? "§4§l[TORMENTA FINAL] §c¡LLUVIA DE MONSTRUOS! §e(+4 Em + Doble XP)"
+            : isPhase2Plus
+              ? "§4§l[LA NIEBLA: FURIA MAXIMA] §c¡Peligro Extremo! §e(+3 Em + Doble XP)"
+              : "§c§l[LA NIEBLA] §4¡Criaturas Veloces! §a(+1 Em Extra)";
           player.onScreenDisplay.setActionBar(actionText);
         } catch (e) {}
 
@@ -2119,14 +2162,16 @@ system.runInterval(() => {
             const rz = loc.z + (Math.random() - 0.5) * 16;
             dim.spawnParticle("minecraft:redstone_ore_dust_particle", { x: rx, y: ry, z: rz });
           }
-          for (let i = 0; i < 4; i++) {
+          const lavaCount = isStage3 ? 7 : 4;
+          for (let i = 0; i < lavaCount; i++) {
             const lx = loc.x + (Math.random() - 0.5) * 14;
             const ly = loc.y + 0.5 + Math.random() * 5;
             const lz = loc.z + (Math.random() - 0.5) * 14;
             dim.spawnParticle("minecraft:lava_particle", { x: lx, y: ly, z: lz });
           }
-          if (isPhase2) {
-            for (let i = 0; i < 5; i++) {
+          if (isPhase2Plus) {
+            const flameCount = isStage3 ? 8 : 5;
+            for (let i = 0; i < flameCount; i++) {
               const fx = loc.x + (Math.random() - 0.5) * 12;
               const fy = loc.y + 0.5 + Math.random() * 4;
               const fz = loc.z + (Math.random() - 0.5) * 12;
@@ -2142,21 +2187,22 @@ system.runInterval(() => {
   }
 }, 20);
 
-// Dynamic Mob Surge Spawner & Ambient Audio during La Niebla (Phase 1: 45s vs Phase 2 Furia Máxima: 15s!)
+// Dynamic 3-Stage Mob Surge Spawner, Storm & Ambient Audio during La Niebla
 let eclipseSurgeTimerSec = 0;
 
 system.runInterval(() => {
   try {
-    if (isRedMoonEclipseActive()) {
+    const stage = getNieblaStage();
+    if (stage > 0) {
       startNieblaMusic();
+      startNieblaStorm();
       eclipseSurgeTimerSec++;
-      const isPhase2 = isRedMoonPhase2Active();
       const currentDay = world.getDay();
 
-      // Automatic transition alert into Phase 2 (Furia Maxima)
-      if (isPhase2 && nieblaPhase2AlertedDay !== currentDay) {
+      // Automatic transition alert into Stage 2 (Furia Maxima)
+      if (stage >= 2 && nieblaPhase2AlertedDay !== currentDay) {
         nieblaPhase2AlertedDay = currentDay;
-        world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La niebla se intensifica! Oleadas cada 15s, Velocidad V y Fuerza IV.\n`);
+        world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 12s, Velocidad V y Fuerza IV.\n`);
         for (const p of world.getAllPlayers()) {
           try {
             if (!p || !p.isValid()) continue;
@@ -2167,25 +2213,77 @@ system.runInterval(() => {
         }
       }
 
-      // Eerie cave / Nether ambient sounds every 28 seconds
+      // Automatic transition alert into Stage 3 (Tormenta Final / Lluvia de Monstruos)
+      if (stage === 3 && nieblaStage3AlertedDay !== currentDay) {
+        nieblaStage3AlertedDay = currentDay;
+        nieblaStage3WaveCount = 0;
+        try {
+          world.getDimension("overworld").runCommandAsync("weather thunder 600").catch(() => {});
+        } catch (e) {}
+        world.sendMessage(`\n§4§l[TORMENTA FINAL]§r §c¡La tormenta alcanza su punto critico! ¡Los monstruos caen del cielo encima de ti!\n`);
+        for (const p of world.getAllPlayers()) {
+          try {
+            if (!p || !p.isValid()) continue;
+            p.onScreenDisplay.setTitle("§4§l[TORMENTA FINAL]§r");
+            p.onScreenDisplay.setSubtitle("§c¡LLUVIA DE MONSTRUOS!");
+            p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.65 });
+            p.playSound("ambient.cave", { volume: 1.0, pitch: 0.75 });
+            p.runCommandAsync("camera @s fade time 0.2 0.3 0.9 color 210 0 0").catch(() => {});
+          } catch (e) {}
+        }
+      }
+
+      // Escalating eerie cave / Nether ambient sounds (28s -> 20s -> 12s)
+      const ambientIntervalSec = stage === 3 ? 12 : stage === 2 ? 20 : 28;
       nieblaAmbientTimerSec++;
-      if (nieblaAmbientTimerSec >= 28) {
+      if (nieblaAmbientTimerSec >= ambientIntervalSec) {
         nieblaAmbientTimerSec = 0;
         const soundId = NIEBLA_AMBIENT_SOUNDS[Math.floor(Math.random() * NIEBLA_AMBIENT_SOUNDS.length)];
         for (const p of world.getAllPlayers()) {
           try {
             if (!p || !p.isValid()) continue;
             p.playSound(soundId, { volume: 0.7, pitch: 0.8 + Math.random() * 0.25 });
+            if (stage === 3) {
+              p.playSound("ambient.weather.thunder", { volume: 0.75, pitch: 0.75 + Math.random() * 0.2 });
+            }
           } catch (e) {}
         }
       }
 
-      const targetIntervalSec = isPhase2 ? 15 : 45; // 15 seconds in Phase 2 vs 45 seconds in Phase 1!
+      // 3-Stage Escalating Surge Config
+      const cfg = stage === 3
+        ? {
+            interval: 7,
+            numToSpawn: 4,
+            minDist: 3,
+            maxDist: 7,
+            mobCap: 36,
+            dropChance: 1.0,
+            mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray", "minecraft:witch", "minecraft:cave_spider"]
+          }
+        : stage === 2
+          ? {
+              interval: 12,
+              numToSpawn: 3,
+              minDist: 5,
+              maxDist: 10,
+              mobCap: 28,
+              dropChance: 0.4,
+              mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray", "minecraft:witch", "minecraft:cave_spider"]
+            }
+          : {
+              interval: 20,
+              numToSpawn: 2,
+              minDist: 7,
+              maxDist: 13,
+              mobCap: 24,
+              dropChance: 0,
+              mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray"]
+            };
 
-      if (eclipseSurgeTimerSec >= targetIntervalSec) {
+      if (eclipseSurgeTimerSec >= cfg.interval) {
         eclipseSurgeTimerSec = 0;
-        const mobTypes = ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider"];
-        const numToSpawn = isPhase2 ? 2 : 1;
+        if (stage === 3) nieblaStage3WaveCount++;
 
         for (const player of world.getAllPlayers()) {
           try {
@@ -2193,39 +2291,91 @@ system.runInterval(() => {
             const pos = player.location;
             const dim = player.dimension;
 
+            // Smart mob cap per player to keep PebbleHost TPS rock-solid
+            const nearbyMonsters = dim.getEntities({
+              location: pos,
+              maxDistance: 28,
+              families: ["monster"]
+            }).length;
+            if (nearbyMonsters >= cfg.mobCap) continue;
+
             let spawnedAny = false;
-            for (let i = 0; i < numToSpawn; i++) {
-              const angle = Math.random() * Math.PI * 2;
-              const dist = 12 + Math.random() * 6; // 12 to 18 blocks away
-              const sx = Math.floor(pos.x + Math.cos(angle) * dist);
-              const sz = Math.floor(pos.z + Math.sin(angle) * dist);
-
-              // Never spawn surge mobs inside protected Soul Lantern parcels
-              if (getClaimAt(dim.id, sx, sz)) continue;
-
-              // Find safe surface spot around player Y (solid floor + 2 air blocks)
-              const baseY = Math.floor(pos.y);
+            for (let i = 0; i < cfg.numToSpawn; i++) {
+              let sx = 0;
+              let sz = 0;
               let safeY = null;
-              for (let y = baseY + 3; y >= baseY - 3; y--) {
-                try {
-                  const floor = dim.getBlock({ x: sx, y: y - 1, z: sz });
-                  const feet = dim.getBlock({ x: sx, y: y, z: sz });
-                  const head = dim.getBlock({ x: sx, y: y + 1, z: sz });
-                  if (floor && !floor.isAir && !floor.isLiquid && feet && feet.isAir && head && head.isAir) {
-                    safeY = y;
-                    break;
-                  }
-                } catch (e) {}
+
+              // Up to 4 placement attempts so slopes/snow/claims don't swallow spawns
+              for (let attempt = 0; attempt < 4; attempt++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = cfg.minDist + Math.random() * (cfg.maxDist - cfg.minDist);
+                const tx = Math.floor(pos.x + Math.cos(angle) * dist);
+                const tz = Math.floor(pos.z + Math.sin(angle) * dist);
+
+                // Never spawn surge mobs inside protected Soul Lantern parcels
+                if (getClaimAt(dim.id, tx, tz)) continue;
+
+                const baseY = Math.floor(pos.y);
+                for (let y = baseY + 6; y >= baseY - 6; y--) {
+                  try {
+                    const floor = dim.getBlock({ x: tx, y: y - 1, z: tz });
+                    const feet = dim.getBlock({ x: tx, y: y, z: tz });
+                    const head = dim.getBlock({ x: tx, y: y + 1, z: tz });
+                    if (floor && !floor.isAir && !floor.isLiquid && feet && feet.isAir && head && head.isAir) {
+                      sx = tx;
+                      sz = tz;
+                      safeY = y;
+                      break;
+                    }
+                  } catch (e) {}
+                }
+                if (safeY !== null) break;
               }
               if (safeY === null) continue;
 
-              const chosenMob = mobTypes[Math.floor(Math.random() * mobTypes.length)];
-              const spawned = dim.spawnEntity(chosenMob, { x: sx + 0.5, y: safeY, z: sz + 0.5 });
-              spawned.addEffect("speed", 200, { amplifier: 3, showParticles: true });
+              const chosenMob = cfg.mobs[Math.floor(Math.random() * cfg.mobs.length)];
+              let spawnY = safeY;
+              let airDrop = false;
+
+              // Monster Rain: drop from 4 blocks up with Slow Falling if clear air overhead
+              if (cfg.dropChance > 0 && Math.random() < cfg.dropChance) {
+                try {
+                  const above1 = dim.getBlock({ x: sx, y: safeY + 4, z: sz });
+                  const above2 = dim.getBlock({ x: sx, y: safeY + 5, z: sz });
+                  if (above1 && above1.isAir && above2 && above2.isAir) {
+                    spawnY = safeY + 4;
+                    airDrop = true;
+                  }
+                } catch (e) {}
+              }
+
+              const spawned = dim.spawnEntity(chosenMob, { x: sx + 0.5, y: spawnY, z: sz + 0.5 });
+              spawned.addEffect("speed", 200, { amplifier: stage >= 2 ? 4 : 2, showParticles: true });
+              if (airDrop) {
+                spawned.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false });
+                try {
+                  for (let p = 0; p < 5; p++) {
+                    dim.spawnParticle("minecraft:lava_particle", {
+                      x: sx + 0.5 + (Math.random() - 0.5) * 0.8,
+                      y: spawnY + 0.4 + Math.random() * 0.6,
+                      z: sz + 0.5 + (Math.random() - 0.5) * 0.8
+                    });
+                  }
+                } catch (e) {}
+              }
               spawnedAny = true;
             }
             if (spawnedAny) {
-              player.sendMessage(isPhase2 ? "§4[LA NIEBLA: FURIA MAXIMA] §c¡Una oleada de criaturas furiosas ha emergido de la niebla!" : "§c[LA NIEBLA] §4¡Una oleada de criaturas ha emergido cerca de ti!");
+              if (stage === 3) {
+                player.playSound("ambient.weather.thunder", { volume: 0.45, pitch: 1.1 });
+                if (nieblaStage3WaveCount % 3 === 1) {
+                  player.sendMessage("§4[TORMENTA FINAL] §c¡Monstruos caen del cielo a tu alrededor!");
+                }
+              } else if (stage === 2) {
+                player.sendMessage("§4[LA NIEBLA: FURIA MAXIMA] §c¡Una oleada furiosa emerge cerca de ti!");
+              } else {
+                player.sendMessage("§c[LA NIEBLA] §4¡Una oleada de criaturas acecha cerca de ti!");
+              }
             }
           } catch (e) {}
         }
@@ -2233,7 +2383,9 @@ system.runInterval(() => {
     } else {
       eclipseSurgeTimerSec = 0;
       nieblaAmbientTimerSec = 0;
+      nieblaStage3WaveCount = 0;
       stopNieblaMusic();
+      stopNieblaStorm();
     }
   } catch (e) {}
 }, 20);
@@ -2241,11 +2393,13 @@ system.runInterval(() => {
 // Periodic Chat Status Reminder (Every 2.5 minutes / 3000 ticks)
 system.runInterval(() => {
   try {
-    if (isRedMoonEclipseActive()) {
-      const isPhase2 = isRedMoonPhase2Active();
-      const statusText = isPhase2
-        ? "§4[LA NIEBLA: FURIA MAXIMA] ¡Mobs con Velocidad V, Fuerza IV y Resistencia! (+3 Esmeraldas + 2x XP por baja)"
-        : "§c[LA NIEBLA] ¡Mobs con Velocidad III y Fuerza II activos! (+1 Esmeralda extra por baja)";
+    const stage = getNieblaStage();
+    if (stage > 0) {
+      const statusText = stage === 3
+        ? "§4[TORMENTA FINAL] ¡LLUVIA DE MONSTRUOS ACTIVA! Oleadas cada 7s muy cerca. (+4 Esmeraldas + 2x XP por baja)"
+        : stage === 2
+          ? "§4[LA NIEBLA: FURIA MAXIMA] ¡Mobs con Velocidad V, Fuerza IV y Resistencia! (+3 Esmeraldas + 2x XP por baja)"
+          : "§c[LA NIEBLA] ¡Mobs con Velocidad III y Fuerza II activos! (+1 Esmeralda extra por baja)";
       world.sendMessage(`\n§c§l===========================================§r\n${statusText}\n§c===========================================§r\n`);
     }
   } catch (e) {}
