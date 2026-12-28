@@ -28,6 +28,47 @@ world.afterEvents.playerLeave.subscribe((event) => {
   try { redMoonFogPlayers.delete(event.playerId); } catch (e) {}
 });
 
+function clearRedMoonFog(player) {
+  try {
+    if (!player) return;
+    redMoonFogPlayers.delete(player.id);
+    if (player.isValid()) {
+      player.runCommandAsync('fog @s remove "villa_red_moon"').catch(() => {});
+    }
+  } catch (e) {}
+}
+
+function applyRedMoonFog(player) {
+  try {
+    if (!player || !player.isValid()) return;
+    redMoonFogPlayers.add(player.id);
+    player.runCommandAsync('fog @s remove "villa_red_moon"').catch(() => {}).then(() => {
+      try {
+        if (!player.isValid() || !isRedMoonEclipseActive()) {
+          redMoonFogPlayers.delete(player.id);
+          return;
+        }
+        player.runCommandAsync('fog @s push "villa:red_moon_fog" "villa_red_moon"').catch(() => {
+          try {
+            if (!player.isValid()) return;
+            player.runCommandAsync('fog @s push "minecraft:fog_crimson_forest" "villa_red_moon"').catch((fallbackErr) => {
+              redMoonFogPlayers.delete(player.id);
+              console.warn(`[Villa Esmeralda] No se pudo aplicar niebla de Luna Roja a ${player.name}: ${fallbackErr}`);
+            });
+          } catch (e2) {
+            redMoonFogPlayers.delete(player.id);
+          }
+        });
+        player.runCommandAsync("camera @s fade time 0.3 0.25 1.1 color 160 10 10").catch(() => {});
+      } catch (e) {
+        redMoonFogPlayers.delete(player.id);
+      }
+    });
+  } catch (e) {
+    try { redMoonFogPlayers.delete(player.id); } catch (_) {}
+  }
+}
+
 // ============================================================
 // VILLA ESMERALDA - ESCRIBANO REAL (Behavior Pack v3.0)
 // Kill Streaks, Milestones, Dynamic Nametags, Rankings, K/D
@@ -609,10 +650,7 @@ function setRedMoonEclipse(enabled) {
       world.setDynamicProperty("evento_luna_roja_cancel_day", world.getDay());
     } catch (e) {}
     for (const p of world.getAllPlayers()) {
-      try {
-        redMoonFogPlayers.delete(p.id);
-        p.runCommandAsync("fog @s remove villa_red_moon").catch(() => {});
-      } catch (e) {}
+      clearRedMoonFog(p);
     }
     world.sendMessage(`\n§a§l[ECLIPSE FINALIZADO]§r §7El sol vuelve a brillar y la Luna Roja se ha disipado.\n`);
     sendDiscordEvent("public", "Eclipse de Luna Roja Finalizado", "La Luna Roja se ha disipado y la noche vuelve a la normalidad.", 3066993);
@@ -1362,6 +1400,11 @@ world.afterEvents.playerSpawn.subscribe((event) => {
       try {
         if (!player.isValid()) return;
 
+        // Clear any stale Red Moon fog persisted in player NBT if Eclipse is not active
+        if (!isRedMoonEclipseActive()) {
+          clearRedMoonFog(player);
+        }
+
         player.runCommandAsync(`title @s actionbar §l§aVILLA ESMERALDA §r§8- §e¡Bienvenido §f${player.name}§e!`);
 
         player.playSound("random.orb", { volume: 0.8, pitch: 1.0 });
@@ -1984,10 +2027,9 @@ system.runInterval(() => {
 
       // --- RED MOON ECLIPSE MOB BUFFS & VISUAL ATMOSPHERE ---
       if (isRedMoonEclipseActive()) {
-        // Apply official crimson Red Moon Fog (VillaEsmeralda_RP)
+        // Apply official crimson Red Moon Fog (VillaEsmeralda_RP) with vanilla fallback
         if (!redMoonFogPlayers.has(player.id)) {
-          redMoonFogPlayers.add(player.id);
-          player.runCommandAsync("fog @s push villa:red_moon_fog villa_red_moon").catch(() => {});
+          applyRedMoonFog(player);
         }
         const isPhase2 = isRedMoonPhase2Active();
         const speedAmp = isPhase2 ? 4 : 2;     // Speed V vs Speed III (Súper veloz)
@@ -2021,8 +2063,7 @@ system.runInterval(() => {
           }
         } catch (e) {}
       } else if (redMoonFogPlayers.has(player.id)) {
-        redMoonFogPlayers.delete(player.id);
-        player.runCommandAsync("fog @s remove villa_red_moon").catch(() => {});
+        clearRedMoonFog(player);
       }
 
     } catch (e) {}
