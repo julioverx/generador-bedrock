@@ -306,6 +306,7 @@ function spawnRoundSign(ring, roundNum) {
 
     try { stand.addEffect("resistance", 600, { amplifier: 255, showParticles: false }); } catch (e) {}
     try { stand.addEffect("fire_resistance", 600, { amplifier: 255, showParticles: false }); } catch (e) {}
+    try { stand.addEffect("slow_falling", 600, { amplifier: 0, showParticles: false }); } catch (e) {}
     signEntityId = stand.id;
     signStep = 0;
     signRound = roundNum;
@@ -346,11 +347,14 @@ function glideRoundSign(ring) {
       return;
     }
     signStep++;
-    const r = (ring.radius || 5) + 0.65;
-    const angle = (signStep * 0.042) % (Math.PI * 2);
+    const totalTicks = activeMatch.phase === "rest" ? REST_SECONDS * 20 : COUNTDOWN_SECONDS * 20;
+    const progress = Math.min(1, signStep / Math.max(1, totalTicks));
+    const maxClimb = activeMatch.phase === "rest" ? 8.5 : 5.0;
+    const r = (ring.radius || 5) + 0.65 - progress * 0.5;
+    const angle = (signStep * 0.068) % (Math.PI * 2);
     const tx = ring.center.x + Math.cos(angle) * r;
     const tz = ring.center.z + Math.sin(angle) * r;
-    const ty = ring.center.y + 0.08 + Math.sin(signStep * 0.25) * 0.08;
+    const ty = ring.center.y + progress * maxClimb + Math.sin(signStep * 0.22) * 0.08;
     lastSignPos = { x: tx, y: ty, z: tz };
     signProtectedUntilTick = system.currentTick + 25;
     ent.teleport(
@@ -368,6 +372,8 @@ function glideRoundSign(ring) {
     }
     if (signStep % 3 === 0) {
       try {
+        // Ascending spiral ribbon beneath the announcer's feet
+        ent.dimension.spawnParticle("minecraft:totem_particle", { x: tx, y: ty + 0.15, z: tz });
         if (signRound === 1) {
           ent.dimension.spawnParticle("minecraft:totem_particle", { x: tx, y: ty + 2.15, z: tz });
         } else if (signRound === 2) {

@@ -12,18 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v1",
-  title: "Actualizacion Villa Esmeralda (Multi-Canal, Votaciones, Boxeo y Mas)",
+  id: "2026.12.29-v2",
+  title: "Actualizacion Villa Esmeralda (Anunciador en Espiral + Sueño Inteligente)",
   lines: [
-    "Discord Multi-Canal y Changelog automatico (#anuncios, #avisos-servidor, #votaciones, #staff-log).",
-    "Votaciones In-Game desde el Reloj conectadas directamente a #votaciones.",
-    "Arena de Boxeo Oficial (1v1/2v2, Anunciador por round, marcador lateral y penalizaciones).",
-    "La Niebla rebalanceada (latido del Warden, pulso Darkness en Fase 3, sin Creepers del cielo).",
-    "Airdrop: Cofre del Cielo (1 cofre aleatorio en el Overworld cada 6 horas reales).",
-    "Reto Cooperativo Global (meta comunitaria que activa 48h de Doble XP y bono colaborador).",
-    "Pasaporte del Explorador (16 sellos + recompensa final y titulo [Explorador Real]).",
-    "Eventos Festivos, Carta de Fin de Ano personalizada de Julio y Sistema de Bromas (Modo Prank).",
-    "Ranking Oficial cada 6 horas reales y 100% fuente pixelada Mojang (sin emojis rotos)."
+    "Arena de Boxeo: el Anunciador Oficial ahora despega en espiral ascendente (hasta +5m en cuenta regresiva y +8.5m en descanso) dejando una estela de particulas doradas.",
+    "Sueño Inteligente automatico: cuando hay 2 o mas jugadores en el Overworld, siempre se necesitan minimo 2 para saltar la noche; si estas solo, basta con 1.",
+    "Mantiene activos todos los sistemas anteriores: Discord Multi-Canal, Votaciones In-Game, La Niebla rebalanceada, Airdrop (1 cofre), Reto Cooperativo y Pasaporte del Explorador."
   ]
 };
 

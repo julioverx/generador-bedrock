@@ -76,6 +76,39 @@ system.runTimeout(() => {
   } catch (e) {}
 }, 60);
 
+// Dynamic Smart Sleep: 1 solo in Overworld -> 1 sleeps; 2+ in Overworld -> ALWAYS exact 2 sleep
+let lastSmartSleepPct = -1;
+
+function syncSmartSleepRule() {
+  try {
+    let owCount = 0;
+    for (const p of world.getAllPlayers()) {
+      if (!p || !p.isValid()) continue;
+      if (p.dimension.id !== "minecraft:overworld") continue;
+      try {
+        if (typeof p.getGameMode === "function" && String(p.getGameMode()).toLowerCase() === "spectator") continue;
+      } catch (e) {}
+      owCount++;
+    }
+    const targetPct = owCount <= 1 ? 100 : Math.max(1, Math.floor(200 / owCount));
+    if (targetPct === lastSmartSleepPct) return;
+    lastSmartSleepPct = targetPct;
+    try {
+      world.gameRules.playersSleepingPercentage = targetPct;
+    } catch (e) {
+      world.getDimension("overworld").runCommandAsync(`gamerule playerssleepingpercentage ${targetPct}`).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+system.runTimeout(syncSmartSleepRule, 60);
+system.runInterval(syncSmartSleepRule, 100);
+world.afterEvents.playerSpawn.subscribe(() => { system.runTimeout(syncSmartSleepRule, 10); });
+world.afterEvents.playerLeave.subscribe(() => { system.runTimeout(syncSmartSleepRule, 10); });
+try {
+  world.afterEvents.playerDimensionChange.subscribe(() => { system.runTimeout(syncSmartSleepRule, 10); });
+} catch (e) {}
+
 const redMoonFogPlayers = new Set();
 let nieblaMusicActive = false;
 let nieblaStormActive = false;
