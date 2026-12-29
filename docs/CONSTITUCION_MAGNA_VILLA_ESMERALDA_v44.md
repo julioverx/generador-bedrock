@@ -19,7 +19,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 
 1. **Protege tu base:** coloca una **Farola de Alma (`soul_lantern`)** para proteger automáticamente un área de **`16x16`** (máx. **12 parcelas**). Administra amigos desde **Reloj -> Parcelas**.
 2. **No robes ni rompas nada ajeno:** aunque no tenga Farola, robar o vandalizar **siempre es delito**.
-3. **PvP solo con acuerdo:** sin pacto previo escrito en chat o Discord no existen emboscadas ni ataques (Anti-RDM). En el Boxeo oficial nadie pierde sus ítems.
+3. **PvP solo con pacto en el Reloj:** todo duelo debe aceptarse en **Reloj -> `[Pactar Duelo PvP]`** (válido 15 min, auditado en `#staff-log`). Sin pacto, el sistema alerta automáticamente posible RDM. En el Boxeo oficial nadie pierde sus ítems.
 4. **Cero hacks, cero dupes, cero excusas:** X-Ray, Fullbright, Reach o duplicar ítems = purga total + baneo obligatorio **sin pagar fianza**.
 5. **Aldeanos y mascotas sagrados:** prohibido matar aldeanos domésticos (Trading Halls/granjas) o mascotas. *(Los Wandering Traders nómadas sí son libres).*
 6. **Granjas limpias:** en granjas AFK activa el **`[Modo Granja AFK]`** en el Reloj (o `/tag @s add ignorar_escribano`). Respeta el límite anti-lag.
@@ -53,7 +53,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 2. **Inviolabilidad de la Propiedad Ajena:** robar cofres, romper bloques, quemar o vandalizar propiedad ajena **está prohibido SIEMPRE**, tenga o no Farola de Alma.
 3. **Propiedad Baldía / Abandono Estatal:** la ausencia de Farola **no autoriza el saqueo privado**. Únicamente el **Estado**, tras **30 días de inactividad** del dueño y **7 días de aviso público en Discord (`#anuncios`)**, podrá declarar una parcela en abandono para subastarla o retirarla.
 4. **Prohibición de *Claim-Blocking*:** queda prohibido colocar farolas a menos de **20 bloques del Spawn**, sobre **estructuras públicas únicas** (Isla del End, Tribunal, Arena de Boxeo, Altar de Jefes, Bóveda del Reino, portales públicos) o a menos de **10 bloques de una parcela ajena** sin consentimiento. Los OPs pueden retirar farolas abusivas dejando registro en `#staff-log`.
-5. **Duelos Pactados y Logística Social:** el combate PvP y el saqueo total (*loot*) son **100% legales únicamente cuando existe un pacto previo escrito en el chat del juego o en Discord** antes de iniciar el enfrentamiento. Emboscadas, botes, cañas o trampas solo valen **dentro de un duelo o guerra previamente pactada**.
+5. **Duelos Pactados y Logística Social:** el combate PvP y el saqueo total (*loot*) son **100% legales únicamente cuando existe un Duelo Pactado activo en el Reloj (`[Pactar Duelo PvP]`, válido 15 minutos)** o acuerdo formal de guerra registrado en Discord. Sin pacto activo, toda muerte PvP dispara una alerta automática **`[POSIBLE RDM]`** en `#staff-log`. Emboscadas, botes, cañas o trampas solo valen **dentro de un duelo o guerra pactada**.
 6. **Protección contra Homicidio Injustificado (Anti-RDM):** atacar o asesinar a traición sin pacto previo ni legítima defensa está estrictamente prohibido y obliga siempre a la **restitución del 100% del equipamiento perdido por la víctima**.
 7. **Derecho al Duelo Limpio / Boxeo Oficial:** todo ciudadano puede participar en duelos sin riesgo de pérdida de ítems en la **Arena de Boxeo Oficial** (1v1 o 2v2).
 8. **Derecho al Debido Proceso:** ninguna sanción penal se aplica sin pruebas verificables (logs `AAL`/`#staff-log`, capturas o video).

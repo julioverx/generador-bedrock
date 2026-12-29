@@ -12,12 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v3",
-  title: "Actualizacion Villa Esmeralda (Pasaporte Blindado + Espiral + Sueño Inteligente)",
+  id: "2026.12.29-v4",
+  title: "Actualizacion Villa Esmeralda (Duelos Pactados + Anti-RDM + Constitucion v44)",
   lines: [
-    "Pasaporte del Explorador blindado: Cuevas Frondosas solo cuenta bajo tierra (Y <= 48), Ciudad Antigua en profundidad (Y <= 0), se ignoran parcelas protegidas y se exigen minimo 2 bloques naturales.",
-    "Arena de Boxeo: el Anunciador Oficial despega en espiral ascendente (hasta +5m / +8.5m) con estela de particulas doradas.",
-    "Sueño Inteligente automatico: con 2 o mas jugadores en el Overworld, siempre se necesitan minimo 2 para saltar la noche; si estas solo, basta con 1."
+    "Nuevo sistema [Pactar Duelo PvP] en el Reloj: ambos jugadores aceptan antes de pelear (Con Loot o Amistoso, valido 15 min) y queda registrado en #staff-log.",
+    "Detector automatico Anti-RDM: cualquier muerte PvP sin Duelo Pactado activo envia una alerta inmediata a #staff-log con asesino, victima y coordenadas.",
+    "Constitucion Magna v44 publicada: clausula de delitos cometidos por Administradores (Art. 5.3), restitucion obligatoria en RDM (Art. 17.3) y tabla de prision sincronizada.",
+    "Incluye Pasaporte blindado, Anunciador de Boxeo en espiral y Sueño Inteligente (min 2 jugadores en Overworld)."
   ]
 };
 

@@ -39,6 +39,7 @@ import { initCoopGoal, recordCoopProgress, openCoopGoalMenu } from "./coopGoal.j
 import { initPassport, openPassportMenu, removePlayerStamp } from "./passport.js";
 import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changelog.js";
 import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
+import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu } from "./duels.js";
 
 // Initialize unified modules once
 initAAL();
@@ -67,6 +68,10 @@ initPassport({
 });
 initChangelog({
   sendDiscordEvent
+});
+initDuels({
+  sendDiscordEvent,
+  isBoxingActive
 });
 
 // Clean up any leftover temporary tickingareas from an interrupted restart
@@ -1187,6 +1192,11 @@ world.afterEvents.entityDie.subscribe((event) => {
     if (!deadEntity) return;
 
     const attacker = damageSource?.damagingEntity;
+
+    // Anti-RDM check BEFORE isPlayerIgnored so AFK-farm victims are always logged
+    if (deadEntity.typeId === "minecraft:player" && attacker && attacker.typeId === "minecraft:player" && attacker.id !== deadEntity.id) {
+      handlePvpKillCheck(attacker, deadEntity);
+    }
 
     if (attacker && attacker.typeId === "minecraft:player" && isPlayerIgnored(attacker)) return;
     if (deadEntity.typeId === "minecraft:player" && isPlayerIgnored(deadEntity)) return;
@@ -3136,6 +3146,7 @@ function openClockMainMenu(player) {
     form.button("§b[Pasaporte del Explorador]", "textures/items/map_filled");
     form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
     form.button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item");
+    form.button(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword");
     form.button(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable");
     form.button("§b[Novedades del Servidor]", "textures/items/paper");
     form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
@@ -3201,12 +3212,14 @@ function openClockMainMenu(player) {
       } else if (res.selection === 9) {
         openAirdropStatusMenu(player, back);
       } else if (res.selection === 10) {
-        openVotingPlayerMenu(player, back);
+        openDuelMenu(player, ctx, back);
       } else if (res.selection === 11) {
-        openChangelogMenu(player, back);
+        openVotingPlayerMenu(player, back);
       } else if (res.selection === 12) {
+        openChangelogMenu(player, back);
+      } else if (res.selection === 13) {
         openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 13) {
+      } else if (isAdmin && res.selection === 14) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});
