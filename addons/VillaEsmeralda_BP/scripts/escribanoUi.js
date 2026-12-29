@@ -500,6 +500,7 @@ export function openMinistroMenu(player, ctx) {
 
     form.button("§e[Contrato Semanal Mitico]", "textures/items/gold_ingot");
     form.button("§a[Encargo Urgente del Reino]", "textures/items/emerald");
+    form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
     form.button("§b[Salon de la Fama (Top 5)]", "textures/items/nether_star");
     form.button("§d[Estado del Reino y Eventos]", "textures/items/clock_item");
     form.button("§c[Cerrar]", "textures/blocks/barrier");
@@ -512,8 +513,10 @@ export function openMinistroMenu(player, ctx) {
       } else if (res.selection === 1) {
         openUrgentRequestMenu(player, ctx, back);
       } else if (res.selection === 2) {
-        openHallOfFameMenu(player, ctx, back, null);
+        if (typeof ctx.openCoopGoalMenu === "function") ctx.openCoopGoalMenu(player, back);
       } else if (res.selection === 3) {
+        openHallOfFameMenu(player, ctx, back, null);
+      } else if (res.selection === 4) {
         openKingdomStatusMenu(player, ctx, back);
       }
     });

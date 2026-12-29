@@ -34,6 +34,9 @@ import {
 import { initBoxing, isBoxingActive } from "./boxing.js";
 import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
 import { openPranksMenu } from "./pranks.js";
+import { initAirdrop, spawnAirdropNow, getAirdropState, openAirdropStatusMenu } from "./airdrop.js";
+import { initCoopGoal, recordCoopProgress, openCoopGoalMenu } from "./coopGoal.js";
+import { initPassport, openPassportMenu } from "./passport.js";
 
 // Initialize unified modules once
 initAAL();
@@ -47,11 +50,24 @@ initFestivos({
   getScore,
   sendDiscordEvent
 });
+initAirdrop({
+  getClaimAt,
+  sendDiscordEvent
+});
+initCoopGoal({
+  setDoubleEvent,
+  sendDiscordEvent
+});
+initPassport({
+  isPlayerIgnored,
+  sendDiscordEvent
+});
 
-// Clean up any leftover temporary Vault tickingarea from an interrupted restart
+// Clean up any leftover temporary tickingareas from an interrupted restart
 system.runTimeout(() => {
   try {
     world.getDimension("overworld").runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
+    world.getDimension("overworld").runCommandAsync("tickingarea remove villa_airdrop_tmp").catch(() => {});
   } catch (e) {}
 }, 60);
 
@@ -824,6 +840,7 @@ function getEscribanoContext() {
     openTitleMenu,
     openMyClaimsMenu,
     openClockMainMenu,
+    openCoopGoalMenu: (p, back) => openCoopGoalMenu(p, getEscribanoContext(), back),
     sendDiscordEvent,
     DISCORD_RULES_LINK,
     getTopPlayer
@@ -842,6 +859,10 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
   try {
     if (event.id === "villa:resumen_semanal") {
       sendWeeklySummaryToDiscord();
+      return;
+    }
+    if (event.id === "villa:airdrop") {
+      spawnAirdropNow(null, { getClaimAt, sendDiscordEvent });
       return;
     }
     if (event.id !== "villa:evento") return;
@@ -1183,6 +1204,7 @@ world.afterEvents.entityDie.subscribe((event) => {
     if (bosses.includes(deadEntity.typeId)) {
       try {
         incrementScore(attacker, "BossesKilled");
+        recordCoopProgress(attacker, "boss", 1);
       } catch (e) {}
       checkMilestones(attacker, "BossesKilled");
 
@@ -1336,6 +1358,7 @@ world.afterEvents.entityDie.subscribe((event) => {
         }
 
         incrementScore(attacker, "MobsKilled");
+        recordCoopProgress(attacker, "hunt", 1);
         processKillStreak(attacker);
         checkMilestones(attacker, "MobsKilled");
 
@@ -1392,6 +1415,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
 
     if (isCrop) {
       incrementScore(event.player, "GranjaTotal");
+      recordCoopProgress(event.player, "farm", 1);
       const totCrops = (event.player.getDynamicProperty("total_crops_harvested") ?? 0) + 1;
       event.player.setDynamicProperty("total_crops_harvested", totCrops);
 
@@ -1409,6 +1433,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
 
     if (isLog) {
       incrementScore(event.player, "GranjaTotal");
+      recordCoopProgress(event.player, "farm", 1);
       const totLogs = (event.player.getDynamicProperty("total_logs_felled") ?? 0) + 1;
       event.player.setDynamicProperty("total_logs_felled", totLogs);
 
@@ -1474,6 +1499,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
 
     // Count block for BloquesPicados
     incrementScore(event.player, "BloquesPicados");
+    recordCoopProgress(event.player, "mine", 1);
     checkMilestones(event.player, "BloquesPicados");
 
     const blockCount = getScore(event.player, "BloquesPicados");
@@ -2397,6 +2423,8 @@ system.runInterval(() => {
           rankingTitle = "§6[Campeon de Boxeo]§r ";
         } else if (equippedTitle === "cazador_pascua" && player.hasTag("tag_cazador_pascua")) {
           rankingTitle = "§a[Cazador de Pascua]§r ";
+        } else if (equippedTitle === "explorador_real" && player.hasTag("tag_explorador_real")) {
+          rankingTitle = "§b[Explorador Real]§r ";
         } else if (!equippedTitle) {
           // Fallback to highest unlocked title hierarchy
           if (player.hasTag("tag_asesino_serie") && mobs >= 1000) rankingTitle = "§6[Asesino en Serie]§r ";
@@ -2410,6 +2438,7 @@ system.runInterval(() => {
           else if (player.hasTag("tag_leyenda_minera")) rankingTitle = "§e[Leyenda Minera]§r ";
           else if (player.hasTag("tag_campeon_boxeo")) rankingTitle = "§6[Campeon de Boxeo]§r ";
           else if (player.hasTag("tag_cazador_pascua")) rankingTitle = "§a[Cazador de Pascua]§r ";
+          else if (player.hasTag("tag_explorador_real")) rankingTitle = "§b[Explorador Real]§r ";
           else if (player.hasTag("leyenda_500")) rankingTitle = "§b[Leyenda]§r ";
         }
 
@@ -2941,6 +2970,9 @@ function openTitleMenu(player) {
     if (player.hasTag("tag_cazador_pascua")) {
       availableTitles.push({ id: "cazador_pascua", name: "§a[Cazador de Pascua]§r" });
     }
+    if (player.hasTag("tag_explorador_real")) {
+      availableTitles.push({ id: "explorador_real", name: "§b[Explorador Real]§r" });
+    }
 
     const form = new ActionFormData();
     form.title("§6[SELECTOR DE TITULOS]§r");
@@ -3041,6 +3073,7 @@ function openClockMainMenu(player) {
     form.title("§6[MENU PRINCIPAL DE LA VILLA]§r");
     form.body(`§f¡Hola, §e${player.name}§f!\n${statusBadge}\n§7Acceso rapido a misiones, perfil, titulos, parcelas y reglas.`);
 
+    const airdropLive = Boolean(getAirdropState());
     form.button("§e[Misiones y Contrato]", "textures/items/book_writable");
     form.button("§b[Mi Perfil y Logros]", "textures/items/paper");
     form.button("§6[Selector de Titulos]", "textures/items/name_tag");
@@ -3048,6 +3081,9 @@ function openClockMainMenu(player) {
     form.button(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat");
     form.button("§c[Eventos Festivos]", "textures/items/fireworks");
     form.button("§d[Bromas (Modo Prank)]", "textures/items/egg");
+    form.button("§b[Pasaporte del Explorador]", "textures/items/map_filled");
+    form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
+    form.button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item");
     form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
     if (isAdmin) {
       form.button("§6[Panel de Administracion]", "textures/items/nether_star");
@@ -3065,6 +3101,7 @@ function openClockMainMenu(player) {
       prisonLevels: PRISON_CONFIG.levels,
       jailPlayer: jailPlayerFromHub,
       releasePlayer: releasePlayerFromHub,
+      getClaimAt,
       getScore,
       setScore: (target, objId, value) => {
         try {
@@ -3104,8 +3141,14 @@ function openClockMainMenu(player) {
       } else if (res.selection === 6) {
         openPranksMenu(player, ctx, back);
       } else if (res.selection === 7) {
+        openPassportMenu(player, back);
+      } else if (res.selection === 8) {
+        openCoopGoalMenu(player, ctx, back);
+      } else if (res.selection === 9) {
+        openAirdropStatusMenu(player, back);
+      } else if (res.selection === 10) {
         openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 8) {
+      } else if (isAdmin && res.selection === 11) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});
