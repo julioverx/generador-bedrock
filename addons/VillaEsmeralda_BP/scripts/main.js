@@ -40,7 +40,7 @@ import { initPassport, openPassportMenu, removePlayerStamp } from "./passport.js
 import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changelog.js";
 import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
 import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu } from "./duels.js";
-import { initMusic, openMusicMenu } from "./music.js";
+import { initMusic, openMusicMenu, handleJukeboxClockInteract, isClockSuppressed } from "./music.js";
 
 // Initialize unified modules once
 initAAL();
@@ -3078,7 +3078,9 @@ world.beforeEvents.itemUse.subscribe((event) => {
     if (!source || source.typeId !== "minecraft:player") return;
 
     if (itemStack.typeId === "minecraft:clock") {
+      if (isClockSuppressed(source.id)) return;
       system.run(() => {
+        if (isClockSuppressed(source.id)) return;
         openClockMainMenu(source);
       });
     }
@@ -3549,6 +3551,18 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
         try { player.sendMessage("§c[BOVEDA DEL ESTADO] Solo los Administradores pueden abrir cofres de la Boveda."); } catch (e) {}
       });
       return;
+    }
+
+    if (block.typeId === "minecraft:jukebox" && event.itemStack?.typeId === "minecraft:clock") {
+      const jbClaim = getClaimAt(dimId, bx, bz);
+      const canOperate =
+        !jbClaim ||
+        isClaimAdmin(player) ||
+        jbClaim.ownerName === player.name ||
+        Boolean(jbClaim.members && jbClaim.members.includes(player.name));
+      if (handleJukeboxClockInteract(event, canManageVip(player), canOperate)) {
+        return;
+      }
     }
 
     const claim = getClaimAt(dimId, bx, bz);

@@ -12,13 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v6",
-  title: "Actualizacion Villa Esmeralda (Mejora Rockola: Alcance y Stop Sincronizado)",
+  id: "2026.12.29-v7",
+  title: "Actualizacion Villa Esmeralda (Tocadiscos 3D + Audio Hibrido!)",
   lines: [
-    "Ahora todos los modos de la Rockola (Playlist en Orden, Aleatoria, 1 Cancion y Bucle) permiten elegir si suena Solo para ti, en Modo Fiesta (25 bloques) o Todo el Servidor (Admin).",
-    "Aislamiento estricto por jugador (/playsound @s y /stopsound @s): si pones musica solo para ti, nadie mas la escucha.",
-    "Detener la musica como anfitrion apaga inmediatamente el audio en los dispositivos de todos los oyentes.",
-    "En Modo Fiesta, si un jugador se aleja mas de 25 bloques, la musica se detiene automaticamente en su dispositivo."
+    "Nuevo Tocadiscos 3D (Modo Fiesta en Casa): toca cualquier Tocadiscos con el Reloj para poner musica con proximidad 3D suave (25 bloques) y sincronizada al segundo exacto.",
+    "Audio Hibrido (VillaEsmeralda_RP v1.0.4): el Reloj mantiene Estereo 64k (Solo, Modo Dispositivo portatil 25m y Global Admin) y el Tocadiscos usa Mono 3D ligero.",
+    "El Tocadiscos muestra particulas musicales mientras suena y se apaga automaticamente si lo rompen o lo detienes."
   ]
 };
 

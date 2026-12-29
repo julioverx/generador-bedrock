@@ -3,21 +3,25 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { showFormSafely } from "./escribanoUi.js";
 
 // ============================================================
-// VILLA ESMERALDA - ROCKOLA / MUSICA DEL RELOJ
-// 6 custom OGG tracks streamed from VillaEsmeralda_RP (v1.0.3).
-// Host-managed sessions with strict per-player /playsound @s &
-// /stopsound @s isolation, scope picker for ALL modes (self,
-// party 25m with auto-cutoff, global admin), and synchronized stop.
-// Zero emojis, plain Mojang text, vanilla Bedrock icons.
+// VILLA ESMERALDA - ROCKOLA HIBRIDA & TOCADISCOS 3D
+// 6 custom OGG tracks from VillaEsmeralda_RP (v1.0.4):
+// - Clock modes (Stereo is3D: false):
+//   * Solo para mi (self)
+//   * Modo Dispositivo (device - portable 25m following host)
+//   * Todo el Servidor (global - admin only)
+// - Jukebox mode (Mono 40k is3D: true, max_distance: 25.0):
+//   * Tocadiscos 3D (planted in house, smooth proximity + synced)
+// All commands run via dimension.runCommandAsync so non-OP
+// players hear and stop audio reliably. Zero emojis.
 // ============================================================
 
 export const VILLA_TRACKS = [
-  { id: "villa.track_1", title: "ANGEL DIOR - Piropi", durationSec: 191 },
-  { id: "villa.track_2", title: "Barbas & Omar Camacho - Donde estas", durationSec: 160 },
-  { id: "villa.track_3", title: "Anuel AA - Sexo Nama", durationSec: 291 },
-  { id: "villa.track_4", title: "Jay Wheeler - Pacto", durationSec: 285 },
-  { id: "villa.track_5", title: "Bad Bunny - EoO", durationSec: 205 },
-  { id: "villa.track_6", title: "Fuerza Regida - INMORTAL", durationSec: 138 }
+  { id: "villa.track_1", partyId: "villa.party_1", title: "ANGEL DIOR - Piropi", durationSec: 191 },
+  { id: "villa.track_2", partyId: "villa.party_2", title: "Barbas & Omar Camacho - Donde estas", durationSec: 160 },
+  { id: "villa.track_3", partyId: "villa.party_3", title: "Anuel AA - Sexo Nama", durationSec: 291 },
+  { id: "villa.track_4", partyId: "villa.party_4", title: "Jay Wheeler - Pacto", durationSec: 285 },
+  { id: "villa.track_5", partyId: "villa.party_5", title: "Bad Bunny - EoO", durationSec: 205 },
+  { id: "villa.track_6", partyId: "villa.party_6", title: "Fuerza Regida - INMORTAL", durationSec: 138 }
 ];
 
 const VOL_LEVELS = [
@@ -27,22 +31,38 @@ const VOL_LEVELS = [
 ];
 const VOL_PROP = "villa_music_vol_idx";
 
-const PARTY_RADIUS = 25;
-const PARTY_RADIUS_SQ = PARTY_RADIUS * PARTY_RADIUS; // 625
-const PARTY_EXIT_RADIUS_SQ = 729; // 27^2 (2 blocks hysteresis)
+const DEVICE_RADIUS = 25;
+const DEVICE_RADIUS_SQ = DEVICE_RADIUS * DEVICE_RADIUS; // 625
+const DEVICE_EXIT_RADIUS_SQ = 729; // 27^2 (2 blocks hysteresis)
+const JUKEBOX_MIN_SPACING_SQ = 35 * 35; // 1225 (avoid overlapping 3D jukeboxes)
+const JUKEBOX_NOTIFY_RADIUS_SQ = 28 * 28; // 784
 
-// hostId -> { hostId, hostName, trackIdx, mode, scope, volume, endsAt, listeners: Set<string>, mutedBySelf: Set<string> }
+// hostId -> { hostId, hostName, trackIdx, mode, scope: "self"|"device"|"global", volume, endsAt, listeners: Set<string>, mutedBySelf: Set<string> }
 const hostSessions = new Map();
-// listenerId -> hostId
+// listenerId -> hostId (for Clock sessions)
 const listenerToHost = new Map();
-// playerId -> generation counter (prevents stale 2-tick playsound after stop/skip)
-const audioGen = new Map();
+// jukeboxKey ("dimId:x:y:z") -> { key, dimId, x, y, z, ownerId, ownerName, trackIdx, mode, volume, endsAt, listeners: Set<string>, mutedBySelf: Set<string> }
+const jukeboxSessions = new Map();
+
+// Per-player audio generation counters prevent stale 2-tick playsound after stop/skip
+const clockAudioGen = new Map();
+const partyAudioGen = new Map();
+// playerId -> tick until which clock itemUse menu should be suppressed (after touching a jukebox)
+const suppressClockUntilTick = new Map();
 
 function formatDuration(sec) {
   const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${rem < 10 ? "0" : ""}${rem}`;
+}
+
+function escapeSelectorName(name) {
+  return String(name || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function makeJukeboxKey(dimId, x, y, z) {
+  return `${dimId}:${x}:${y}:${z}`;
 }
 
 function getVolIdx(player) {
@@ -65,7 +85,7 @@ function getModeLabel(mode) {
 }
 
 function getScopeLabel(scope) {
-  if (scope === "party") return "Modo Fiesta (25 bloques)";
+  if (scope === "device") return "Modo Dispositivo (25m)";
   if (scope === "global") return "Todo el Servidor";
   return "Solo para mi";
 }
@@ -82,14 +102,25 @@ function pickNextIdx(currentIdx, mode) {
   return (currentIdx + 1) % VILLA_TRACKS.length;
 }
 
-function escapeSelectorName(name) {
-  return String(name || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+function distSq3D(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const dz = a.z - b.z;
+  return dx * dx + dy * dy + dz * dz;
 }
 
-function stopRawAudio(player) {
+export function isClockSuppressed(playerId) {
+  return (suppressClockUntilTick.get(playerId) || 0) >= system.currentTick;
+}
+
+// ============================================================
+// RAW AUDIO HELPERS (CLOCK STEREO vs JUKEBOX 3D MONO)
+// ============================================================
+
+function stopRawClockAudio(player) {
   try {
     if (!player || !player.isValid()) return;
-    audioGen.set(player.id, (audioGen.get(player.id) || 0) + 1);
+    clockAudioGen.set(player.id, (clockAudioGen.get(player.id) || 0) + 1);
     const safeName = escapeSelectorName(player.name);
     const dim = player.dimension;
     for (const t of VILLA_TRACKS) {
@@ -98,15 +129,16 @@ function stopRawAudio(player) {
   } catch (e) {}
 }
 
-function startRawAudio(player, track, volume) {
+function startRawClockAudio(player, track, volume) {
   try {
     if (!player || !player.isValid() || !track) return;
-    stopRawAudio(player);
-    const myGen = audioGen.get(player.id) || 0;
+    stopRawPartyAudio(player);
+    stopRawClockAudio(player);
+    const myGen = clockAudioGen.get(player.id) || 0;
     system.runTimeout(() => {
       try {
         if (!player || !player.isValid()) return;
-        if ((audioGen.get(player.id) || 0) !== myGen) return;
+        if ((clockAudioGen.get(player.id) || 0) !== myGen) return;
         const safeName = escapeSelectorName(player.name);
         const loc = player.location;
         const x = Math.floor(loc.x);
@@ -115,13 +147,52 @@ function startRawAudio(player, track, volume) {
         player.dimension
           .runCommandAsync(`playsound ${track.id} @a[name="${safeName}"] ${x} ${y} ${z} ${volume} 1.0 ${volume}`)
           .catch((err) => {
-            console.warn(`[ROCKOLA] playsound fallback para ${player.name}: ${err}`);
+            console.warn(`[ROCKOLA] playsound clock fallback para ${player.name}: ${err}`);
             try { player.playSound(track.id, { volume }); } catch (_) {}
           });
       } catch (e) {}
     }, 2);
   } catch (e) {}
 }
+
+function stopRawPartyAudio(player) {
+  try {
+    if (!player || !player.isValid()) return;
+    partyAudioGen.set(player.id, (partyAudioGen.get(player.id) || 0) + 1);
+    const safeName = escapeSelectorName(player.name);
+    const dim = player.dimension;
+    for (const t of VILLA_TRACKS) {
+      dim.runCommandAsync(`stopsound @a[name="${safeName}"] ${t.partyId}`).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+function startRawPartyAudio(player, track, jx, jy, jz, volume) {
+  try {
+    if (!player || !player.isValid() || !track) return;
+    stopRawPartyAudio(player);
+    const myGen = partyAudioGen.get(player.id) || 0;
+    system.runTimeout(() => {
+      try {
+        if (!player || !player.isValid()) return;
+        if ((partyAudioGen.get(player.id) || 0) !== myGen) return;
+        const safeName = escapeSelectorName(player.name);
+        // minimumVolume = 0.001 forces packet delivery at t=0:00 across the dimension
+        // so anyone walking inside 25 blocks fades in smoothly at the EXACT live second.
+        player.dimension
+          .runCommandAsync(`playsound ${track.partyId} @a[name="${safeName}"] ${jx} ${jy} ${jz} ${volume} 1.0 0.001`)
+          .catch((err) => {
+            console.warn(`[TOCADISCOS] playsound 3D fallback para ${player.name}: ${err}`);
+            try { player.playSound(track.partyId, { location: { x: jx, y: jy, z: jz }, volume }); } catch (_) {}
+          });
+      } catch (e) {}
+    }, 2);
+  } catch (e) {}
+}
+
+// ============================================================
+// CLOCK SESSION HELPERS (STEREO: SELF / DEVICE / GLOBAL)
+// ============================================================
 
 function detachListener(playerId, stopAudio = true, markMuted = false) {
   const hostId = listenerToHost.get(playerId);
@@ -136,7 +207,7 @@ function detachListener(playerId, stopAudio = true, markMuted = false) {
   if (stopAudio) {
     try {
       const p = world.getEntity(playerId);
-      if (p && p.isValid()) stopRawAudio(p);
+      if (p && p.isValid()) stopRawClockAudio(p);
     } catch (e) {}
   }
 }
@@ -165,7 +236,7 @@ function stopHostSession(hostId, notifyReason = null) {
     try {
       const p = world.getEntity(pid);
       if (p && p.isValid()) {
-        stopRawAudio(p);
+        stopRawClockAudio(p);
         if (notifyReason && pid !== hostId) {
           p.sendMessage(notifyReason);
         }
@@ -189,12 +260,9 @@ function getTargetsForScope(host, scope, mutedSet) {
     }
     if (mutedSet.has(p.id) || hostSessions.has(p.id)) continue;
 
-    if (scope === "party") {
+    if (scope === "device") {
       if (p.dimension.id !== hostDimId) continue;
-      const dx = p.location.x - hostLoc.x;
-      const dy = p.location.y - hostLoc.y;
-      const dz = p.location.z - hostLoc.z;
-      if (dx * dx + dy * dy + dz * dz <= PARTY_RADIUS_SQ) {
+      if (distSq3D(p.location, hostLoc) <= DEVICE_RADIUS_SQ) {
         targets.push(p);
       }
     } else if (scope === "global") {
@@ -254,25 +322,25 @@ function startOrUpdateSession(host, trackIdx, mode, scope, volumeOverride = null
       }
       session.listeners.add(p.id);
       listenerToHost.set(p.id, host.id);
-      startRawAudio(p, track, volume);
+      startRawClockAudio(p, track, volume);
     }
 
     if (scope === "self") {
       host.sendMessage(`§d[ROCKOLA] §fSonando solo para ti: §e${track.title} §7(${getModeLabel(mode)})`);
-    } else if (scope === "party") {
+    } else if (scope === "device") {
       const otherNames = targets.filter((p) => p.id !== host.id).map((p) => p.name);
       for (const p of targets) {
         if (p.id !== host.id) {
-          p.sendMessage(`§d[MODO FIESTA] §e${host.name} §fpuso: §a${track.title} §7(radio 25 bloques)`);
+          p.sendMessage(`§d[DISPOSITIVO] §e${host.name} §fpuso: §a${track.title} §7(portatil 25m)`);
         }
       }
       if (otherNames.length > 0) {
         host.sendMessage(
-          `§d[MODO FIESTA] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Contigo y: ${otherNames.join(", ")})`
+          `§d[DISPOSITIVO] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Contigo y: ${otherNames.join(", ")})`
         );
       } else {
         host.sendMessage(
-          `§d[MODO FIESTA] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Esperando jugadores a 25 bloques)`
+          `§d[DISPOSITIVO] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Esperando jugadores a 25 bloques)`
         );
       }
     } else if (scope === "global") {
@@ -293,7 +361,8 @@ export function stopPlayerMusic(player, silent = false) {
       }
     } else {
       detachListener(player.id, true, true);
-      stopRawAudio(player);
+      stopRawClockAudio(player);
+      stopRawPartyAudio(player);
       if (!silent) {
         player.sendMessage("§7[ROCKOLA] Musica detenida en tu dispositivo.");
       }
@@ -301,19 +370,210 @@ export function stopPlayerMusic(player, silent = false) {
   } catch (e) {}
 }
 
+// ============================================================
+// JUKEBOX 3D PARTY HELPERS (MONO PROXIMITY + LIVE SYNC)
+// ============================================================
+
+function findJukeboxOwnedBy(playerId, exceptKey = null) {
+  for (const [key, jb] of jukeboxSessions.entries()) {
+    if (key !== exceptKey && jb.ownerId === playerId) return key;
+  }
+  return null;
+}
+
+function findOtherJukeboxNearby(dimId, x, y, z, exceptKey = null) {
+  const pos = { x, y, z };
+  for (const [key, jb] of jukeboxSessions.entries()) {
+    if (key === exceptKey || jb.dimId !== dimId) continue;
+    if (distSq3D(pos, { x: jb.x, y: jb.y, z: jb.z }) < JUKEBOX_MIN_SPACING_SQ) {
+      return jb;
+    }
+  }
+  return null;
+}
+
+function isPlayerListeningToAnyOtherJukebox(playerId, dimId) {
+  for (const jb of jukeboxSessions.values()) {
+    if (jb.dimId === dimId && jb.listeners.has(playerId)) return true;
+  }
+  return false;
+}
+
+function stopJukeboxSession(key, notifyReason = null) {
+  const jb = jukeboxSessions.get(key);
+  if (!jb) return false;
+  jukeboxSessions.delete(key);
+
+  const center = { x: jb.x + 0.5, y: jb.y + 0.5, z: jb.z + 0.5 };
+  const targetPlayers = new Map();
+
+  for (const pid of jb.listeners) {
+    try {
+      const p = world.getEntity(pid);
+      if (p && p.isValid()) targetPlayers.set(pid, p);
+    } catch (e) {}
+  }
+
+  for (const p of world.getAllPlayers()) {
+    if (!p || !p.isValid() || p.dimension.id !== jb.dimId) continue;
+    if (!isPlayerListeningToAnyOtherJukebox(p.id, jb.dimId)) {
+      targetPlayers.set(p.id, p);
+    }
+  }
+
+  for (const [pid, p] of targetPlayers.entries()) {
+    stopRawPartyAudio(p);
+    if (notifyReason && (pid === jb.ownerId || (p.dimension.id === jb.dimId && distSq3D(p.location, center) <= 900))) {
+      p.sendMessage(notifyReason);
+    }
+  }
+  return true;
+}
+
+function startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, mode, volumeOverride = null, isTrackAdvance = false) {
+  try {
+    if (!player || !player.isValid()) return;
+    const key = makeJukeboxKey(dimId, x, y, z);
+    const oldJb = jukeboxSessions.get(key);
+
+    if (!isTrackAdvance) {
+      const nearby = findOtherJukeboxNearby(dimId, x, y, z, key);
+      if (nearby) {
+        player.sendMessage(
+          `§c[TOCADISCOS] Ya hay un Tocadiscos activo cerca (${nearby.x}, ${nearby.y}, ${nearby.z}). Detenlo primero o alejate 35 bloques.`
+        );
+        return;
+      }
+
+      const prevOwnedKey = findJukeboxOwnedBy(player.id, key);
+      if (prevOwnedKey) {
+        stopJukeboxSession(prevOwnedKey, "§7[TOCADISCOS] El anfitrion cambio de tocadiscos. Musica detenida.");
+      }
+
+      if (hostSessions.has(player.id)) {
+        stopHostSession(player.id, null);
+      } else if (listenerToHost.has(player.id)) {
+        detachListener(player.id, true, true);
+      }
+    }
+
+    const safeIdx = ((trackIdx % VILLA_TRACKS.length) + VILLA_TRACKS.length) % VILLA_TRACKS.length;
+    const track = VILLA_TRACKS[safeIdx];
+    const volume = volumeOverride !== null ? volumeOverride : (oldJb ? oldJb.volume : getVolume(player));
+    const mutedBySelf = isTrackAdvance && oldJb ? oldJb.mutedBySelf : new Set();
+
+    const jb = {
+      key,
+      dimId,
+      x,
+      y,
+      z,
+      ownerId: isTrackAdvance && oldJb ? oldJb.ownerId : player.id,
+      ownerName: isTrackAdvance && oldJb ? oldJb.ownerName : player.name,
+      trackIdx: safeIdx,
+      mode,
+      volume,
+      endsAt: Date.now() + (track.durationSec + 2) * 1000,
+      listeners: new Set(),
+      mutedBySelf
+    };
+    jukeboxSessions.set(key, jb);
+
+    const cx = x + 0.5;
+    const cy = y + 0.5;
+    const cz = z + 0.5;
+    const center = { x: cx, y: cy, z: cz };
+
+    for (const p of world.getAllPlayers()) {
+      if (!p || !p.isValid() || p.dimension.id !== dimId) continue;
+      if (mutedBySelf.has(p.id) || listenerToHost.has(p.id)) continue;
+
+      jb.listeners.add(p.id);
+      startRawPartyAudio(p, track, cx, cy, cz, volume);
+
+      if (!isTrackAdvance) {
+        if (p.id === jb.ownerId) {
+          p.sendMessage(
+            `§d[TOCADISCOS 3D] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Radio 25m sincronizado)`
+          );
+        } else if (distSq3D(p.location, center) <= JUKEBOX_NOTIFY_RADIUS_SQ) {
+          p.sendMessage(
+            `§d[TOCADISCOS 3D] §e${jb.ownerName} §fpuso: §a${track.title} §7(acercate o alejate)`
+          );
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+export function handleJukeboxClockInteract(event, isAdmin, canOperate = true) {
+  try {
+    const { block, player, itemStack } = event;
+    if (!block || !player || !itemStack) return false;
+    if (block.typeId !== "minecraft:jukebox" || itemStack.typeId !== "minecraft:clock") return false;
+
+    suppressClockUntilTick.set(player.id, system.currentTick + 5);
+    event.cancel = true;
+
+    const dimId = player.dimension.id;
+    const x = Math.floor(block.location.x);
+    const y = Math.floor(block.location.y);
+    const z = Math.floor(block.location.z);
+
+    system.run(() => {
+      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+    });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ============================================================
+// LIFECYCLE LOOP & EVENTS
+// ============================================================
+
 export function initMusic() {
   world.afterEvents.playerLeave.subscribe((event) => {
-    audioGen.delete(event.playerId);
-    if (hostSessions.has(event.playerId)) {
-      stopHostSession(event.playerId, "§7[ROCKOLA] El anfitrion salio. Musica detenida.");
-    } else if (listenerToHost.has(event.playerId)) {
-      detachListener(event.playerId, false, false);
+    const pid = event.playerId;
+    suppressClockUntilTick.delete(pid);
+    clockAudioGen.delete(pid);
+    partyAudioGen.delete(pid);
+
+    if (hostSessions.has(pid)) {
+      stopHostSession(pid, "§7[ROCKOLA] El anfitrion salio. Musica detenida.");
+    } else if (listenerToHost.has(pid)) {
+      detachListener(pid, false, false);
+    }
+
+    const ownedKey = findJukeboxOwnedBy(pid);
+    if (ownedKey) {
+      stopJukeboxSession(ownedKey, "§7[TOCADISCOS] El anfitrion salio. Musica detenida.");
+    }
+    for (const jb of jukeboxSessions.values()) {
+      jb.listeners.delete(pid);
     }
   });
 
-  // 1-second loop: enforce 25m Party cutoff & advance playlists / loops
+  if (world.afterEvents.playerBreakBlock) {
+    world.afterEvents.playerBreakBlock.subscribe((event) => {
+      try {
+        if (event.brokenBlockPermutation?.type?.id !== "minecraft:jukebox") return;
+        const dimId = event.dimension.id;
+        const bx = Math.floor(event.block.location.x);
+        const by = Math.floor(event.block.location.y);
+        const bz = Math.floor(event.block.location.z);
+        const key = makeJukeboxKey(dimId, bx, by, bz);
+        if (jukeboxSessions.has(key)) {
+          stopJukeboxSession(key, "§7[TOCADISCOS] El tocadiscos fue roto. Musica detenida.");
+        }
+      } catch (e) {}
+    });
+  }
+
+  // 1-second loop: enforce Device 25m radius, Jukebox particles/integrity & advance playlists
   system.runInterval(() => {
-    if (hostSessions.size === 0) return;
+    if (hostSessions.size === 0 && jukeboxSessions.size === 0) return;
     const now = Date.now();
 
     for (const [hostId, session] of [...hostSessions.entries()]) {
@@ -323,7 +583,7 @@ export function initMusic() {
         continue;
       }
 
-      if (session.scope === "party") {
+      if (session.scope === "device") {
         const hostDimId = host.dimension.id;
         const hostLoc = host.location;
         for (const pid of [...session.listeners]) {
@@ -334,12 +594,9 @@ export function initMusic() {
             if (listenerToHost.get(pid) === hostId) listenerToHost.delete(pid);
             continue;
           }
-          const dx = p.location.x - hostLoc.x;
-          const dy = p.location.y - hostLoc.y;
-          const dz = p.location.z - hostLoc.z;
-          if (p.dimension.id !== hostDimId || dx * dx + dy * dy + dz * dz > PARTY_EXIT_RADIUS_SQ) {
+          if (p.dimension.id !== hostDimId || distSq3D(p.location, hostLoc) > DEVICE_EXIT_RADIUS_SQ) {
             detachListener(pid, true, false);
-            p.sendMessage("§7[MODO FIESTA] Te alejaste mas de 25 bloques. Musica detenida.");
+            p.sendMessage("§7[DISPOSITIVO] Te alejaste mas de 25 bloques. Musica detenida.");
           }
         }
         if (session.endsAt - now > 5000) {
@@ -353,15 +610,12 @@ export function initMusic() {
             ) {
               continue;
             }
-            const dx = p.location.x - hostLoc.x;
-            const dy = p.location.y - hostLoc.y;
-            const dz = p.location.z - hostLoc.z;
-            if (dx * dx + dy * dy + dz * dz <= PARTY_RADIUS_SQ) {
+            if (distSq3D(p.location, hostLoc) <= DEVICE_RADIUS_SQ) {
               session.listeners.add(p.id);
               listenerToHost.set(p.id, hostId);
-              startRawAudio(p, VILLA_TRACKS[session.trackIdx], session.volume);
+              startRawClockAudio(p, VILLA_TRACKS[session.trackIdx], session.volume);
               p.sendMessage(
-                `§d[MODO FIESTA] §fEntraste al radio de §e${session.hostName}§f: §a${VILLA_TRACKS[session.trackIdx].title}`
+                `§d[DISPOSITIVO] §fEntraste al radio de §e${session.hostName}§f: §a${VILLA_TRACKS[session.trackIdx].title}`
               );
             }
           }
@@ -379,8 +633,51 @@ export function initMusic() {
         }
       }
     }
+
+    for (const [key, jb] of [...jukeboxSessions.entries()]) {
+      let dim;
+      try {
+        dim = world.getDimension(jb.dimId);
+      } catch (e) {
+        continue;
+      }
+
+      try {
+        const blk = dim.getBlock({ x: jb.x, y: jb.y, z: jb.z });
+        if (blk && blk.typeId !== "minecraft:jukebox") {
+          stopJukeboxSession(key, "§7[TOCADISCOS] El tocadiscos fue removido. Musica detenida.");
+          continue;
+        }
+      } catch (e) {
+        // Chunk unloaded; keep session alive safely
+      }
+
+      try {
+        dim.spawnParticle("minecraft:note_particle", { x: jb.x + 0.5, y: jb.y + 1.2, z: jb.z + 0.5 });
+      } catch (e) {}
+
+      if (now >= jb.endsAt) {
+        const owner = world.getEntity(jb.ownerId);
+        if (!owner || !owner.isValid()) {
+          stopJukeboxSession(key, "§7[TOCADISCOS] El anfitrion salio. Musica detenida.");
+          continue;
+        }
+        if (jb.mode === "order" || jb.mode === "shuffle") {
+          const nextIdx = pickNextIdx(jb.trackIdx, jb.mode);
+          startOrUpdateJukebox(owner, jb.dimId, jb.x, jb.y, jb.z, nextIdx, jb.mode, jb.volume, true);
+        } else if (jb.mode === "loop") {
+          startOrUpdateJukebox(owner, jb.dimId, jb.x, jb.y, jb.z, jb.trackIdx, "loop", jb.volume, true);
+        } else {
+          stopJukeboxSession(key, null);
+        }
+      }
+    }
   }, 20);
 }
+
+// ============================================================
+// CLOCK MENU (STEREO: SELF / DEVICE / GLOBAL)
+// ============================================================
 
 export function openMusicMenu(player, isAdmin, goBack) {
   try {
@@ -405,7 +702,9 @@ export function openMusicMenu(player, isAdmin, goBack) {
     } else {
       body = `§7Estado: §fSilencio\n§7Volumen guardado: §f${volInfo.label}\n`;
     }
-    body += `\n§7Puedes cambiar el Reloj de la mano y la musica seguira sonando.`;
+    body +=
+      `\n§7Puedes cambiar el Reloj de la mano y la musica seguira sonando.\n` +
+      `§7Tip: Toca un §eTocadiscos §7con el Reloj para §dModo Fiesta 3D §7en tu casa.`;
 
     const form = new ActionFormData();
     form.title("§d[ROCKOLA / MUSICA]§r");
@@ -523,15 +822,15 @@ function openScopePickerMenu(player, isAdmin, mode, trackIdx, rootGoBack, goBack
   }
   form.body(
     header +
-    `\n§fElige quien escuchara la musica.\n` +
-    `§7Cuando la detengas, se apagara para todos los que la estaban escuchando.`
+    `\n§fElige quien escuchara la musica en Estereo.\n` +
+    `§7Para §dFiesta 3D §7con proximidad suave, toca un §eTocadiscos §7con el Reloj.`
   );
 
   const actions = [];
   form.button("§a[Solo para mi]", "textures/items/record_cat");
   actions.push("self");
-  form.button("§e[Modo Fiesta (25 bloques)]", "textures/items/fireworks");
-  actions.push("party");
+  form.button("§e[Modo Dispositivo (Portatil 25m)]", "textures/items/fireworks");
+  actions.push("device");
   if (isAdmin) {
     form.button("§6[Todo el Servidor (Admin)]", "textures/items/nether_star");
     actions.push("global");
@@ -543,9 +842,164 @@ function openScopePickerMenu(player, isAdmin, mode, trackIdx, rootGoBack, goBack
     if (!res || res.canceled || res.selection === undefined) return;
     const act = actions[res.selection];
 
-    if (act === "self" || act === "party" || (act === "global" && isAdmin)) {
+    if (act === "self" || act === "device" || (act === "global" && isAdmin)) {
       startOrUpdateSession(player, trackIdx, mode, act);
       openMusicMenu(player, isAdmin, rootGoBack);
+    } else if (typeof goBack === "function") {
+      goBack();
+    }
+  });
+}
+
+// ============================================================
+// JUKEBOX MENU (3D PROXIMITY PARTY IN HOUSE)
+// ============================================================
+
+function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
+  try {
+    if (!player || !player.isValid()) return;
+    const key = makeJukeboxKey(dimId, x, y, z);
+    const jb = jukeboxSessions.get(key);
+    const volInfo = VOL_LEVELS[getVolIdx(player)];
+    const isOwner = Boolean(jb && jb.ownerId === player.id);
+
+    const form = new ActionFormData();
+    form.title("§d[TOCADISCOS 3D - FIESTA]§r");
+
+    const actions = [];
+
+    if (jb && !isOwner && !isAdmin) {
+      form.body(
+        `§7Ubicacion: §f${x}, ${y}, ${z}\n` +
+        `§aSonando: §e${VILLA_TRACKS[jb.trackIdx].title}\n` +
+        `§7Modo: §f${getModeLabel(jb.mode)} §7| Anfitrion: §e${jb.ownerName}\n\n` +
+        `§7Audio 3D con proximidad suave (25 bloques), sincronizado en vivo.`
+      );
+      form.button("§c[Silenciar este Tocadiscos]", "textures/blocks/barrier");
+      actions.push("mute_jb");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+      actions.push("close");
+    } else if (!canOperate) {
+      form.body(
+        `§7Ubicacion: §f${x}, ${y}, ${z}\n\n` +
+        `§cEste Tocadiscos esta dentro de una parcela protegida.`
+      );
+      if (jb) {
+        form.button("§c[Silenciar este Tocadiscos]", "textures/blocks/barrier");
+        actions.push("mute_jb");
+      }
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+      actions.push("close");
+    } else {
+      let body = `§7Ubicacion: §f${x}, ${y}, ${z}\n`;
+      if (jb) {
+        body +=
+          `§aSonando: §e${VILLA_TRACKS[jb.trackIdx].title}\n` +
+          `§7Modo: §f${getModeLabel(jb.mode)} §7| Anfitrion: §e${jb.ownerName}\n` +
+          `§7Volumen: §f${Math.round(jb.volume * 100)}%\n`;
+      } else {
+        body += `§7Estado: §fEn silencio\n§7Volumen: §f${volInfo.label}\n`;
+      }
+      body += `\n§7Audio 3D con proximidad suave (25 bloques). Quien se acerque entra justo donde va la cancion.`;
+      form.body(body);
+
+      form.button("§a[Playlist en Orden (1 -> 6)]", "textures/items/record_cat");
+      actions.push("order");
+      form.button("§b[Playlist Aleatoria (Shuffle)]", "textures/items/record_mellohi");
+      actions.push("shuffle");
+      form.button("§e[Elegir 1 Cancion (Lista)]", "textures/items/record_chirp");
+      actions.push("list");
+      if (jb) {
+        form.button("§6[Siguiente Cancion]", "textures/items/arrow");
+        actions.push("next");
+        form.button("§c[Detener Tocadiscos]", "textures/blocks/barrier");
+        actions.push("stop");
+      }
+      form.button(`§d[Volumen: ${volInfo.label}]`, "textures/items/redstone_dust");
+      actions.push("volume");
+      form.button("§c[Cerrar]", "textures/blocks/barrier");
+      actions.push("close");
+    }
+
+    const back = () => openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection === undefined) return;
+      const act = actions[res.selection];
+
+      if (act === "order") {
+        startOrUpdateJukebox(player, dimId, x, y, z, 0, "order");
+        back();
+      } else if (act === "shuffle") {
+        const startIdx = Math.floor(Math.random() * VILLA_TRACKS.length);
+        startOrUpdateJukebox(player, dimId, x, y, z, startIdx, "shuffle");
+        back();
+      } else if (act === "list") {
+        openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, back);
+      } else if (act === "next" && jb) {
+        const nextMode = jb.mode === "single" || jb.mode === "loop" ? "order" : jb.mode;
+        const nextIdx = pickNextIdx(jb.trackIdx, nextMode);
+        startOrUpdateJukebox(player, dimId, x, y, z, nextIdx, nextMode, jb.volume, true);
+        back();
+      } else if (act === "stop" && jb) {
+        stopJukeboxSession(key, `§7[TOCADISCOS] ${player.name} detuvo la musica.`);
+        player.sendMessage("§7[TOCADISCOS] Musica detenida.");
+        back();
+      } else if (act === "mute_jb" && jb) {
+        jb.mutedBySelf.add(player.id);
+        jb.listeners.delete(player.id);
+        stopRawPartyAudio(player);
+        player.sendMessage("§7[TOCADISCOS] Silenciaste este tocadiscos en tu dispositivo.");
+      } else if (act === "volume") {
+        const nextVolIdx = (getVolIdx(player) + 1) % VOL_LEVELS.length;
+        try { player.setDynamicProperty(VOL_PROP, nextVolIdx); } catch (e) {}
+        const newVol = VOL_LEVELS[nextVolIdx];
+        if (jb) {
+          startOrUpdateJukebox(player, dimId, x, y, z, jb.trackIdx, jb.mode, newVol.value, true);
+        }
+        player.sendMessage(`§d[TOCADISCOS] §fVolumen ajustado a: §e${newVol.label}`);
+        back();
+      }
+    });
+  } catch (e) {}
+}
+
+function openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, goBack) {
+  const form = new ActionFormData();
+  form.title("§e[CANCIONES TOCADISCOS 3D]§r");
+  form.body("§fElige la cancion para el Tocadiscos:");
+  for (const t of VILLA_TRACKS) {
+    form.button(`§f${t.title} §7(${formatDuration(t.durationSec)})`, "textures/items/record_cat");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const back = () => openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection < VILLA_TRACKS.length) {
+      openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, res.selection, isAdmin, canOperate, back);
+    } else if (typeof goBack === "function") {
+      goBack();
+    }
+  });
+}
+
+function openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, trackIdx, isAdmin, canOperate, goBack) {
+  const track = VILLA_TRACKS[trackIdx];
+  const form = new ActionFormData();
+  form.title("§d[MODO TOCADISCOS 3D]§r");
+  form.body(`§e${track.title}\n§7Duracion: ${formatDuration(track.durationSec)}\n\n§fElige como reproducirla:`);
+  form.button("§a[Reproducir 1 Vez]", "textures/items/record_cat");
+  form.button("§b[Repetir en Bucle]", "textures/items/record_mellohi");
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === 0) {
+      startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, "single");
+      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+    } else if (res.selection === 1) {
+      startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, "loop");
+      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
     } else if (typeof goBack === "function") {
       goBack();
     }
