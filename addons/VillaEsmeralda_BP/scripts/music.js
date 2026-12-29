@@ -82,12 +82,18 @@ function pickNextIdx(currentIdx, mode) {
   return (currentIdx + 1) % VILLA_TRACKS.length;
 }
 
+function escapeSelectorName(name) {
+  return String(name || "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
 function stopRawAudio(player) {
   try {
     if (!player || !player.isValid()) return;
     audioGen.set(player.id, (audioGen.get(player.id) || 0) + 1);
+    const safeName = escapeSelectorName(player.name);
+    const dim = player.dimension;
     for (const t of VILLA_TRACKS) {
-      player.runCommandAsync(`stopsound @s ${t.id}`).catch(() => {});
+      dim.runCommandAsync(`stopsound @a[name="${safeName}"] ${t.id}`).catch(() => {});
     }
   } catch (e) {}
 }
@@ -101,9 +107,17 @@ function startRawAudio(player, track, volume) {
       try {
         if (!player || !player.isValid()) return;
         if ((audioGen.get(player.id) || 0) !== myGen) return;
-        player
-          .runCommandAsync(`playsound ${track.id} @s ~ ~ ~ ${volume} 1.0 ${volume}`)
-          .catch(() => {});
+        const safeName = escapeSelectorName(player.name);
+        const loc = player.location;
+        const x = Math.floor(loc.x);
+        const y = Math.floor(loc.y);
+        const z = Math.floor(loc.z);
+        player.dimension
+          .runCommandAsync(`playsound ${track.id} @a[name="${safeName}"] ${x} ${y} ${z} ${volume} 1.0 ${volume}`)
+          .catch((err) => {
+            console.warn(`[ROCKOLA] playsound fallback para ${player.name}: ${err}`);
+            try { player.playSound(track.id, { volume }); } catch (_) {}
+          });
       } catch (e) {}
     }, 2);
   } catch (e) {}
@@ -246,14 +260,21 @@ function startOrUpdateSession(host, trackIdx, mode, scope, volumeOverride = null
     if (scope === "self") {
       host.sendMessage(`§d[ROCKOLA] §fSonando solo para ti: §e${track.title} §7(${getModeLabel(mode)})`);
     } else if (scope === "party") {
+      const otherNames = targets.filter((p) => p.id !== host.id).map((p) => p.name);
       for (const p of targets) {
         if (p.id !== host.id) {
           p.sendMessage(`§d[MODO FIESTA] §e${host.name} §fpuso: §a${track.title} §7(radio 25 bloques)`);
         }
       }
-      host.sendMessage(
-        `§d[MODO FIESTA] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | ${targets.length} oyente(s) en 25 bloques)`
-      );
+      if (otherNames.length > 0) {
+        host.sendMessage(
+          `§d[MODO FIESTA] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Contigo y: ${otherNames.join(", ")})`
+        );
+      } else {
+        host.sendMessage(
+          `§d[MODO FIESTA] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | Esperando jugadores a 25 bloques)`
+        );
+      }
     } else if (scope === "global") {
       world.sendMessage(
         `§6[ROCKOLA GLOBAL] §e${host.name} §fpuso para todo el servidor: §a${track.title} §7(${getModeLabel(mode)})`
@@ -319,6 +340,30 @@ export function initMusic() {
           if (p.dimension.id !== hostDimId || dx * dx + dy * dy + dz * dz > PARTY_EXIT_RADIUS_SQ) {
             detachListener(pid, true, false);
             p.sendMessage("§7[MODO FIESTA] Te alejaste mas de 25 bloques. Musica detenida.");
+          }
+        }
+        if (session.endsAt - now > 5000) {
+          for (const p of world.getAllPlayers()) {
+            if (!p || !p.isValid() || p.id === hostId || p.dimension.id !== hostDimId) continue;
+            if (
+              session.listeners.has(p.id) ||
+              session.mutedBySelf.has(p.id) ||
+              hostSessions.has(p.id) ||
+              listenerToHost.has(p.id)
+            ) {
+              continue;
+            }
+            const dx = p.location.x - hostLoc.x;
+            const dy = p.location.y - hostLoc.y;
+            const dz = p.location.z - hostLoc.z;
+            if (dx * dx + dy * dy + dz * dz <= PARTY_RADIUS_SQ) {
+              session.listeners.add(p.id);
+              listenerToHost.set(p.id, hostId);
+              startRawAudio(p, VILLA_TRACKS[session.trackIdx], session.volume);
+              p.sendMessage(
+                `§d[MODO FIESTA] §fEntraste al radio de §e${session.hostName}§f: §a${VILLA_TRACKS[session.trackIdx].title}`
+              );
+            }
           }
         }
       }
