@@ -36,7 +36,7 @@ import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
 import { openPranksMenu } from "./pranks.js";
 import { initAirdrop, spawnAirdropNow, getAirdropState, openAirdropStatusMenu } from "./airdrop.js";
 import { initCoopGoal, recordCoopProgress, openCoopGoalMenu } from "./coopGoal.js";
-import { initPassport, openPassportMenu } from "./passport.js";
+import { initPassport, openPassportMenu, removePlayerStamp } from "./passport.js";
 import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changelog.js";
 import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
 
@@ -62,6 +62,7 @@ initCoopGoal({
 });
 initPassport({
   isPlayerIgnored,
+  getClaimAt,
   sendDiscordEvent
 });
 initChangelog({
@@ -905,6 +906,15 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     }
     if (event.id === "villa:changelog") {
       publishChangelogNow(null, { sendDiscordEvent });
+      return;
+    }
+    if (event.id === "villa:passport_remove") {
+      const parts = (event.message || "").trim().split(/\s+/);
+      if (parts.length >= 2) {
+        removePlayerStamp(parts[0], parts[1]);
+      } else {
+        console.warn("[PASAPORTE] Uso: scriptevent villa:passport_remove <jugador> <selloId>");
+      }
       return;
     }
     if (event.id !== "villa:evento") return;

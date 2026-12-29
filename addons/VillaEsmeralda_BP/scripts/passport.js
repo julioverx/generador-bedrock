@@ -27,8 +27,8 @@ export const PASSPORT_STAMPS = [
   { id: "mangrove", name: "Manglar y Pantano", hint: "Lodo, manglar o nenufares" },
   { id: "cherry", name: "Bosque de Cerezos", hint: "Tronco u hojas de cerezo" },
   { id: "ocean", name: "Arrecife y Oceano", hint: "Coral, kelp o prismarina" },
-  { id: "lush", name: "Cuevas Frondosas", hint: "Musgo, azalea o dripleaf" },
-  { id: "deep_dark", name: "Ciudad Antigua", hint: "Bloques de sculk" },
+  { id: "lush", name: "Cuevas Frondosas", hint: "Musgo/azalea bajo tierra (Y <= 48)" },
+  { id: "deep_dark", name: "Ciudad Antigua", hint: "Sculk en profundidad (Y <= 0)" },
   { id: "end_city", name: "Ciudad del End", hint: "Purpur o vara del End" }
 ];
 
@@ -53,6 +53,30 @@ function savePlayerStamps(player, list) {
   try {
     player.setDynamicProperty(PASSPORT_KEY, JSON.stringify(list));
   } catch (e) {}
+}
+
+export function removePlayerStamp(playerName, stampId) {
+  try {
+    const targetName = String(playerName || "").trim().toLowerCase();
+    const targetId = String(stampId || "").trim().toLowerCase();
+    const player = world.getAllPlayers().find((p) => p && p.isValid() && p.name.toLowerCase() === targetName);
+    if (!player) {
+      console.warn(`[PASAPORTE] Jugador '${playerName}' no esta conectado.`);
+      return false;
+    }
+    const stamps = getPlayerStamps(player);
+    const next = stamps.filter((id) => id !== targetId);
+    if (next.length === stamps.length) {
+      console.warn(`[PASAPORTE] ${player.name} no tenia el sello '${targetId}'.`);
+      return false;
+    }
+    savePlayerStamps(player, next);
+    player.sendMessage(`§e[PASAPORTE] Se retiro el sello '${targetId}' para que lo desbloquees legalmente. (${next.length}/${PASSPORT_STAMPS.length})`);
+    console.warn(`[PASAPORTE] Sello '${targetId}' retirado de ${player.name} (${next.length}/${PASSPORT_STAMPS.length}).`);
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function makeBar(current, target, width = 12) {
@@ -125,10 +149,14 @@ function getNearbyBlockIds(dim, loc) {
   const offsets = [
     [0, -1, 0],
     [0, 0, 0],
+    [0, 1, 0],
     [2, -1, 0],
     [-2, -1, 0],
     [0, -1, 2],
-    [0, -1, -2]
+    [0, -1, -2],
+    [2, 0, 0],
+    [-2, 0, 0],
+    [0, 0, 2]
   ];
   const ids = [];
   for (const [ox, oy, oz] of offsets) {
@@ -144,6 +172,14 @@ function getNearbyBlockIds(dim, loc) {
 
 function hasAny(ids, list) {
   return ids.some((id) => list.some((match) => id === match));
+}
+
+function countMatching(ids, list) {
+  let n = 0;
+  for (const id of ids) {
+    if (list.includes(id)) n++;
+  }
+  return n;
 }
 
 export function initPassport(ctx) {
@@ -178,33 +214,42 @@ export function initPassport(ctx) {
           if (dist >= 1500) unlock("far_1500");
           if (dist >= 3500) unlock("far_3500");
 
-          const ids = getNearbyBlockIds(player.dimension, loc);
-          if (ids.length > 0) {
-            if (hasAny(ids, ["minecraft:cactus", "minecraft:deadbush", "minecraft:red_sand"]) ||
-                (ids.includes("minecraft:sand") && ids.includes("minecraft:sandstone"))) {
-              unlock("desert");
-            }
-            if (hasAny(ids, ["minecraft:snow", "minecraft:snow_layer", "minecraft:powder_snow", "minecraft:packed_ice", "minecraft:blue_ice"])) {
-              unlock("snow");
-            }
-            if (hasAny(ids, ["minecraft:jungle_log", "minecraft:bamboo", "minecraft:cocoa", "minecraft:melon_block"])) {
-              unlock("jungle");
-            }
-            if (hasAny(ids, ["minecraft:mangrove_log", "minecraft:mangrove_roots", "minecraft:mud", "minecraft:lily_pad"])) {
-              unlock("mangrove");
-            }
-            if (hasAny(ids, ["minecraft:cherry_log", "minecraft:cherry_leaves", "minecraft:pink_petals"])) {
-              unlock("cherry");
-            }
-            if (hasAny(ids, ["minecraft:prismarine", "minecraft:sea_lantern", "minecraft:kelp"]) ||
-                ids.some((id) => id.endsWith("coral_block"))) {
-              unlock("ocean");
-            }
-            if (hasAny(ids, ["minecraft:moss_block", "minecraft:azalea", "minecraft:flowering_azalea", "minecraft:spore_blossom", "minecraft:big_dripleaf"])) {
-              unlock("lush");
-            }
-            if (hasAny(ids, ["minecraft:sculk", "minecraft:sculk_vein", "minecraft:sculk_sensor", "minecraft:sculk_catalyst", "minecraft:sculk_shrieker"])) {
-              unlock("deep_dark");
+          const inClaim = Boolean(
+            passportCtx &&
+            typeof passportCtx.getClaimAt === "function" &&
+            passportCtx.getClaimAt("minecraft:overworld", Math.floor(loc.x), Math.floor(loc.z))
+          );
+          if (!inClaim) {
+            const ids = getNearbyBlockIds(player.dimension, loc);
+            if (ids.length > 0) {
+              if (countMatching(ids, ["minecraft:sand", "minecraft:sandstone", "minecraft:red_sand", "minecraft:cactus", "minecraft:deadbush"]) >= 2 &&
+                  hasAny(ids, ["minecraft:cactus", "minecraft:deadbush", "minecraft:red_sand", "minecraft:sandstone"])) {
+                unlock("desert");
+              }
+              if (countMatching(ids, ["minecraft:snow", "minecraft:snow_layer", "minecraft:powder_snow", "minecraft:packed_ice", "minecraft:blue_ice"]) >= 2) {
+                unlock("snow");
+              }
+              if (countMatching(ids, ["minecraft:jungle_log", "minecraft:jungle_leaves", "minecraft:bamboo", "minecraft:cocoa", "minecraft:melon_block"]) >= 2) {
+                unlock("jungle");
+              }
+              if (countMatching(ids, ["minecraft:mangrove_log", "minecraft:mangrove_roots", "minecraft:muddy_mangrove_roots", "minecraft:mud", "minecraft:lily_pad"]) >= 2) {
+                unlock("mangrove");
+              }
+              if (countMatching(ids, ["minecraft:cherry_log", "minecraft:cherry_leaves", "minecraft:pink_petals"]) >= 2) {
+                unlock("cherry");
+              }
+              if (countMatching(ids, ["minecraft:prismarine", "minecraft:sea_lantern", "minecraft:kelp"]) +
+                  ids.filter((id) => id.endsWith("coral_block")).length >= 2) {
+                unlock("ocean");
+              }
+              if (loc.y <= 48 &&
+                  countMatching(ids, ["minecraft:moss_block", "minecraft:moss_carpet", "minecraft:azalea", "minecraft:flowering_azalea", "minecraft:spore_blossom", "minecraft:big_dripleaf", "minecraft:small_dripleaf", "minecraft:cave_vines", "minecraft:cave_vines_body_with_berries"]) >= 2) {
+                unlock("lush");
+              }
+              if (loc.y <= 0 &&
+                  countMatching(ids, ["minecraft:sculk", "minecraft:sculk_vein", "minecraft:sculk_sensor", "minecraft:sculk_catalyst", "minecraft:sculk_shrieker"]) >= 2) {
+                unlock("deep_dark");
+              }
             }
           }
         } else if (dimId === "minecraft:nether") {

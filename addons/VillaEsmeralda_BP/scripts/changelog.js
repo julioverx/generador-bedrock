@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v2",
-  title: "Actualizacion Villa Esmeralda (Anunciador en Espiral + Sueño Inteligente)",
+  id: "2026.12.29-v3",
+  title: "Actualizacion Villa Esmeralda (Pasaporte Blindado + Espiral + Sueño Inteligente)",
   lines: [
-    "Arena de Boxeo: el Anunciador Oficial ahora despega en espiral ascendente (hasta +5m en cuenta regresiva y +8.5m en descanso) dejando una estela de particulas doradas.",
-    "Sueño Inteligente automatico: cuando hay 2 o mas jugadores en el Overworld, siempre se necesitan minimo 2 para saltar la noche; si estas solo, basta con 1.",
-    "Mantiene activos todos los sistemas anteriores: Discord Multi-Canal, Votaciones In-Game, La Niebla rebalanceada, Airdrop (1 cofre), Reto Cooperativo y Pasaporte del Explorador."
+    "Pasaporte del Explorador blindado: Cuevas Frondosas solo cuenta bajo tierra (Y <= 48), Ciudad Antigua en profundidad (Y <= 0), se ignoran parcelas protegidas y se exigen minimo 2 bloques naturales.",
+    "Arena de Boxeo: el Anunciador Oficial despega en espiral ascendente (hasta +5m / +8.5m) con estela de particulas doradas.",
+    "Sueño Inteligente automatico: con 2 o mas jugadores en el Overworld, siempre se necesitan minimo 2 para saltar la noche; si estas solo, basta con 1."
   ]
 };
 
