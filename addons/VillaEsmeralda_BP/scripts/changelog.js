@@ -12,13 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v4",
-  title: "Actualizacion Villa Esmeralda (Duelos Pactados + Anti-RDM + Constitucion v44)",
+  id: "2026.12.29-v5",
+  title: "Actualizacion Villa Esmeralda (Rockola Musical en el Reloj!)",
   lines: [
-    "Nuevo sistema [Pactar Duelo PvP] en el Reloj: ambos jugadores aceptan antes de pelear (Con Loot o Amistoso, valido 15 min) y queda registrado en #staff-log.",
-    "Detector automatico Anti-RDM: cualquier muerte PvP sin Duelo Pactado activo envia una alerta inmediata a #staff-log con asesino, victima y coordenadas.",
-    "Constitucion Magna v44 publicada: clausula de delitos cometidos por Administradores (Art. 5.3), restitucion obligatoria en RDM (Art. 17.3) y tabla de prision sincronizada.",
-    "Incluye Pasaporte blindado, Anunciador de Boxeo en espiral y Sueño Inteligente (min 2 jugadores en Overworld)."
+    "Nueva [Rockola / Musica] en el Reloj con 6 canciones personalizadas optimizadas en OGG (VillaEsmeralda_RP v1.0.3).",
+    "Incluye Playlist en Orden (1 -> 6), Playlist Aleatoria (Shuffle), Repetir en Bucle, Siguiente Cancion y control de Volumen.",
+    "Incluye Modo Fiesta (suena para todos a 25 bloques) y Modo Global para Admins. Sigue sonando aunque guardes el Reloj.",
+    "Recuerda reiniciar Minecraft si no escuchas las canciones la primera vez para que descargue el Resource Pack v1.0.3."
   ]
 };
 

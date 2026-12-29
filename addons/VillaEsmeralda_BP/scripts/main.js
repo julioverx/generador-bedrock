@@ -40,6 +40,7 @@ import { initPassport, openPassportMenu, removePlayerStamp } from "./passport.js
 import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changelog.js";
 import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
 import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu } from "./duels.js";
+import { initMusic, openMusicMenu } from "./music.js";
 
 // Initialize unified modules once
 initAAL();
@@ -73,6 +74,7 @@ initDuels({
   sendDiscordEvent,
   isBoxingActive
 });
+initMusic();
 
 // Clean up any leftover temporary tickingareas from an interrupted restart
 system.runTimeout(() => {
@@ -3147,6 +3149,7 @@ function openClockMainMenu(player) {
     form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
     form.button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item");
     form.button(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword");
+    form.button("§d[Rockola / Musica]", "textures/items/record_cat");
     form.button(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable");
     form.button("§b[Novedades del Servidor]", "textures/items/paper");
     form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
@@ -3214,12 +3217,14 @@ function openClockMainMenu(player) {
       } else if (res.selection === 10) {
         openDuelMenu(player, ctx, back);
       } else if (res.selection === 11) {
-        openVotingPlayerMenu(player, back);
+        openMusicMenu(player, isAdmin, back);
       } else if (res.selection === 12) {
-        openChangelogMenu(player, back);
+        openVotingPlayerMenu(player, back);
       } else if (res.selection === 13) {
+        openChangelogMenu(player, back);
+      } else if (res.selection === 14) {
         openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 14) {
+      } else if (isAdmin && res.selection === 15) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});

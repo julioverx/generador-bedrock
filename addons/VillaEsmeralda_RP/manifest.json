@@ -2,16 +2,16 @@
   "format_version": 2,
   "header": {
     "name": "Villa Esmeralda - Resource Pack Oficial",
-    "description": "Atmosfera y niebla carmesi de La Niebla y texturas oficiales de Villa Esmeralda.",
+    "description": "Atmosfera de La Niebla, texturas oficiales y Rockola musical de Villa Esmeralda (6 pistas).",
     "uuid": "a2b13f89-4e78-4a92-b521-82782b6b2001",
-    "version": [1, 0, 2],
+    "version": [1, 0, 3],
     "min_engine_version": [1, 21, 0]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "a2b13f89-4e78-4a92-b521-82782b6b2002",
-      "version": [1, 0, 2]
+      "version": [1, 0, 3]
     }
   ]
 }

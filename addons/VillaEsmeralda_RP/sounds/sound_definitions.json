@@ -1,0 +1,29 @@
+{
+  "format_version": "1.14.0",
+  "sound_definitions": {
+    "villa.track_1": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_1", "stream": true }]
+    },
+    "villa.track_2": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_2", "stream": true }]
+    },
+    "villa.track_3": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_3", "stream": true }]
+    },
+    "villa.track_4": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_4", "stream": true }]
+    },
+    "villa.track_5": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_5", "stream": true }]
+    },
+    "villa.track_6": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_6", "stream": true }]
+    }
+  }
+}

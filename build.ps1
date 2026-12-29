@@ -108,7 +108,7 @@ $wrpJson = @'
 [
   {
     "pack_id": "a2b13f89-4e78-4a92-b521-82782b6b2001",
-    "version": [1, 0, 2]
+    "version": [1, 0, 3]
   },
   {
     "pack_id": "c3d4e5f6-a1b2-4c3d-9e4f-5a6b7c8d9e0f",
@@ -166,8 +166,18 @@ try {
     $zBfps.Dispose()
 }
 
+# 5. Standalone VillaEsmeralda_RP Music Zip for PebbleHost (resource_packs/VillaEsmeralda_RP + world_resource_packs.json)
+$rpMusicZipPath = Join-Path $distDir 'VillaEsmeralda_RP_Music_PebbleHost.zip'
+$zRpMusic = New-ZipArchive $rpMusicZipPath
+try {
+    Add-DirToZip $zRpMusic $rpSrc 'resource_packs/VillaEsmeralda_RP'
+    Add-Utf8TextToZip $zRpMusic 'worlds/world/world_resource_packs.json' ($wrpJson.Trim() + "`n")
+} finally {
+    $zRpMusic.Dispose()
+}
+
 Write-Output "=== BUILD SUMMARY ==="
-foreach ($out in @($coreMcaddonPath, $bpOnlyZipPath, $fullZipPath, $betterFpsZipPath)) {
+foreach ($out in @($coreMcaddonPath, $bpOnlyZipPath, $fullZipPath, $betterFpsZipPath, $rpMusicZipPath)) {
     $item = Get-Item -LiteralPath $out
     $z = [System.IO.Compression.ZipFile]::OpenRead($out)
     try {
