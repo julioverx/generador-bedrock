@@ -1,4 +1,4 @@
-import { world, system, ItemStack, EnchantmentType } from "@minecraft/server";
+import { world, system, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { showFormSafely } from "./escribanoUi.js";
 
@@ -11,7 +11,36 @@ import { showFormSafely } from "./escribanoUi.js";
 
 const RING_KEY = "villa_boxing_ring";
 const SIGN_TAG = "villa_round_sign";
-const SIGN_LORE = "Anunciador Oficial - No Dropeable";
+const SIDEBAR_OBJ_ID = "villa_boxeo_hud";
+const SIGN_ITEM_IDS = new Set([
+  "minecraft:dragon_head",
+  "minecraft:player_head",
+  "minecraft:skull",
+  "minecraft:golden_chestplate",
+  "minecraft:golden_leggings",
+  "minecraft:golden_boots",
+  "minecraft:iron_chestplate",
+  "minecraft:iron_leggings",
+  "minecraft:iron_boots",
+  "minecraft:diamond_chestplate",
+  "minecraft:diamond_leggings",
+  "minecraft:diamond_boots",
+  "minecraft:chainmail_chestplate",
+  "minecraft:netherite_chestplate",
+  "minecraft:netherite_leggings",
+  "minecraft:netherite_boots",
+  "minecraft:oak_sign",
+  "minecraft:bamboo_sign",
+  "minecraft:acacia_sign",
+  "minecraft:cherry_sign",
+  "minecraft:crimson_sign",
+  "minecraft:emerald",
+  "minecraft:bell",
+  "minecraft:lantern",
+  "minecraft:soul_lantern",
+  "minecraft:blaze_rod",
+  "minecraft:nether_star"
+]);
 const ROUND_SECONDS = 60;
 const REST_SECONDS = 15;
 const COUNTDOWN_SECONDS = 5;
@@ -25,6 +54,12 @@ let signIntervalId = null;
 let signStep = 0;
 let signRound = 1;
 let lastSignHeadIdx = -1;
+let lastSignPos = null;
+let signProtectedUntilTick = 0;
+
+export function isBoxingActive() {
+  return Boolean(activeMatch);
+}
 
 export function getBoxingRing() {
   if (ringCache !== undefined && ringCache !== null) return ringCache;
@@ -61,33 +96,83 @@ function getRingPartial() {
 
 function clearStandEquipment(stand) {
   try {
-    const eq = stand.getComponent("minecraft:equippable");
-    if (!eq) return;
-    for (const slot of ["Head", "Chest", "Legs", "Feet", "Mainhand", "Offhand"]) {
-      try { eq.setEquipment(slot, undefined); } catch (e) {}
+    stand.runCommandAsync("replaceitem entity @s slot.armor.head 0 air").catch(() => {});
+    stand.runCommandAsync("replaceitem entity @s slot.armor.chest 0 air").catch(() => {});
+    stand.runCommandAsync("replaceitem entity @s slot.armor.legs 0 air").catch(() => {});
+    stand.runCommandAsync("replaceitem entity @s slot.armor.feet 0 air").catch(() => {});
+    stand.runCommandAsync("replaceitem entity @s slot.weapon.mainhand 0 air").catch(() => {});
+    stand.runCommandAsync("replaceitem entity @s slot.weapon.offhand 0 air").catch(() => {});
+    signProtectedUntilTick = system.currentTick + 25;
+  } catch (e) {}
+}
+
+function clearBoxingSidebar() {
+  try {
+    const existing = world.scoreboard.getObjective(SIDEBAR_OBJ_ID);
+    if (existing) world.scoreboard.removeObjective(SIDEBAR_OBJ_ID);
+  } catch (e) {}
+  try {
+    world.getDimension("minecraft:overworld").runCommandAsync("scoreboard objectives setdisplay sidebar").catch(() => {});
+  } catch (e) {}
+}
+
+function updateBoxingSidebar(match, secsLeft) {
+  if (!match) return;
+  try {
+    let obj = world.scoreboard.getObjective(SIDEBAR_OBJ_ID);
+    if (!obj || match._sidebarRound !== match.round) {
+      if (obj) {
+        try { world.scoreboard.removeObjective(SIDEBAR_OBJ_ID); } catch (e) {}
+      }
+      obj = world.scoreboard.addObjective(SIDEBAR_OBJ_ID, `§6§l[BOXEO R${match.round}/3]`);
+      world.getDimension("minecraft:overworld")
+        .runCommandAsync(`scoreboard objectives setdisplay sidebar ${SIDEBAR_OBJ_ID}`)
+        .catch(() => {});
+      match._sidebarRound = match.round;
+    }
+    obj.setScore("§eTiempo (seg)", Math.max(0, Math.floor(secsLeft)));
+    obj.setScore("§cPuntos Rojo", match.redHits || 0);
+    obj.setScore("§9Puntos Azul", match.blueHits || 0);
+    for (const f of match.fighters) {
+      const label = `${f.team === "red" ? "§c" : "§9"}${f.name.slice(0, 11)} (H)`;
+      let hearts = 0;
+      if (!f.ko) {
+        try {
+          const p = world.getEntity(f.id);
+          const hp = p?.getComponent("minecraft:health");
+          if (hp) hearts = Math.max(0, Math.ceil(hp.currentValue / 2));
+        } catch (e) {}
+      }
+      obj.setScore(label, hearts);
     }
   } catch (e) {}
 }
 
-function makeAnnouncerItem(typeId, dyeColor = null, glint = false) {
-  try {
-    const item = new ItemStack(typeId, 1);
-    try { item.setLore([SIGN_LORE]); } catch (e) {}
-    if (dyeColor) {
-      try {
-        const dye = item.getComponent("minecraft:dyeable");
-        if (dye) dye.color = dyeColor;
-      } catch (e) {}
-    }
-    if (glint) {
-      try {
-        const enc = item.getComponent("minecraft:enchantable");
-        if (enc) enc.addEnchantment({ type: new EnchantmentType("unbreaking"), level: 1 });
-      } catch (e) {}
-    }
-    return item;
-  } catch (e) {
-    return null;
+function isIllegalMainhand(item) {
+  return Boolean(item && item.typeId !== "minecraft:golden_apple");
+}
+
+function healTeamPercent(match, team, pct) {
+  if (!match) return;
+  for (const f of match.fighters) {
+    if (f.team !== team || f.ko) continue;
+    try {
+      const p = world.getEntity(f.id);
+      if (!p || !p.isValid()) continue;
+      const hp = p.getComponent("minecraft:health");
+      if (hp) {
+        const nextVal = pct >= 1
+          ? hp.effectiveMax
+          : Math.min(hp.effectiveMax, hp.currentValue + hp.effectiveMax * pct);
+        hp.setCurrentValue(nextVal);
+      }
+      p.playSound("random.orb", { volume: 0.9, pitch: 1.4 });
+      p.dimension.spawnParticle("minecraft:heart_particle", {
+        x: p.location.x,
+        y: p.location.y + 1.8,
+        z: p.location.z
+      });
+    } catch (e) {}
   }
 }
 
@@ -154,79 +239,69 @@ function spawnRoundSign(ring, roundNum) {
         ? "§e§l=== [ ROUND 2 ] ===§r\n§6¡Sube la intensidad!"
         : "§6§l=== [ ROUND 1 ] ===§r\n§aVilla Esmeralda Boxing";
 
-    const eq = stand.getComponent("minecraft:equippable");
-    if (eq) {
-      // Random Head: none / dragon_head / player_head (always varies from previous round)
-      const headPool = [null, "minecraft:dragon_head", "minecraft:player_head"];
-      let headIdx = Math.floor(Math.random() * headPool.length);
-      if (headIdx === lastSignHeadIdx) {
-        headIdx = (headIdx + 1 + Math.floor(Math.random() * (headPool.length - 1))) % headPool.length;
-      }
-      lastSignHeadIdx = headIdx;
-      const headId = headPool[headIdx];
-      if (headId) {
-        const headItem = makeAnnouncerItem(headId);
-        if (headItem) eq.setEquipment("Head", headItem);
-      }
+    lastSignPos = pos;
+    signProtectedUntilTick = system.currentTick + 400;
 
-      // Full armor presets per round (randomized between 2 outfits per round)
-      const presetPick = Math.floor(Math.random() * 2);
-      let outfit;
-      if (roundNum === 1) {
-        outfit = presetPick === 0
-          ? {
-              chest: makeAnnouncerItem("minecraft:leather_chestplate", { red: 0.08, green: 0.78, blue: 0.36 }, false),
-              legs: makeAnnouncerItem("minecraft:leather_leggings", { red: 0.96, green: 0.78, blue: 0.14 }, false),
-              feet: makeAnnouncerItem("minecraft:leather_boots", { red: 0.08, green: 0.78, blue: 0.36 }, false),
-              main: makeAnnouncerItem("minecraft:bamboo_sign"),
-              off: makeAnnouncerItem("minecraft:emerald")
-            }
-          : {
-              chest: makeAnnouncerItem("minecraft:golden_chestplate", null, true),
-              legs: makeAnnouncerItem("minecraft:golden_leggings", null, true),
-              feet: makeAnnouncerItem("minecraft:golden_boots", null, true),
-              main: makeAnnouncerItem("minecraft:oak_sign"),
-              off: makeAnnouncerItem("minecraft:bell")
-            };
-      } else if (roundNum === 2) {
-        outfit = presetPick === 0
-          ? {
-              chest: makeAnnouncerItem("minecraft:leather_chestplate", { red: 0.98, green: 0.42, blue: 0.06 }, true),
-              legs: makeAnnouncerItem("minecraft:leather_leggings", { red: 0.88, green: 0.18, blue: 0.08 }, false),
-              feet: makeAnnouncerItem("minecraft:leather_boots", { red: 0.98, green: 0.78, blue: 0.12 }, true),
-              main: makeAnnouncerItem("minecraft:acacia_sign"),
-              off: makeAnnouncerItem("minecraft:lantern")
-            }
-          : {
-              chest: makeAnnouncerItem("minecraft:diamond_chestplate"),
-              legs: makeAnnouncerItem("minecraft:diamond_leggings"),
-              feet: makeAnnouncerItem("minecraft:diamond_boots"),
-              main: makeAnnouncerItem("minecraft:cherry_sign"),
-              off: makeAnnouncerItem("minecraft:blaze_rod")
-            };
-      } else {
-        outfit = presetPick === 0
-          ? {
-              chest: makeAnnouncerItem("minecraft:leather_chestplate", { red: 0.85, green: 0.06, blue: 0.12 }, true),
-              legs: makeAnnouncerItem("minecraft:leather_leggings", { red: 0.09, green: 0.08, blue: 0.11 }, true),
-              feet: makeAnnouncerItem("minecraft:leather_boots", { red: 0.85, green: 0.06, blue: 0.12 }, true),
-              main: makeAnnouncerItem("minecraft:crimson_sign"),
-              off: makeAnnouncerItem("minecraft:nether_star")
-            }
-          : {
-              chest: makeAnnouncerItem("minecraft:netherite_chestplate", null, true),
-              legs: makeAnnouncerItem("minecraft:netherite_leggings", null, true),
-              feet: makeAnnouncerItem("minecraft:netherite_boots", null, true),
-              main: makeAnnouncerItem("minecraft:crimson_sign"),
-              off: makeAnnouncerItem("minecraft:soul_lantern")
-            };
-      }
+    // Random Head: none / dragon_head / player_head (always varies from previous round)
+    const headPool = [null, "dragon_head", "player_head"];
+    let headIdx = Math.floor(Math.random() * headPool.length);
+    if (headIdx === lastSignHeadIdx) {
+      headIdx = (headIdx + 1 + Math.floor(Math.random() * (headPool.length - 1))) % headPool.length;
+    }
+    lastSignHeadIdx = headIdx;
+    const headId = headPool[headIdx];
 
-      if (outfit.chest) try { eq.setEquipment("Chest", outfit.chest); } catch (e) {}
-      if (outfit.legs) try { eq.setEquipment("Legs", outfit.legs); } catch (e) {}
-      if (outfit.feet) try { eq.setEquipment("Feet", outfit.feet); } catch (e) {}
-      if (outfit.main) try { eq.setEquipment("Mainhand", outfit.main); } catch (e) {}
-      if (outfit.off) try { eq.setEquipment("Offhand", outfit.off); } catch (e) {}
+    // Full armor presets per round (2 outfits per round, always Chest + Legs + Feet + Mainhand + Offhand)
+    const presetPick = Math.floor(Math.random() * 2);
+    let outfit;
+    if (roundNum === 1) {
+      outfit = presetPick === 0
+        ? {
+            chest: "golden_chestplate",
+            legs: "golden_leggings",
+            feet: "golden_boots",
+            main: "bamboo_sign",
+            off: "emerald"
+          }
+        : {
+            chest: "iron_chestplate",
+            legs: "iron_leggings",
+            feet: "iron_boots",
+            main: "oak_sign",
+            off: "bell"
+          };
+    } else if (roundNum === 2) {
+      outfit = presetPick === 0
+        ? {
+            chest: "diamond_chestplate",
+            legs: "diamond_leggings",
+            feet: "diamond_boots",
+            main: "cherry_sign",
+            off: "lantern"
+          }
+        : {
+            chest: "chainmail_chestplate",
+            legs: "golden_leggings",
+            feet: "diamond_boots",
+            main: "acacia_sign",
+            off: "blaze_rod"
+          };
+    } else {
+      outfit = presetPick === 0
+        ? {
+            chest: "netherite_chestplate",
+            legs: "netherite_leggings",
+            feet: "netherite_boots",
+            main: "crimson_sign",
+            off: "nether_star"
+          }
+        : {
+            chest: "netherite_chestplate",
+            legs: "diamond_leggings",
+            feet: "golden_boots",
+            main: "crimson_sign",
+            off: "soul_lantern"
+          };
     }
 
     try { stand.addEffect("resistance", 600, { amplifier: 255, showParticles: false }); } catch (e) {}
@@ -235,6 +310,26 @@ function spawnRoundSign(ring, roundNum) {
     signStep = 0;
     signRound = roundNum;
     playAnnouncerPose(stand, roundNum, 0);
+
+    // Equip 2 ticks after spawn so clients have the armor stand loaded before replaceitem packets arrive
+    system.runTimeout(() => {
+      try {
+        if (!stand.isValid() || signEntityId !== stand.id) return;
+        if (headId === "dragon_head") {
+          stand.runCommandAsync("replaceitem entity @s slot.armor.head 0 dragon_head 1")
+            .catch(() => stand.runCommandAsync("replaceitem entity @s slot.armor.head 0 skull 1 5").catch(() => {}));
+        } else if (headId === "player_head") {
+          stand.runCommandAsync("replaceitem entity @s slot.armor.head 0 player_head 1")
+            .catch(() => stand.runCommandAsync("replaceitem entity @s slot.armor.head 0 skull 1 3").catch(() => {}));
+        }
+        stand.runCommandAsync(`replaceitem entity @s slot.armor.chest 0 ${outfit.chest} 1`).catch(() => {});
+        stand.runCommandAsync(`replaceitem entity @s slot.armor.legs 0 ${outfit.legs} 1`).catch(() => {});
+        stand.runCommandAsync(`replaceitem entity @s slot.armor.feet 0 ${outfit.feet} 1`).catch(() => {});
+        stand.runCommandAsync(`replaceitem entity @s slot.weapon.mainhand 0 ${outfit.main} 1`).catch(() => {});
+        stand.runCommandAsync(`replaceitem entity @s slot.weapon.offhand 0 ${outfit.off} 1`).catch(() => {});
+      } catch (e) {}
+    }, 2);
+
     signIntervalId = system.runInterval(() => glideRoundSign(ring), 1);
   } catch (e) {}
 }
@@ -256,6 +351,8 @@ function glideRoundSign(ring) {
     const tx = ring.center.x + Math.cos(angle) * r;
     const tz = ring.center.z + Math.sin(angle) * r;
     const ty = ring.center.y + 0.08 + Math.sin(signStep * 0.25) * 0.08;
+    lastSignPos = { x: tx, y: ty, z: tz };
+    signProtectedUntilTick = system.currentTick + 25;
     ent.teleport(
       { x: tx, y: ty, z: tz },
       {
@@ -432,13 +529,19 @@ function broadcastNearby(ring, title, subtitle, soundId = null, pitch = 1.0) {
       const dz = p.location.z - ring.center.z;
       const isFighter = Boolean(getFighterById(p.id));
       if (!isFighter && (p.dimension.id !== dim.id || dx * dx + dz * dz > 900)) continue;
-      try {
-        if (title) {
-          p.onScreenDisplay.setTitle(title);
-          if (subtitle) p.onScreenDisplay.setSubtitle(subtitle);
-        }
-        if (soundId) p.playSound(soundId, { volume: 1.0, pitch });
-      } catch (e) {}
+      if (title) {
+        try {
+          p.onScreenDisplay.setTitle(title, {
+            subtitle: subtitle || "",
+            fadeInDuration: 5,
+            stayDuration: 35,
+            fadeOutDuration: 10
+          });
+        } catch (e) {}
+      }
+      if (soundId) {
+        try { p.playSound(soundId, { volume: 1.0, pitch }); } catch (e) {}
+      }
     }
   } catch (e) {}
 }
@@ -471,6 +574,7 @@ function endMatch(winningTeam, reasonText) {
   const match = activeMatch;
   activeMatch = null;
   cleanupRoundSigns();
+  clearBoxingSidebar();
 
   const ring = match.ring;
   const winLabel = winningTeam === "red" ? "§cEQUIPO ROJO" : "§9EQUIPO AZUL";
@@ -482,6 +586,7 @@ function endMatch(winningTeam, reasonText) {
     try {
       const p = world.getEntity(f.id);
       if (p && p.isValid()) {
+        try { p.onScreenDisplay.setActionBar(""); } catch (e) {}
         healFighterFull(p);
         if (f.team === winningTeam) {
           grantBoxingPrize(p, match.withPrize);
@@ -646,10 +751,10 @@ function startMatch(admin, redPlayers, bluePlayers, mode, withPrize) {
 
   const fighters = [];
   for (const p of redPlayers) {
-    fighters.push({ id: p.id, name: p.name, team: "red", ko: false, adrenalineUsed: false, savedHelmet: null });
+    fighters.push({ id: p.id, name: p.name, team: "red", ko: false, adrenalineUsed: false, savedHelmet: null, lastFoulTick: 0, illegalHitGraceUntilTick: 0 });
   }
   for (const p of bluePlayers) {
-    fighters.push({ id: p.id, name: p.name, team: "blue", ko: false, adrenalineUsed: false, savedHelmet: null });
+    fighters.push({ id: p.id, name: p.name, team: "blue", ko: false, adrenalineUsed: false, savedHelmet: null, lastFoulTick: 0, illegalHitGraceUntilTick: 0 });
   }
 
   activeMatch = {
@@ -665,7 +770,9 @@ function startMatch(admin, redPlayers, bluePlayers, mode, withPrize) {
     redHits: 0,
     blueHits: 0,
     fighters,
-    signTicks: 0
+    signTicks: 0,
+    _forceHud: true,
+    _sidebarRound: 0
   };
 
   for (const f of fighters) {
@@ -696,7 +803,10 @@ function startMatch(admin, redPlayers, bluePlayers, mode, withPrize) {
 
 export function initBoxing(ctx) {
   boxingCtx = ctx;
-  system.runTimeout(() => cleanupRoundSigns(), 40);
+  system.runTimeout(() => {
+    cleanupRoundSigns();
+    clearBoxingSidebar();
+  }, 40);
 
   world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     if (event.target?.hasTag(SIGN_TAG)) {
@@ -707,10 +817,14 @@ export function initBoxing(ctx) {
   world.afterEvents.entitySpawn.subscribe((event) => {
     const ent = event.entity;
     if (!ent || ent.typeId !== "minecraft:item") return;
+    if (!lastSignPos || system.currentTick > signProtectedUntilTick) return;
     try {
+      const dx = ent.location.x - lastSignPos.x;
+      const dy = ent.location.y - lastSignPos.y;
+      const dz = ent.location.z - lastSignPos.z;
+      if (dx * dx + dy * dy + dz * dz > 16) return;
       const stack = ent.getComponent("minecraft:item")?.itemStack;
-      const lore = stack?.getLore();
-      if (Array.isArray(lore) && lore.includes(SIGN_LORE)) {
+      if (stack && SIGN_ITEM_IDS.has(stack.typeId)) {
         ent.remove();
       }
     } catch (e) {}
@@ -754,9 +868,42 @@ export function initBoxing(ctx) {
     if (damager && damager.typeId === "minecraft:player") {
       const af = getFighterById(damager.id);
       if (af && af.team !== vf.team && !af.ko) {
+        const dEq = damager.getComponent("minecraft:equippable");
+        const illegalHit =
+          isIllegalMainhand(dEq?.getEquipment("Mainhand")) ||
+          Boolean(dEq?.getEquipment("Offhand")) ||
+          event.damageSource?.cause === "projectile" ||
+          (typeof event.damage === "number" && event.damage >= 6);
+        if (illegalHit) {
+          vf.illegalHitGraceUntilTick = system.currentTick + 10;
+          healFighterFull(victim);
+          system.run(() => {
+            try {
+              if (victim.isValid()) healFighterFull(victim);
+            } catch (e) {}
+          });
+          if (vf.team === "red") activeMatch.redHits += 3;
+          else activeMatch.blueHits += 3;
+          activeMatch._forceHud = true;
+          try {
+            damager.addEffect("weakness", 60, { amplifier: 255, showParticles: false });
+            damager.playSound("mob.villager.no", { volume: 1.0, pitch: 0.9 });
+          } catch (e) {}
+          try {
+            victim.playSound("random.levelup", { volume: 0.9, pitch: 1.3 });
+            victim.dimension.spawnParticle("minecraft:heart_particle", {
+              x: victim.location.x,
+              y: victim.location.y + 1.8,
+              z: victim.location.z
+            });
+          } catch (e) {}
+          world.sendMessage(`§4§l[FALTA GRAVE] §f${af.name} golpeo con un arma ilegal! §a${vf.name} recupera 100% de vida §f(+3 puntos al rival)!`);
+          return;
+        }
         attackerName = af.name;
         if (af.team === "red") activeMatch.redHits++;
         else activeMatch.blueHits++;
+        activeMatch._forceHud = true;
       }
     }
 
@@ -771,9 +918,20 @@ export function initBoxing(ctx) {
     const ent = event.entity;
     if (!ent || ent.typeId !== "minecraft:player") return;
     const vf = getFighterById(ent.id);
-    if (vf && !vf.ko && event.newValue <= 2) {
-      triggerFighterKO(vf, "");
-    }
+    if (!vf || vf.ko || event.newValue > 2) return;
+    system.run(() => {
+      if (!activeMatch || activeMatch.phase !== "fighting") return;
+      const curF = getFighterById(ent.id);
+      if (!curF || curF.ko) return;
+      if (curF.illegalHitGraceUntilTick && system.currentTick <= curF.illegalHitGraceUntilTick) return;
+      try {
+        const p = world.getEntity(curF.id);
+        const hp = p?.getComponent("minecraft:health");
+        if (p && p.isValid() && hp && hp.currentValue <= 2) {
+          triggerFighterKO(curF, "");
+        }
+      } catch (e) {}
+    });
   });
 
   // Main 4-tick (0.2s) combat loop - instant return when idle!
@@ -830,16 +988,20 @@ export function initBoxing(ctx) {
         }
 
         const secsLeft = Math.max(0, Math.ceil(m.timerTicks / 5));
-        const barText = m.phase === "countdown"
-          ? `§6§l[ROUND ${m.round}] §fInicia en §e${secsLeft}s`
-          : `§a§l[DESCANSO] §fRound ${m.round} en §e${secsLeft}s §7(Vida 100%)`;
-        for (const p of world.getAllPlayers()) {
-          if (!p || !p.isValid()) continue;
-          const dx = p.location.x - ring.center.x;
-          const dz = p.location.z - ring.center.z;
-          if (getFighterById(p.id) || dx * dx + dz * dz <= 625) {
-            try { p.onScreenDisplay.setActionBar(barText); } catch (e) {}
+        if (m.timerTicks % 5 === 0 || m._forceHud) {
+          const barText = m.phase === "countdown"
+            ? `§6§l[ROUND ${m.round}] §fInicia en §e${secsLeft}s`
+            : `§a§l[DESCANSO] §fRound ${m.round} en §e${secsLeft}s §7(Vida 100%)`;
+          for (const p of world.getAllPlayers()) {
+            if (!p || !p.isValid()) continue;
+            const dx = p.location.x - ring.center.x;
+            const dz = p.location.z - ring.center.z;
+            if (getFighterById(p.id) || dx * dx + dz * dz <= 625) {
+              try { p.onScreenDisplay.setActionBar(barText); } catch (e) {}
+            }
           }
+          updateBoxingSidebar(m, secsLeft);
+          m._forceHud = false;
         }
 
         if (m.timerTicks <= 0) {
@@ -848,6 +1010,7 @@ export function initBoxing(ctx) {
           m.timerTicks = ROUND_SECONDS * 5;
           m.powerUpCooldown = POWERUP_INTERVAL_TICKS;
           m.powerUp = null;
+          m._forceHud = true;
           for (const f of m.fighters) {
             if (f.ko) continue;
             const p = world.getEntity(f.id);
@@ -898,6 +1061,7 @@ export function initBoxing(ctx) {
             }
 
             let stuckHead = false;
+            let swappedHead = false;
             const head = eq.getEquipment("Head");
             if (!isBoxingHelmet(head)) {
               if (!head) {
@@ -906,6 +1070,7 @@ export function initBoxing(ctx) {
                 const leftover = inv.addItem(head.clone());
                 if (!leftover) {
                   eq.setEquipment("Head", makeTeamHelmet(f.team));
+                  swappedHead = true;
                   p.sendMessage("§c[BOXEO] ¡No te quites tu casco de boxeo durante la pelea!");
                 } else {
                   stuckHead = true;
@@ -917,17 +1082,33 @@ export function initBoxing(ctx) {
 
             const main = eq.getEquipment("Mainhand");
             const off = eq.getEquipment("Offhand");
-            const badMain = main && main.typeId !== "minecraft:golden_apple";
+            const badMain = isIllegalMainhand(main);
+            const armorFoul = strippedArmor || stuckArmor || swappedHead || stuckHead;
+            const itemFoul = badMain || Boolean(off);
+
             if (stuckArmor || stuckHead) {
               p.addEffect("weakness", 20, { amplifier: 255, showParticles: false });
               if (m.timerTicks % 15 === 0) {
                 p.sendMessage("§c[BOXEO] ¡Prohibido ponerse armadura durante la pelea! (Inventario lleno, quitatela)");
               }
-            } else if (badMain || off) {
+            } else if (itemFoul) {
               p.addEffect("weakness", 20, { amplifier: 255, showParticles: false });
               if (m.timerTicks % 15 === 0) {
                 p.sendMessage("§c[BOXEO] ¡Solo valen punos limpios o Manzana Dorada!");
               }
+            }
+
+            if ((armorFoul || itemFoul) && system.currentTick - (f.lastFoulTick || 0) >= 50) {
+              f.lastFoulTick = system.currentTick;
+              const oppTeam = f.team === "red" ? "blue" : "red";
+              healTeamPercent(m, oppTeam, 0.25);
+              if (oppTeam === "red") m.redHits++;
+              else m.blueHits++;
+              m._forceHud = true;
+              p.playSound("mob.villager.no", { volume: 0.9, pitch: 1.0 });
+              world.sendMessage(
+                `§c[PENALIZACION] §f${f.name} ${armorFoul ? "intento usar armadura ilegal!" : "uso un objeto prohibido en mano!"} El rival recibe §a+25% vida §fy §e+1 punto§f.`
+              );
             }
           }
           // Round 3 ONLY: Adrenaline "Ultimo Aliento" at <= 4 hearts (8 HP)
@@ -978,17 +1159,26 @@ export function initBoxing(ctx) {
         }
       }
 
-      // Live Actionbar for fighters + nearby spectators (25 blocks)
-      const redTxt = m.fighters.filter((f) => f.team === "red").map((f) => `${f.name.slice(0, 8)}:${getFighterHpText(f)}`).join(" ");
-      const blueTxt = m.fighters.filter((f) => f.team === "blue").map((f) => `${f.name.slice(0, 8)}:${getFighterHpText(f)}`).join(" ");
-      const hud = `§c[R] ${redTxt} §7vs §9[A] ${blueTxt} §f| R${m.round}/3 - ${secsLeft}s`;
-      for (const p of world.getAllPlayers()) {
-        if (!p || !p.isValid()) continue;
-        const dx = p.location.x - ring.center.x;
-        const dz = p.location.z - ring.center.z;
-        if (getFighterById(p.id) || dx * dx + dz * dz <= 625) {
-          try { p.onScreenDisplay.setActionBar(hud); } catch (e) {}
+      // Live Actionbar & Sidebar throttled to 1 Hz (or immediately on _forceHud)
+      if (m.timerTicks % 5 === 0 || m._forceHud) {
+        const redTxt = m.fighters.filter((f) => f.team === "red").map((f) => `${f.name.slice(0, 8)}:${getFighterHpText(f)}`).join(" ");
+        const blueTxt = m.fighters.filter((f) => f.team === "blue").map((f) => `${f.name.slice(0, 8)}:${getFighterHpText(f)}`).join(" ");
+        const tCol = secsLeft <= 10 ? "§c§l" : "§e§l";
+        const hud = `${tCol}[R${m.round}/3 - ${secsLeft}s] §c[R] ${redTxt} §7vs §9[A] ${blueTxt}`;
+        const playTick = secsLeft <= 10 && secsLeft >= 1 && m.timerTicks % 5 === 0;
+        for (const p of world.getAllPlayers()) {
+          if (!p || !p.isValid()) continue;
+          const dx = p.location.x - ring.center.x;
+          const dz = p.location.z - ring.center.z;
+          if (getFighterById(p.id) || dx * dx + dz * dz <= 625) {
+            try { p.onScreenDisplay.setActionBar(hud); } catch (e) {}
+            if (playTick) {
+              try { p.playSound("random.click", { volume: 0.7, pitch: 1.3 }); } catch (e) {}
+            }
+          }
         }
+        updateBoxingSidebar(m, secsLeft);
+        m._forceHud = false;
       }
 
       // End of round timer
@@ -998,6 +1188,7 @@ export function initBoxing(ctx) {
           m.phase = "rest";
           m.timerTicks = REST_SECONDS * 5;
           m.powerUp = null;
+          m._forceHud = true;
           teleportTeamsToCorners(m, true);
           for (const f of m.fighters) {
             if (f.ko) continue;
@@ -1062,7 +1253,14 @@ export function openAdminBoxingMenu(admin, callbacks, goBack) {
         const match = activeMatch;
         activeMatch = null;
         cleanupRoundSigns();
-        for (const f of match.fighters) restoreFighterEquipment(f);
+        clearBoxingSidebar();
+        for (const f of match.fighters) {
+          restoreFighterEquipment(f);
+          try {
+            const p = world.getEntity(f.id);
+            if (p && p.isValid()) p.onScreenDisplay.setActionBar("");
+          } catch (e) {}
+        }
         world.sendMessage("§e[BOXEO] Combate cancelado por administracion.");
         backHere();
       } else if (typeof goBack === "function") {

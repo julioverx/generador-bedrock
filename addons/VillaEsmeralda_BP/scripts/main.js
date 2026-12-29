@@ -31,7 +31,7 @@ import {
   buildWeeklySummaryDescription,
   isVaultChestAt
 } from "./escribanoUi.js";
-import { initBoxing } from "./boxing.js";
+import { initBoxing, isBoxingActive } from "./boxing.js";
 import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
 import { openPranksMenu } from "./pranks.js";
 
@@ -1965,15 +1965,17 @@ system.runInterval(() => {
           player.runCommandAsync(`effect @e[family=monster,r=40] resistance 3 1 true`);
         }
 
-        // Red Actionbar Status Banner right above hotbar
-        try {
-          const actionText = isStage3
-            ? "§4§l[TORMENTA FINAL] §c¡LLUVIA DE MONSTRUOS! §e(+4 Em + Doble XP)"
-            : isPhase2Plus
-              ? "§4§l[LA NIEBLA: FURIA MAXIMA] §c¡Peligro Extremo! §e(+3 Em + Doble XP)"
-              : "§c§l[LA NIEBLA] §4¡Criaturas Veloces! §a(+1 Em Extra)";
-          player.onScreenDisplay.setActionBar(actionText);
-        } catch (e) {}
+        // Red Actionbar Status Banner right above hotbar (do not overwrite Boxing HUD)
+        if (!isBoxingActive()) {
+          try {
+            const actionText = isStage3
+              ? "§4§l[TORMENTA FINAL] §c¡LLUVIA DE MONSTRUOS! §e(+4 Em + Doble XP)"
+              : isPhase2Plus
+                ? "§4§l[LA NIEBLA: FURIA MAXIMA] §c¡Peligro Extremo! §e(+3 Em + Doble XP)"
+                : "§c§l[LA NIEBLA] §4¡Criaturas Veloces! §a(+1 Em Extra)";
+            player.onScreenDisplay.setActionBar(actionText);
+          } catch (e) {}
+        }
 
         // Wide-area drifting crimson embers/spores around player (Option 1 atmosphere)
         try {
