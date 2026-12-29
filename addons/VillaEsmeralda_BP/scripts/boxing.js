@@ -458,6 +458,21 @@ function startMatch(admin, redPlayers, bluePlayers, mode, withPrize) {
     return false;
   }
 
+  for (const p of [...redPlayers, ...bluePlayers]) {
+    try {
+      const eq = p.getComponent("minecraft:equippable");
+      if (!eq) continue;
+      if (eq.getEquipment("Chest") || eq.getEquipment("Legs") || eq.getEquipment("Feet")) {
+        const msg = `§c[BOXEO] ${p.name} debe quitarse su armadura y dejarla en el cofre del vestuario antes de iniciar.`;
+        admin.sendMessage(msg);
+        if (p.id !== admin.id) {
+          p.sendMessage(msg);
+        }
+        return false;
+      }
+    } catch (e) {}
+  }
+
   const fighters = [];
   for (const p of redPlayers) {
     fighters.push({ id: p.id, name: p.name, team: "red", ko: false, adrenalineUsed: false, savedHelmet: null });
@@ -653,10 +668,56 @@ export function initBoxing(ctx) {
         try {
           const eq = p.getComponent("minecraft:equippable");
           if (eq) {
+            const inv = p.getComponent("minecraft:inventory")?.container;
+            const armorSlots = ["Chest", "Legs", "Feet"];
+            let strippedArmor = false;
+            let stuckArmor = false;
+            for (const slot of armorSlots) {
+              const piece = eq.getEquipment(slot);
+              if (!piece) continue;
+              if (inv) {
+                const leftover = inv.addItem(piece.clone());
+                if (!leftover) {
+                  eq.setEquipment(slot, undefined);
+                  strippedArmor = true;
+                } else {
+                  stuckArmor = true;
+                }
+              } else {
+                stuckArmor = true;
+              }
+            }
+            if (strippedArmor) {
+              p.sendMessage("§c[BOXEO] ¡Prohibido ponerse armadura durante la pelea!");
+            }
+
+            let stuckHead = false;
+            const head = eq.getEquipment("Head");
+            if (!isBoxingHelmet(head)) {
+              if (!head) {
+                eq.setEquipment("Head", makeTeamHelmet(f.team));
+              } else if (inv) {
+                const leftover = inv.addItem(head.clone());
+                if (!leftover) {
+                  eq.setEquipment("Head", makeTeamHelmet(f.team));
+                  p.sendMessage("§c[BOXEO] ¡No te quites tu casco de boxeo durante la pelea!");
+                } else {
+                  stuckHead = true;
+                }
+              } else {
+                stuckHead = true;
+              }
+            }
+
             const main = eq.getEquipment("Mainhand");
             const off = eq.getEquipment("Offhand");
             const badMain = main && main.typeId !== "minecraft:golden_apple";
-            if (badMain || off) {
+            if (stuckArmor || stuckHead) {
+              p.addEffect("weakness", 20, { amplifier: 255, showParticles: false });
+              if (m.timerTicks % 15 === 0) {
+                p.sendMessage("§c[BOXEO] ¡Prohibido ponerse armadura durante la pelea! (Inventario lleno, quitatela)");
+              }
+            } else if (badMain || off) {
               p.addEffect("weakness", 20, { amplifier: 255, showParticles: false });
               if (m.timerTicks % 15 === 0) {
                 p.sendMessage("§c[BOXEO] ¡Solo valen punos limpios o Manzana Dorada!");
