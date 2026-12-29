@@ -12,13 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v5",
-  title: "Actualizacion Villa Esmeralda (Rockola Musical en el Reloj!)",
+  id: "2026.12.29-v6",
+  title: "Actualizacion Villa Esmeralda (Mejora Rockola: Alcance y Stop Sincronizado)",
   lines: [
-    "Nueva [Rockola / Musica] en el Reloj con 6 canciones personalizadas optimizadas en OGG (VillaEsmeralda_RP v1.0.3).",
-    "Incluye Playlist en Orden (1 -> 6), Playlist Aleatoria (Shuffle), Repetir en Bucle, Siguiente Cancion y control de Volumen.",
-    "Incluye Modo Fiesta (suena para todos a 25 bloques) y Modo Global para Admins. Sigue sonando aunque guardes el Reloj.",
-    "Recuerda reiniciar Minecraft si no escuchas las canciones la primera vez para que descargue el Resource Pack v1.0.3."
+    "Ahora todos los modos de la Rockola (Playlist en Orden, Aleatoria, 1 Cancion y Bucle) permiten elegir si suena Solo para ti, en Modo Fiesta (25 bloques) o Todo el Servidor (Admin).",
+    "Aislamiento estricto por jugador (/playsound @s y /stopsound @s): si pones musica solo para ti, nadie mas la escucha.",
+    "Detener la musica como anfitrion apaga inmediatamente el audio en los dispositivos de todos los oyentes.",
+    "En Modo Fiesta, si un jugador se aleja mas de 25 bloques, la musica se detiene automaticamente en su dispositivo."
   ]
 };
 

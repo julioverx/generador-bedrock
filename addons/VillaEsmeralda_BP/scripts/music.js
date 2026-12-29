@@ -5,8 +5,9 @@ import { showFormSafely } from "./escribanoUi.js";
 // ============================================================
 // VILLA ESMERALDA - ROCKOLA / MUSICA DEL RELOJ
 // 6 custom OGG tracks streamed from VillaEsmeralda_RP (v1.0.3).
-// Supports single, loop, ordered playlist, shuffle, party (25m)
-// and admin server-wide playback. Keeps playing after switching items.
+// Host-managed sessions with strict per-player /playsound @s &
+// /stopsound @s isolation, scope picker for ALL modes (self,
+// party 25m with auto-cutoff, global admin), and synchronized stop.
 // Zero emojis, plain Mojang text, vanilla Bedrock icons.
 // ============================================================
 
@@ -26,8 +27,16 @@ const VOL_LEVELS = [
 ];
 const VOL_PROP = "villa_music_vol_idx";
 
-// playerId -> { trackIdx, mode: "single"|"loop"|"order"|"shuffle", volume, endsAt }
-const playerMusicState = new Map();
+const PARTY_RADIUS = 25;
+const PARTY_RADIUS_SQ = PARTY_RADIUS * PARTY_RADIUS; // 625
+const PARTY_EXIT_RADIUS_SQ = 729; // 27^2 (2 blocks hysteresis)
+
+// hostId -> { hostId, hostName, trackIdx, mode, scope, volume, endsAt, listeners: Set<string>, mutedBySelf: Set<string> }
+const hostSessions = new Map();
+// listenerId -> hostId
+const listenerToHost = new Map();
+// playerId -> generation counter (prevents stale 2-tick playsound after stop/skip)
+const audioGen = new Map();
 
 function formatDuration(sec) {
   const s = Math.max(0, Math.floor(sec));
@@ -55,6 +64,12 @@ function getModeLabel(mode) {
   return "1 Cancion";
 }
 
+function getScopeLabel(scope) {
+  if (scope === "party") return "Modo Fiesta (25 bloques)";
+  if (scope === "global") return "Todo el Servidor";
+  return "Solo para mi";
+}
+
 function pickNextIdx(currentIdx, mode) {
   if (mode === "shuffle") {
     if (VILLA_TRACKS.length <= 1) return 0;
@@ -67,28 +82,182 @@ function pickNextIdx(currentIdx, mode) {
   return (currentIdx + 1) % VILLA_TRACKS.length;
 }
 
-function playTrackForPlayer(player, trackIdx, mode, volumeOverride = null, silent = false) {
+function stopRawAudio(player) {
   try {
     if (!player || !player.isValid()) return;
-    const safeIdx = ((trackIdx % VILLA_TRACKS.length) + VILLA_TRACKS.length) % VILLA_TRACKS.length;
-    const track = VILLA_TRACKS[safeIdx];
-    const volume = volumeOverride !== null ? volumeOverride : getVolume(player);
+    audioGen.set(player.id, (audioGen.get(player.id) || 0) + 1);
+    for (const t of VILLA_TRACKS) {
+      player.runCommandAsync(`stopsound @s ${t.id}`).catch(() => {});
+    }
+  } catch (e) {}
+}
 
+function startRawAudio(player, track, volume) {
+  try {
+    if (!player || !player.isValid() || !track) return;
+    stopRawAudio(player);
+    const myGen = audioGen.get(player.id) || 0;
+    system.runTimeout(() => {
+      try {
+        if (!player || !player.isValid()) return;
+        if ((audioGen.get(player.id) || 0) !== myGen) return;
+        player
+          .runCommandAsync(`playsound ${track.id} @s ~ ~ ~ ${volume} 1.0 ${volume}`)
+          .catch(() => {});
+      } catch (e) {}
+    }, 2);
+  } catch (e) {}
+}
+
+function detachListener(playerId, stopAudio = true, markMuted = false) {
+  const hostId = listenerToHost.get(playerId);
+  listenerToHost.delete(playerId);
+  if (hostId && hostSessions.has(hostId)) {
+    const session = hostSessions.get(hostId);
+    session.listeners.delete(playerId);
+    if (markMuted && playerId !== hostId) {
+      session.mutedBySelf.add(playerId);
+    }
+  }
+  if (stopAudio) {
     try {
-      player.playMusic(track.id, { volume, fade: 0.5, loop: mode === "loop" });
-    } catch (e) {
-      try { player.playSound(track.id, { volume }); } catch (_) {}
+      const p = world.getEntity(playerId);
+      if (p && p.isValid()) stopRawAudio(p);
+    } catch (e) {}
+  }
+}
+
+function stopHostSession(hostId, notifyReason = null) {
+  const session = hostSessions.get(hostId);
+  if (!session) return false;
+  hostSessions.delete(hostId);
+
+  const targetIds = new Set(session.listeners);
+  targetIds.add(hostId);
+
+  if (session.scope === "global") {
+    for (const p of world.getAllPlayers()) {
+      if (!p || !p.isValid()) continue;
+      if (listenerToHost.get(p.id) === hostId || !hostSessions.has(p.id)) {
+        targetIds.add(p.id);
+      }
+    }
+  }
+
+  for (const pid of targetIds) {
+    if (listenerToHost.get(pid) === hostId) {
+      listenerToHost.delete(pid);
+    }
+    try {
+      const p = world.getEntity(pid);
+      if (p && p.isValid()) {
+        stopRawAudio(p);
+        if (notifyReason && pid !== hostId) {
+          p.sendMessage(notifyReason);
+        }
+      }
+    } catch (e) {}
+  }
+  return true;
+}
+
+function getTargetsForScope(host, scope, mutedSet) {
+  if (scope === "self") return [host];
+  const hostDimId = host.dimension.id;
+  const hostLoc = host.location;
+  const targets = [];
+
+  for (const p of world.getAllPlayers()) {
+    if (!p || !p.isValid()) continue;
+    if (p.id === host.id) {
+      targets.push(p);
+      continue;
+    }
+    if (mutedSet.has(p.id) || hostSessions.has(p.id)) continue;
+
+    if (scope === "party") {
+      if (p.dimension.id !== hostDimId) continue;
+      const dx = p.location.x - hostLoc.x;
+      const dy = p.location.y - hostLoc.y;
+      const dz = p.location.z - hostLoc.z;
+      if (dx * dx + dy * dy + dz * dz <= PARTY_RADIUS_SQ) {
+        targets.push(p);
+      }
+    } else if (scope === "global") {
+      targets.push(p);
+    }
+  }
+  return targets;
+}
+
+function startOrUpdateSession(host, trackIdx, mode, scope, volumeOverride = null, isTrackAdvance = false) {
+  try {
+    if (!host || !host.isValid()) return;
+    const oldSession = hostSessions.get(host.id);
+
+    if (!isTrackAdvance) {
+      if (oldSession) {
+        stopHostSession(host.id, null);
+      }
+      if (listenerToHost.has(host.id)) {
+        detachListener(host.id, true, false);
+      }
     }
 
-    playerMusicState.set(player.id, {
+    const safeIdx = ((trackIdx % VILLA_TRACKS.length) + VILLA_TRACKS.length) % VILLA_TRACKS.length;
+    const track = VILLA_TRACKS[safeIdx];
+    const volume = volumeOverride !== null ? volumeOverride : getVolume(host);
+    const mutedBySelf = isTrackAdvance && oldSession ? oldSession.mutedBySelf : new Set();
+    const oldListeners = isTrackAdvance && oldSession ? new Set(oldSession.listeners) : new Set();
+
+    const session = {
+      hostId: host.id,
+      hostName: host.name,
       trackIdx: safeIdx,
       mode,
+      scope,
       volume,
-      endsAt: Date.now() + (track.durationSec + 2) * 1000
-    });
+      endsAt: Date.now() + (track.durationSec + 2) * 1000,
+      listeners: new Set(),
+      mutedBySelf
+    };
+    hostSessions.set(host.id, session);
 
-    if (!silent) {
-      player.sendMessage(`§d[ROCKOLA] §fSonando ahora: §e${track.title} §7(${getModeLabel(mode)})`);
+    const targets = getTargetsForScope(host, scope, mutedBySelf);
+    const targetIdSet = new Set(targets.map((p) => p.id));
+
+    if (isTrackAdvance) {
+      for (const oldPid of oldListeners) {
+        if (!targetIdSet.has(oldPid)) {
+          detachListener(oldPid, true, false);
+        }
+      }
+    }
+
+    for (const p of targets) {
+      if (p.id !== host.id && listenerToHost.has(p.id) && listenerToHost.get(p.id) !== host.id) {
+        detachListener(p.id, false, false);
+      }
+      session.listeners.add(p.id);
+      listenerToHost.set(p.id, host.id);
+      startRawAudio(p, track, volume);
+    }
+
+    if (scope === "self") {
+      host.sendMessage(`§d[ROCKOLA] §fSonando solo para ti: §e${track.title} §7(${getModeLabel(mode)})`);
+    } else if (scope === "party") {
+      for (const p of targets) {
+        if (p.id !== host.id) {
+          p.sendMessage(`§d[MODO FIESTA] §e${host.name} §fpuso: §a${track.title} §7(radio 25 bloques)`);
+        }
+      }
+      host.sendMessage(
+        `§d[MODO FIESTA] §fSonando: §e${track.title} §7(${getModeLabel(mode)} | ${targets.length} oyente(s) en 25 bloques)`
+      );
+    } else if (scope === "global") {
+      world.sendMessage(
+        `§6[ROCKOLA GLOBAL] §e${host.name} §fpuso para todo el servidor: §a${track.title} §7(${getModeLabel(mode)})`
+      );
     }
   } catch (e) {}
 }
@@ -96,38 +265,73 @@ function playTrackForPlayer(player, trackIdx, mode, volumeOverride = null, silen
 export function stopPlayerMusic(player, silent = false) {
   try {
     if (!player || !player.isValid()) return;
-    playerMusicState.delete(player.id);
-    try { player.stopMusic(); } catch (e) {}
-    if (!silent) {
-      player.sendMessage("§7[ROCKOLA] Musica detenida.");
+    if (hostSessions.has(player.id)) {
+      stopHostSession(player.id, silent ? null : `§7[ROCKOLA] ${player.name} detuvo la musica.`);
+      if (!silent) {
+        player.sendMessage("§7[ROCKOLA] Musica detenida para ti y todos los oyentes.");
+      }
+    } else {
+      detachListener(player.id, true, true);
+      stopRawAudio(player);
+      if (!silent) {
+        player.sendMessage("§7[ROCKOLA] Musica detenida en tu dispositivo.");
+      }
     }
   } catch (e) {}
 }
 
 export function initMusic() {
   world.afterEvents.playerLeave.subscribe((event) => {
-    playerMusicState.delete(event.playerId);
+    audioGen.delete(event.playerId);
+    if (hostSessions.has(event.playerId)) {
+      stopHostSession(event.playerId, "§7[ROCKOLA] El anfitrion salio. Musica detenida.");
+    } else if (listenerToHost.has(event.playerId)) {
+      detachListener(event.playerId, false, false);
+    }
   });
 
-  // Lightweight 1-second check to advance playlists cleanly
+  // 1-second loop: enforce 25m Party cutoff & advance playlists / loops
   system.runInterval(() => {
-    if (playerMusicState.size === 0) return;
+    if (hostSessions.size === 0) return;
     const now = Date.now();
-    for (const [playerId, state] of playerMusicState.entries()) {
-      if (state.mode === "loop") continue;
-      if (now < state.endsAt) continue;
 
-      const player = world.getEntity(playerId);
-      if (!player || !player.isValid()) {
-        playerMusicState.delete(playerId);
+    for (const [hostId, session] of [...hostSessions.entries()]) {
+      const host = world.getEntity(hostId);
+      if (!host || !host.isValid()) {
+        stopHostSession(hostId, "§7[ROCKOLA] El anfitrion salio. Musica detenida.");
         continue;
       }
 
-      if (state.mode === "order" || state.mode === "shuffle") {
-        const nextIdx = pickNextIdx(state.trackIdx, state.mode);
-        playTrackForPlayer(player, nextIdx, state.mode, state.volume, false);
-      } else {
-        playerMusicState.delete(playerId);
+      if (session.scope === "party") {
+        const hostDimId = host.dimension.id;
+        const hostLoc = host.location;
+        for (const pid of [...session.listeners]) {
+          if (pid === hostId) continue;
+          const p = world.getEntity(pid);
+          if (!p || !p.isValid()) {
+            session.listeners.delete(pid);
+            if (listenerToHost.get(pid) === hostId) listenerToHost.delete(pid);
+            continue;
+          }
+          const dx = p.location.x - hostLoc.x;
+          const dy = p.location.y - hostLoc.y;
+          const dz = p.location.z - hostLoc.z;
+          if (p.dimension.id !== hostDimId || dx * dx + dy * dy + dz * dz > PARTY_EXIT_RADIUS_SQ) {
+            detachListener(pid, true, false);
+            p.sendMessage("§7[MODO FIESTA] Te alejaste mas de 25 bloques. Musica detenida.");
+          }
+        }
+      }
+
+      if (now >= session.endsAt) {
+        if (session.mode === "order" || session.mode === "shuffle") {
+          const nextIdx = pickNextIdx(session.trackIdx, session.mode);
+          startOrUpdateSession(host, nextIdx, session.mode, session.scope, session.volume, true);
+        } else if (session.mode === "loop") {
+          startOrUpdateSession(host, session.trackIdx, "loop", session.scope, session.volume, true);
+        } else {
+          stopHostSession(hostId, null);
+        }
       }
     }
   }, 20);
@@ -136,12 +340,26 @@ export function initMusic() {
 export function openMusicMenu(player, isAdmin, goBack) {
   try {
     if (!player || !player.isValid()) return;
-    const state = playerMusicState.get(player.id);
+    const mySession = hostSessions.get(player.id);
+    const listeningHostId = !mySession ? listenerToHost.get(player.id) : null;
+    const listeningSession = listeningHostId ? hostSessions.get(listeningHostId) : null;
     const volInfo = VOL_LEVELS[getVolIdx(player)];
 
-    let body = state
-      ? `§aSonando: §e${VILLA_TRACKS[state.trackIdx].title}\n§7Modo: §f${getModeLabel(state.mode)} §7| Volumen: §f${volInfo.label}\n`
-      : `§7Estado: §fSilencio\n§7Volumen guardado: §f${volInfo.label}\n`;
+    let body = "";
+    if (mySession) {
+      const listenerInfo =
+        mySession.scope === "self" ? "" : ` §7| Oyentes: §f${mySession.listeners.size}`;
+      body =
+        `§aSonando: §e${VILLA_TRACKS[mySession.trackIdx].title}\n` +
+        `§7Modo: §f${getModeLabel(mySession.mode)} §7| Alcance: §f${getScopeLabel(mySession.scope)}${listenerInfo}\n` +
+        `§7Volumen: §f${volInfo.label}\n`;
+    } else if (listeningSession) {
+      body =
+        `§aEscuchando (de §e${listeningSession.hostName}§a): §f${VILLA_TRACKS[listeningSession.trackIdx].title}\n` +
+        `§7Alcance: §f${getScopeLabel(listeningSession.scope)} §7| Tu volumen: §f${volInfo.label}\n`;
+    } else {
+      body = `§7Estado: §fSilencio\n§7Volumen guardado: §f${volInfo.label}\n`;
+    }
     body += `\n§7Puedes cambiar el Reloj de la mano y la musica seguira sonando.`;
 
     const form = new ActionFormData();
@@ -155,11 +373,14 @@ export function openMusicMenu(player, isAdmin, goBack) {
     actions.push("shuffle");
     form.button("§e[Elegir 1 Cancion (Lista)]", "textures/items/record_chirp");
     actions.push("list");
-    if (state) {
+    if (mySession) {
       form.button("§6[Siguiente Cancion]", "textures/items/arrow");
       actions.push("next");
       form.button("§c[Detener Musica]", "textures/blocks/barrier");
       actions.push("stop");
+    } else if (listeningSession) {
+      form.button("§c[Silenciar Musica]", "textures/blocks/barrier");
+      actions.push("mute");
     }
     form.button(`§d[Volumen: ${volInfo.label}]`, "textures/items/redstone_dust");
     actions.push("volume");
@@ -172,30 +393,29 @@ export function openMusicMenu(player, isAdmin, goBack) {
       const act = actions[res.selection];
 
       if (act === "order") {
-        playTrackForPlayer(player, 0, "order");
-        back();
+        openScopePickerMenu(player, isAdmin, "order", 0, goBack, back);
       } else if (act === "shuffle") {
         const startIdx = Math.floor(Math.random() * VILLA_TRACKS.length);
-        playTrackForPlayer(player, startIdx, "shuffle");
-        back();
+        openScopePickerMenu(player, isAdmin, "shuffle", startIdx, goBack, back);
       } else if (act === "list") {
-        openTrackListMenu(player, isAdmin, back);
+        openTrackListMenu(player, isAdmin, goBack, back);
       } else if (act === "next") {
-        if (state) {
-          const mode = state.mode === "single" || state.mode === "loop" ? "order" : state.mode;
-          const nextIdx = pickNextIdx(state.trackIdx, mode);
-          playTrackForPlayer(player, nextIdx, mode, state.volume);
+        if (mySession) {
+          const nextMode =
+            mySession.mode === "single" || mySession.mode === "loop" ? "order" : mySession.mode;
+          const nextIdx = pickNextIdx(mySession.trackIdx, nextMode);
+          startOrUpdateSession(player, nextIdx, nextMode, mySession.scope, mySession.volume, true);
         }
         back();
-      } else if (act === "stop") {
-        stopPlayerMusic(player);
+      } else if (act === "stop" || act === "mute") {
+        stopPlayerMusic(player, false);
         back();
       } else if (act === "volume") {
         const nextVolIdx = (getVolIdx(player) + 1) % VOL_LEVELS.length;
         try { player.setDynamicProperty(VOL_PROP, nextVolIdx); } catch (e) {}
         const newVol = VOL_LEVELS[nextVolIdx];
-        if (state) {
-          playTrackForPlayer(player, state.trackIdx, state.mode, newVol.value, true);
+        if (mySession) {
+          startOrUpdateSession(player, mySession.trackIdx, mySession.mode, mySession.scope, newVol.value, true);
         }
         player.sendMessage(`§d[ROCKOLA] §fVolumen ajustado a: §e${newVol.label}`);
         back();
@@ -206,7 +426,7 @@ export function openMusicMenu(player, isAdmin, goBack) {
   } catch (e) {}
 }
 
-function openTrackListMenu(player, isAdmin, goBack) {
+function openTrackListMenu(player, isAdmin, rootGoBack, goBack) {
   const form = new ActionFormData();
   form.title("§e[LISTA DE CANCIONES]§r");
   form.body("§fElige la cancion que deseas reproducir:");
@@ -215,33 +435,61 @@ function openTrackListMenu(player, isAdmin, goBack) {
   }
   form.button("§7[Volver]", "textures/items/arrow");
 
-  const back = () => openTrackListMenu(player, isAdmin, goBack);
+  const back = () => openTrackListMenu(player, isAdmin, rootGoBack, goBack);
   showFormSafely(player, form).then((res) => {
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection < VILLA_TRACKS.length) {
-      openTrackPlayModeMenu(player, res.selection, isAdmin, back);
+      openSingleOrLoopMenu(player, res.selection, isAdmin, rootGoBack, back);
     } else if (typeof goBack === "function") {
       goBack();
     }
   });
 }
 
-function openTrackPlayModeMenu(player, trackIdx, isAdmin, goBack) {
+function openSingleOrLoopMenu(player, trackIdx, isAdmin, rootGoBack, goBack) {
   const track = VILLA_TRACKS[trackIdx];
   const form = new ActionFormData();
-  form.title("§d[MODO DE REPRODUCCION]§r");
+  form.title("§d[MODO DE CANCION]§r");
   form.body(`§e${track.title}\n§7Duracion: ${formatDuration(track.durationSec)}\n\n§fElige como reproducirla:`);
+  form.button("§a[Reproducir 1 Vez]", "textures/items/record_cat");
+  form.button("§b[Repetir en Bucle]", "textures/items/record_mellohi");
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const back = () => openSingleOrLoopMenu(player, trackIdx, isAdmin, rootGoBack, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === 0) {
+      openScopePickerMenu(player, isAdmin, "single", trackIdx, rootGoBack, back);
+    } else if (res.selection === 1) {
+      openScopePickerMenu(player, isAdmin, "loop", trackIdx, rootGoBack, back);
+    } else if (typeof goBack === "function") {
+      goBack();
+    }
+  });
+}
+
+function openScopePickerMenu(player, isAdmin, mode, trackIdx, rootGoBack, goBack) {
+  const form = new ActionFormData();
+  form.title("§d[QUIEN ESCUCHA LA MUSICA?]§r");
+
+  let header = `§7Modo: §e${getModeLabel(mode)}\n`;
+  if (mode === "single" || mode === "loop") {
+    header += `§7Cancion: §f${VILLA_TRACKS[trackIdx].title}\n`;
+  }
+  form.body(
+    header +
+    `\n§fElige quien escuchara la musica.\n` +
+    `§7Cuando la detengas, se apagara para todos los que la estaban escuchando.`
+  );
 
   const actions = [];
   form.button("§a[Solo para mi]", "textures/items/record_cat");
-  actions.push("single");
-  form.button("§b[Repetir en Bucle]", "textures/items/record_mellohi");
-  actions.push("loop");
+  actions.push("self");
   form.button("§e[Modo Fiesta (25 bloques)]", "textures/items/fireworks");
   actions.push("party");
   if (isAdmin) {
-    form.button("§6[Sonar en Todo el Servidor]", "textures/items/nether_star");
-    actions.push("server");
+    form.button("§6[Todo el Servidor (Admin)]", "textures/items/nether_star");
+    actions.push("global");
   }
   form.button("§7[Volver]", "textures/items/arrow");
   actions.push("back");
@@ -250,36 +498,10 @@ function openTrackPlayModeMenu(player, trackIdx, isAdmin, goBack) {
     if (!res || res.canceled || res.selection === undefined) return;
     const act = actions[res.selection];
 
-    if (act === "single") {
-      playTrackForPlayer(player, trackIdx, "single");
-      goBack();
-    } else if (act === "loop") {
-      playTrackForPlayer(player, trackIdx, "loop");
-      goBack();
-    } else if (act === "party") {
-      const origin = player.location;
-      const dimId = player.dimension.id;
-      let count = 0;
-      for (const p of world.getAllPlayers()) {
-        if (!p || !p.isValid() || p.dimension.id !== dimId) continue;
-        const dx = p.location.x - origin.x;
-        const dz = p.location.z - origin.z;
-        if (dx * dx + dz * dz <= 625) { // 25 * 25
-          playTrackForPlayer(p, trackIdx, "single", null, true);
-          p.sendMessage(`§d[MODO FIESTA] §e${player.name} §fpuso: §a${track.title}`);
-          count++;
-        }
-      }
-      player.sendMessage(`§a[ROCKOLA] Modo Fiesta activado para ${count} jugador(es) cercanos!`);
-      goBack();
-    } else if (act === "server" && isAdmin) {
-      for (const p of world.getAllPlayers()) {
-        if (!p || !p.isValid()) continue;
-        playTrackForPlayer(p, trackIdx, "single", null, true);
-      }
-      world.sendMessage(`§6[ROCKOLA GLOBAL] §e${player.name} §fpuso para todo el servidor: §a${track.title}`);
-      goBack();
-    } else {
+    if (act === "self" || act === "party" || (act === "global" && isAdmin)) {
+      startOrUpdateSession(player, trackIdx, mode, act);
+      openMusicMenu(player, isAdmin, rootGoBack);
+    } else if (typeof goBack === "function") {
       goBack();
     }
   });
