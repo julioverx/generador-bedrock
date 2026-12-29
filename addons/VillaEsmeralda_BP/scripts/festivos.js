@@ -18,6 +18,17 @@ const NEWYEAR_YEAR_PROP = "villa_new_year_year";
 const EASTER_PROP = "villa_easter_active";
 const ACTIVE_MONTH_PROP = "villa_active_month_event";
 
+const NEWYEAR_LETTER_TEXT =
+  "Muchachos y G,\n\n" +
+  "Este año fue maravilloso, aprendimos muchísimo de Minecraft y hoy tenemos un tremendo mundo y servidor de primera. Hemos aprendido a estar unidos y organizarnos de la mejor manera para lograr grandes objetivos, y me siento orgulloso de eso.\n\n" +
+  "Espero que el año que viene todo sea para mejor, que tengamos dinerito para seguir pagando el servidor, y lograr divertirnos de la misma manera y hasta mejor.\n\n" +
+  "Estoy feliz por su amistad y cómo la hemos logrado mantener, por cómo han crecido y por lo que sé que serán en el futuro.\n\n" +
+  "Espero que esta sea una de muchísimas cartas de fin de año que llegue a su buzón y que puedan (en algún momento) lograr ver y apreciar nuestra amistad así como yo he podido verla.\n\n" +
+  "Los quiero muchísimo,\n\n" +
+  "Que tengan un maravilloso año nuevo cargado de bendiciones, paz y muchas horas de diversión juntos (fuera de chinazo).\n\n" +
+  "Un abrazo,\n" +
+  "Julio (El Admin).";
+
 export const ANNUAL_CALENDAR = [
   { month: "Enero", title: "Gala de Ano Nuevo", desc: "Carta anual con estadisticas, recuerdo firmado, fuegos artificiales y Copa de Boxeo." },
   { month: "Febrero", title: "San Valentin / Amigo Secreto", desc: "Sorteo automatico de Amigo Secreto (14 Feb) y bono cooperativo." },
@@ -380,18 +391,16 @@ export function openNewYearLetter(player, ctx, goBack) {
     const wins = player.getDynamicProperty("boxing_wins") ?? 0;
 
     const form = new ActionFormData();
-    form.title(`§6[CARTA DE FIN DE ANO ${year}]§r`);
+    form.title(`§6[CARTA DE FIN DE AÑO ${year}]§r`);
     form.body(
-      `§fQuerido/a §e${player.name}§f,\n\n` +
-      `§7Gracias por ser parte de Villa Esmeralda este ${year}. Cada bloque puesto, cada risa y cada batalla hicieron vivo este mundo.\n\n` +
-      `§e[TU RESUMEN DEL ANO]§r\n` +
+      `§f${NEWYEAR_LETTER_TEXT}\n\n` +
+      `§e[TU RESUMEN DEL AÑO - ${player.name}]§r\n` +
       `  Bloques picados: §a${bloques}\n` +
       `  Mobs derrotados: §c${mobs}\n` +
       `  Granja y tala: §a${granja}\n` +
       `  Jefes vencidos: §5${bosses}\n` +
       `  Duelos PvP: §4${pvp} §7| Victorias Boxeo: §e${wins}\n` +
-      `  Misiones completadas: §b${quests}\n\n` +
-      `§f¡Que el proximo ano nos traiga mas aventuras juntos!`
+      `  Misiones completadas: §b${quests}`
     );
 
     if (!already) {
@@ -471,9 +480,14 @@ export function openAdminFestivosMenu(admin, ctx, goBack) {
         world.setDynamicProperty(NEWYEAR_YEAR_PROP, yr);
         world.setDynamicProperty(NEWYEAR_PROP, next);
         if (next) {
-          world.sendMessage(`§6[FIN DE ANO ${yr}] §f¡La Carta Anual ya esta disponible en tu Buzon Postal o en el Reloj!`);
+          world.sendMessage(`§6[FIN DE AÑO ${yr}] §f¡La Carta Anual ya esta disponible en tu Buzon Postal o en el Reloj!`);
           if (ctx && typeof ctx.sendDiscordEvent === "function") {
-            ctx.sendDiscordEvent("public", `Feliz Fin de Ano ${yr} - Villa Esmeralda!`, "La **Carta Anual con tus estadisticas y recuerdo firmado** ya esta disponible en el Buzon de tu casa o en el Reloj!", 15844367);
+            ctx.sendDiscordEvent(
+              "public",
+              `Feliz Fin de Año ${yr} - Villa Esmeralda!`,
+              `${NEWYEAR_LETTER_TEXT}\n\n*Abre tu **Buzon Postal** o **Reloj > Eventos Festivos** para ver tus estadisticas del año y reclamar tu recuerdo firmado + 16 cohetes.*`,
+              15844367
+            );
           }
         }
         back();

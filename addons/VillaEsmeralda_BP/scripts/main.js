@@ -464,16 +464,20 @@ function checkAndUpdateWeeklyContract(player) {
       player.setDynamicProperty("q_king_debris_cnt", 0);
       player.setDynamicProperty("q_weekly_done", false);
 
-      // Title Screen Alert & Chat Announcement on start of new Weekly Contract!
+      // Title Screen Alert & Private Chat Announcement on start of new Weekly Contract!
       const contract = getWeeklyContractConfig(world.getDay());
       try {
-        player.onScreenDisplay.setTitle("§6§l[CONTRATO SEMANAL MÍTICO]§r");
-        player.onScreenDisplay.setSubtitle(`§e${contract.title} §7- Ve a donde el Ministro`);
+        player.onScreenDisplay.setTitle("§6§l[CONTRATO SEMANAL MÍTICO]§r", {
+          subtitle: `§e${contract.title} §7- Ve a donde el Ministro`,
+          fadeInDuration: 5,
+          stayDuration: 50,
+          fadeOutDuration: 15
+        });
         player.playSound("random.levelup", { volume: 1.0, pitch: 0.8 });
       } catch (e) {}
 
       try {
-        world.sendMessage(
+        player.sendMessage(
           `\n§6§l===========================================§r\n` +
           `§e§l[NUEVO CONTRATO SEMANAL MÍTICO DISPONIBLE]§r\n` +
           `§f¡Ha comenzado una nueva Semana Mítica! Ve a donde el §a§lMinistro§r §7a revisar el nuevo desafío:\n` +
@@ -785,7 +789,7 @@ function setRedMoonFuria(enabled) {
       startNieblaMusic();
       startNieblaStorm();
     }
-    world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 12s, Velocidad V y Fuerza IV.\n`);
+    world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 16s, Velocidad II, Fuerza I y Resistencia I.\n`);
     sendDiscordEvent("public", "La Niebla: Furia Maxima", "La niebla alcanza su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
     for (const p of world.getAllPlayers()) {
       try {
@@ -1955,14 +1959,14 @@ system.runInterval(() => {
         }
         const isPhase2Plus = nieblaStage >= 2;
         const isStage3 = nieblaStage === 3;
-        const speedAmp = isPhase2Plus ? 4 : 2;     // Speed V vs Speed III
-        const strengthAmp = isPhase2Plus ? 3 : 1;  // Strength IV vs Strength II
+        const speedAmp = isStage3 ? 2 : isPhase2Plus ? 1 : 0;   // Speed III / II / I
+        const strengthAmp = isStage3 ? 1 : 0;                    // Strength II / I / I
 
         // Command Native Execution forces Minecraft C++ pathfinding engine to accelerate mobs!
         player.runCommandAsync(`effect @e[family=monster,r=40] speed 3 ${speedAmp} true`);
         player.runCommandAsync(`effect @e[family=monster,r=40] strength 3 ${strengthAmp} true`);
         if (isPhase2Plus) {
-          player.runCommandAsync(`effect @e[family=monster,r=40] resistance 3 1 true`);
+          player.runCommandAsync(`effect @e[family=monster,r=40] resistance 3 0 true`);
         }
 
         // Red Actionbar Status Banner right above hotbar (do not overwrite Boxing HUD)
@@ -2014,6 +2018,8 @@ system.runInterval(() => {
 
 // Dynamic 3-Stage Mob Surge Spawner, Storm & Ambient Audio during La Niebla
 let eclipseSurgeTimerSec = 0;
+let nieblaHeartbeatSec = 0;
+let nieblaDarknessSec = 0;
 
 system.runInterval(() => {
   try {
@@ -2027,7 +2033,7 @@ system.runInterval(() => {
       // Automatic transition alert into Stage 2 (Furia Maxima)
       if (stage >= 2 && nieblaPhase2AlertedDay !== currentDay) {
         nieblaPhase2AlertedDay = currentDay;
-        world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 12s, Velocidad V y Fuerza IV.\n`);
+        world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 16s, Velocidad II, Fuerza I y Resistencia I.\n`);
         for (const p of world.getAllPlayers()) {
           try {
             if (!p || !p.isValid()) continue;
@@ -2049,8 +2055,12 @@ system.runInterval(() => {
         for (const p of world.getAllPlayers()) {
           try {
             if (!p || !p.isValid()) continue;
-            p.onScreenDisplay.setTitle("§4§l[TORMENTA FINAL]§r");
-            p.onScreenDisplay.setSubtitle("§c¡LLUVIA DE MONSTRUOS!");
+            p.onScreenDisplay.setTitle("§4§l[TORMENTA FINAL]§r", {
+              subtitle: "§c¡LLUVIA DE MONSTRUOS!",
+              fadeInDuration: 5,
+              stayDuration: 45,
+              fadeOutDuration: 15
+            });
             p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.65 });
             p.playSound("ambient.cave", { volume: 1.0, pitch: 0.75 });
             p.runCommandAsync("camera @s fade time 0.2 0.3 0.9 color 210 0 0").catch(() => {});
@@ -2075,33 +2085,67 @@ system.runInterval(() => {
         }
       }
 
-      // 3-Stage Escalating Surge Config
+      // Warden Heartbeat (Stage 2: every 2s, Stage 3: every 1s) & Stage 3 mild darkness pulse
+      if (stage >= 2) {
+        nieblaHeartbeatSec++;
+        const playBeat = stage === 3 || nieblaHeartbeatSec % 2 === 0;
+        if (playBeat) {
+          for (const p of world.getAllPlayers()) {
+            try {
+              if (!p || !p.isValid() || isPlayerIgnored(p)) continue;
+              p.playSound("mob.warden.heartbeat", {
+                volume: stage === 3 ? 1.0 : 0.85,
+                pitch: stage === 3 ? 1.1 : 0.85
+              });
+            } catch (e) {}
+          }
+        }
+      } else {
+        nieblaHeartbeatSec = 0;
+      }
+
+      if (stage === 3) {
+        nieblaDarknessSec++;
+        if (nieblaDarknessSec >= 14) {
+          nieblaDarknessSec = 0;
+          for (const p of world.getAllPlayers()) {
+            try {
+              if (!p || !p.isValid() || isPlayerIgnored(p)) continue;
+              p.addEffect("darkness", 80, { amplifier: 0, showParticles: false });
+            } catch (e) {}
+          }
+        }
+      } else {
+        nieblaDarknessSec = 0;
+      }
+
+      // 3-Stage Escalating Surge Config (survivable, tense, dodge-and-return pacing)
       const cfg = stage === 3
         ? {
-            interval: 7,
-            numToSpawn: 4,
-            minDist: 3,
-            maxDist: 7,
-            mobCap: 36,
-            dropChance: 1.0,
-            mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray", "minecraft:witch", "minecraft:cave_spider"]
+            interval: 11,
+            numToSpawn: 3,
+            minDist: 5,
+            maxDist: 10,
+            mobCap: 24,
+            dropChance: 0.70,
+            mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray", "minecraft:witch"]
           }
         : stage === 2
           ? {
-              interval: 12,
-              numToSpawn: 3,
-              minDist: 5,
-              maxDist: 10,
-              mobCap: 28,
-              dropChance: 0.4,
-              mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray", "minecraft:witch", "minecraft:cave_spider"]
-            }
-          : {
-              interval: 20,
+              interval: 16,
               numToSpawn: 2,
               minDist: 7,
               maxDist: 13,
-              mobCap: 24,
+              mobCap: 20,
+              dropChance: 0.25,
+              mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray", "minecraft:witch"]
+            }
+          : {
+              interval: 24,
+              numToSpawn: 2,
+              minDist: 9,
+              maxDist: 15,
+              mobCap: 16,
               dropChance: 0,
               mobs: ["minecraft:zombie", "minecraft:skeleton", "minecraft:creeper", "minecraft:spider", "minecraft:husk", "minecraft:stray"]
             };
@@ -2162,8 +2206,8 @@ system.runInterval(() => {
               let spawnY = safeY;
               let airDrop = false;
 
-              // Monster Rain: drop from 4 blocks up with Slow Falling if clear air overhead
-              if (cfg.dropChance > 0 && Math.random() < cfg.dropChance) {
+              // Monster Rain: drop from 4 blocks up with Slow Falling (no Creepers from the sky!)
+              if (chosenMob !== "minecraft:creeper" && cfg.dropChance > 0 && Math.random() < cfg.dropChance) {
                 try {
                   const above1 = dim.getBlock({ x: sx, y: safeY + 4, z: sz });
                   const above2 = dim.getBlock({ x: sx, y: safeY + 5, z: sz });
@@ -2175,7 +2219,7 @@ system.runInterval(() => {
               }
 
               const spawned = dim.spawnEntity(chosenMob, { x: sx + 0.5, y: spawnY, z: sz + 0.5 });
-              spawned.addEffect("speed", 200, { amplifier: stage >= 2 ? 4 : 2, showParticles: true });
+              spawned.addEffect("speed", 200, { amplifier: stage === 3 ? 2 : stage === 2 ? 1 : 0, showParticles: true });
               if (airDrop) {
                 spawned.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false });
                 try {
@@ -2209,6 +2253,8 @@ system.runInterval(() => {
       eclipseSurgeTimerSec = 0;
       nieblaAmbientTimerSec = 0;
       nieblaStage3WaveCount = 0;
+      nieblaHeartbeatSec = 0;
+      nieblaDarknessSec = 0;
       stopNieblaMusic();
       stopNieblaStorm();
     }
@@ -2385,11 +2431,23 @@ system.runInterval(() => {
 }, 100);
 
 // ============================================================
-// PERIODIC RANKINGS BROADCAST (Every 15 minutes / 18000 ticks)
+// PERIODIC RANKINGS BROADCAST (Every 6 real hours)
 // ============================================================
+
+const RANKING_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 system.runInterval(() => {
   try {
+    const now = Date.now();
+    const lastTs = Number(world.getDynamicProperty("villa_ranking_last_ts")) || 0;
+    if (!lastTs) {
+      world.setDynamicProperty("villa_ranking_last_ts", now);
+      return;
+    }
+    if (now - lastTs < RANKING_INTERVAL_MS) return;
+    if (world.getAllPlayers().length === 0) return;
+    world.setDynamicProperty("villa_ranking_last_ts", now);
+
     const pvpTop = getTopPlayer("PvPKills");
     const mobsTop = getTopPlayer("MobsKilled");
     const blocksTop = getTopPlayer("BloquesPicados");
@@ -2410,7 +2468,7 @@ system.runInterval(() => {
 
     world.sendMessage(lines);
   } catch (e) {}
-}, 18000);
+}, 6000);
 
 // ============================================================
 // ACOUSTIC ENTRANCE + WAIT MUSIC (LOOPING)
