@@ -35,7 +35,7 @@ export function enforceBannedItems(player) {
 
           if (matches) {
             container.setItem(i); // clear the slot
-            player.sendMessage("§c⚠ This item is restricted.\n§eItem: §c" + def.label);
+            player.sendMessage("§c[!] This item is restricted.\n§eItem: §c" + def.label);
             var dt = getDateTime();
             pushActionLog({
               action:  "Banned Item Removed",

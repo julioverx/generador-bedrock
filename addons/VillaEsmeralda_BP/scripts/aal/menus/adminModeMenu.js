@@ -15,7 +15,7 @@ export function showAdminModeMenu(admin) {
 
   if (onlinePlayers.length === 0) {
     form.body("§eNo other players are currently online.");
-    form.button("§e← Back");
+    form.button("§e[Back]");
     form.show(admin).then(function() { showMainMenu(admin); }).catch(function() {});
     return;
   }
@@ -26,9 +26,9 @@ export function showAdminModeMenu(admin) {
     "§bthen automatically returned to your original location."
   );
 
-  form.button("§e← Back to Main");
+  form.button("§e[Back to Main]");
   for (var i = 0; i < onlinePlayers.length; i++) {
-    form.button("§3👁 §e" + onlinePlayers[i].name);
+    form.button("§3[Ver] §e" + onlinePlayers[i].name);
   }
 
   form.show(admin).then(function(res) {

@@ -15,18 +15,18 @@ export function showXrayMenu(admin) {
 
   if (logs.length === 0) {
     form.body("§aNo suspicious mining activity detected.");
-    form.button("§e← Back");
+    form.button("§e[Back]");
     form.show(admin).then(function() { showMainMenu(admin); }).catch(function() {});
     return;
   }
 
   form.body("§e" + logs.length + " §bsuspicious event(s). Select to view details.");
-  form.button("§e← Back to Main");
-  form.button("§c🗑 Clear All X-Ray Logs");
+  form.button("§e[Back to Main]");
+  form.button("§c[Clear] Clear All X-Ray Logs");
 
   for (var i = 0; i < logs.length; i++) {
     var l = logs[i];
-    form.button(l.threat + " §e" + l.player + " §6— §b" + l.count + " diamonds");
+    form.button(l.threat + " §e" + l.player + " §6- §b" + l.count + " diamonds");
   }
 
   form.show(admin).then(function(res) {
@@ -57,7 +57,7 @@ function showXrayDetail(admin, log) {
   new ActionFormData()
     .title("§b X-Ray Detail")
     .body(body)
-    .button("§e← Back")
+    .button("§e[Back]")
     .show(admin)
     .then(function() { showXrayMenu(admin); })
     .catch(function() {});

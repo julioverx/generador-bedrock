@@ -15,11 +15,11 @@ export function showAccessMenu(admin) {
   new ActionFormData()
     .title("§a§l Access Management")
     .body("§6Admin Log Access: " + mode + "\n§7Primary Admin: §e" + (cfg.primaryAdmin || "Not set"))
-    .button("§6🔄 Toggle Access Mode")
-    .button("§a✔ Grant Access")
-    .button("§c✘ Revoke Access")
-    .button("§b📋 View Current Admins")
-    .button("§e← Back")
+    .button("§6[Toggle] Access Mode")
+    .button("§a[+] Grant Access")
+    .button("§c[-] Revoke Access")
+    .button("§b[List] View Current Admins")
+    .button("§e[Back]")
     .show(admin)
     .then(function(res) {
       if (res.canceled) return;
@@ -51,7 +51,7 @@ function showGrantMenu(admin) {
     .title("§a Grant Access")
     .body("§eSelect an online player to grant access:");
 
-  form.button("§e← Back");
+  form.button("§e[Back]");
   if (online.length === 0) {
     form.button("§7No other players online.");
     form.show(admin).then(function(res) {
@@ -83,7 +83,7 @@ function showRevokeMenu(admin) {
     .title("§c Revoke Access")
     .body("§eSelect an admin to revoke access from:\n§7(Primary admin is protected and cannot be removed)");
 
-  form.button("§e← Back");
+  form.button("§e[Back]");
   if (admins.length === 0) {
     form.button("§7No admins in the access list.");
     form.show(admin).then(function(res) {
@@ -96,7 +96,7 @@ function showRevokeMenu(admin) {
   var revokeTargets = admins.filter(function(id) { return id !== cfg.primaryAdmin; });
 
   if (revokeTargets.length === 0) {
-    form.button("§7Only the primary admin is listed — cannot revoke.");
+    form.button("§7Only the primary admin is listed - cannot revoke.");
     form.show(admin).then(function(res) {
       if (res.selection === 0) showAccessMenu(admin);
     }).catch(function() {});
@@ -138,15 +138,15 @@ function showAdminList(admin) {
     for (var i = 0; i < admins.length; i++) {
       var id   = admins[i];
       var name = players[id] ? players[id].name : id;
-      var tag  = id === cfg.primaryAdmin ? " §6★Primary" : "";
-      body += "§a• §e" + name + tag + "\n";
+      var tag  = id === cfg.primaryAdmin ? " §6[Primary]" : "";
+      body += "§a- §e" + name + tag + "\n";
     }
   }
 
   new ActionFormData()
     .title("§b Admin Access List")
     .body(body)
-    .button("§e← Back")
+    .button("§e[Back]")
     .show(admin)
     .then(function() { showAccessMenu(admin); })
     .catch(function() {});

@@ -869,7 +869,7 @@ function processQuestReward(player, questName, emeralds = 10, xpLevel = 10) {
     const totalQuests = (player.getDynamicProperty("total_quests_completed") ?? 0) + 1;
     player.setDynamicProperty("total_quests_completed", totalQuests);
 
-    const eventTag = isDoubleEventActive() ? " §6🔥 [¡FESTIVAL DOBLE ACTIVADO!]" : "";
+    const eventTag = isDoubleEventActive() ? " §6[¡FESTIVAL DOBLE ACTIVADO!]" : "";
 
     world.sendMessage(`\n§a§l[MISIÓN COMPLETADA]§r${eventTag}\n§f${player.name} §7completó la Misión Diaria §e${questName} §7y recibió §a${finalEm} Esmeraldas §7y §b${finalXp} Niveles de XP!\n`);
 

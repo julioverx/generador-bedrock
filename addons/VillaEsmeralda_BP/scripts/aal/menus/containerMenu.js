@@ -14,14 +14,14 @@ export function showContainerMenu(admin) {
 
   if (logs.length === 0) {
     form.body("§aNo container interactions recorded.");
-    form.button("§e← Back");
+    form.button("§e[Back]");
     form.show(admin).then(function() { showMainMenu(admin); }).catch(function() {});
     return;
   }
 
   form.body("§e" + logs.length + " §dinteraction(s) logged. Select to view details.");
-  form.button("§e← Back to Main");
-  form.button("§c🗑 Clear All Container Logs");
+  form.button("§e[Back to Main]");
+  form.button("§c[Clear] Clear All Container Logs");
 
   for (var i = 0; i < logs.length; i++) {
     var l = logs[i];
@@ -58,7 +58,7 @@ function showContainerDetail(admin, log) {
   new ActionFormData()
     .title("§d Container Detail")
     .body(body)
-    .button("§e← Back")
+    .button("§e[Back]")
     .show(admin)
     .then(function() { showContainerMenu(admin); })
     .catch(function() {});

@@ -16,14 +16,14 @@ export function showPlayersMenu(admin) {
     .title("§6§l Player List")
     .body("§eAll players who have joined this world. §b(" + ids.length + " total)\n§aGreen = Online  §cRed = Offline");
 
-  form.button("§e← Back to Main Menu");
+  form.button("§e[Back to Main Menu]");
 
   if (ids.length === 0) {
     form.button("§eNo players recorded yet.");
   } else {
     for (var i = 0; i < ids.length; i++) {
       var r      = records[ids[i]];
-      var status = r.online ? "§a● §e" : "§c● §e";
+      var status = r.online ? "§a[ON] §e" : "§c[OFF] §e";
       form.button(status + (r.name || ids[i]));
     }
   }
@@ -71,13 +71,13 @@ function showPlayerStats(admin, id, rec) {
       body += inv ? fmtInventory(inv.container) : "§cCould not read.";
     } catch (_) { body += "§cCould not read inventory."; }
   } else {
-    body += "§ePlayer is offline — inventory unavailable.";
+    body += "§ePlayer is offline - inventory unavailable.";
   }
 
   new ActionFormData()
-    .title("§b📋 Stats: " + (rec.name || id))
+    .title("§b[Stats] " + (rec.name || id))
     .body(body)
-    .button("§e← Back to Player List")
+    .button("§e[Back to Player List]")
     .show(admin)
     .then(function() { showPlayersMenu(admin); })
     .catch(function() {});

@@ -31,7 +31,7 @@ export function showBannedItemsMenu(admin) {
       var nowOn   = !!values[i];
       config[def.key] = nowOn;
       if (wasOn !== nowOn) {
-        changed.push(def.label + " → " + (nowOn ? "RESTRICTED" : "Allowed"));
+        changed.push(def.label + " -> " + (nowOn ? "RESTRICTED" : "Allowed"));
       }
     }
 

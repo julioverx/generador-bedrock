@@ -15,19 +15,19 @@ export function showBlockLogsMenu(admin) {
 
   if (logs.length === 0) {
     form.body("§aNo block break events recorded in protected areas.");
-    form.button("§e← Back");
+    form.button("§e[Back]");
     form.show(admin).then(function() { showMainMenu(admin); }).catch(function() {});
     return;
   }
 
   form.body("§e" + logs.length + " §6block break event(s) logged in protected areas. Select for details.");
-  form.button("§e← Back to Main");
-  form.button("§c🗑 Clear All Block Logs");
+  form.button("§e[Back to Main]");
+  form.button("§c[Clear] Clear All Block Logs");
 
   for (var i = 0; i < logs.length; i++) {
     var l = logs[i];
     var blockName = l.block.replace("minecraft:", "");
-    form.button("§e🧱 " + blockName + " §6— §b" + l.player);
+    form.button("§e[Block] " + blockName + " §6- §b" + l.player);
   }
 
   form.show(admin).then(function(res) {
@@ -47,7 +47,7 @@ export function showBlockLogsMenu(admin) {
 
 function showBlockDetail(admin, log) {
   var body = "";
-  body += "§e§l🧱 Protected Block Destroyed\n\n";
+  body += "§e§l[Block] Protected Block Destroyed\n\n";
   body += "§6Player: §e"    + log.player  + "\n";
   body += "§6Block: §b"     + log.block   + "\n";
   if (log.coords) {
@@ -58,9 +58,9 @@ function showBlockDetail(admin, log) {
   body += "§6Time: §e"      + log.time    + "\n";
 
   new ActionFormData()
-    .title("§e🧱 Block Break Detail")
+    .title("§e[Block] Block Break Detail")
     .body(body)
-    .button("§e← Back")
+    .button("§e[Back]")
     .show(admin)
     .then(function() { showBlockLogsMenu(admin); })
     .catch(function() {});
