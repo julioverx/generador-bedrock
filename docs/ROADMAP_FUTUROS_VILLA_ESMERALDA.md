@@ -1,51 +1,68 @@
 # Roadmap de Futuros — Villa Esmeralda
 
-Lista oficial de ideas pendientes, descartadas y propuestas nuevas para el servidor **Villa Esmeralda** (PebbleHost 4GB Premium, BDS 1.26+).
+Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propuestas para **Villa Esmeralda** (PebbleHost 4GB Premium, BDS 1.26+).
 
 ---
 
-## 1. En Lista de Futuros (Pendientes de discutir con el grupo)
+## 1. Siguiente en Implementación (Aprobado — esperando canales/webhooks de Discord)
+
+- **Votaciones In-Game conectadas a Discord**
+  - Encuestas rápidas desde el Reloj (1 voto por jugador, cierre automático o manual).
+  - Publicación automática de la votación y resultados finales en `#votaciones`.
+- **Arquitectura Multi-Canal de Discord + Changelog del Mod**
+  - Separación de webhooks por propósito:
+    - `anuncios` -> `#anuncios` (próximos proyectos, grandes eventos, Carta de Fin de Año, changelog oficial del mod).
+    - `avisos` -> `#avisos-servidor` (Ministro del Reino, Encargos Urgentes, Retos Cooperativos, Airdrops, Boxeo, La Niebla).
+    - `votaciones` -> `#votaciones` (encuestas in-game y resultados).
+    - `staff` -> `#staff-logs` (AAL, ajustes de admin, Bóveda llena/sin configurar, Modo Prank).
+    - `#informacion` -> **100% manual** (para videos de YouTube, guías y comunicados de Julio).
+  - Envío rápido de recuento de cambios / *patch notes* desde scriptevent o botón admin hacia `#anuncios` o `#avisos-servidor`.
+
+---
+
+## 2. En Lista de Futuros (Pendientes de discutir con el grupo)
 
 - **Casa de Subastas y Tiendas con Esmeraldas**
-  - Publicar ítems desde el Reloj por un precio en Esmeraldas o trueque seguro sin estafas.
+  - Publicar ítems desde el Reloj por Esmeraldas o trueque seguro sin estafas.
   - Compra directa con entrega automática y registro en historial/Bóveda.
 - **Gremios / Clanes y Equipos**
   - Grupos de 2 a 4 jugadores con prefijo/color en el nombre.
-  - Chat privado del clan y tabla de clasificación de clanes (bloques, mobs, victorias de boxeo).
+  - Chat privado del clan y ranking de clanes (bloques, mobs, victorias de boxeo).
 - **Jefes Custom / Invasiones de Villa**
   - Jefes con nombre propio, barra de vida y fases de ataque (rayos, invocaciones).
   - Invocables en un altar comunitario con títulos y reliquias exclusivas.
+- **Tablón de Encargos / Bounties entre jugadores** *(movido desde propuestas)*
+  - Un jugador publica un pedido (ej. "necesito 3 stacks de cuarzo") dejando una recompensa en Esmeraldas retenida en el sistema hasta que otro jugador lo entregue.
 
 ---
 
-## 2. Descartados Permanentemente
+## 3. Descartados Permanentemente
 
 - **Tumbas / KeepInventory**
-  - *Motivo:* Se mantiene la dinámica survival clásica de perder los ítems al morir. Ya existe un addon externo si alguna vez cambiaran de opinión, pero no se integrará en Villa Esmeralda.
+  - *Motivo:* Se mantiene la dinámica survival clásica de perder los ítems al morir. Ya existe un addon externo, pero no se integrará en Villa Esmeralda.
 
 ---
 
-## 3. Banco de Nuevas Propuestas para el Futuro
+## 4. Pendientes de Decidir / Banco de Propuestas
 
-- **Tablón de Encargos / Bounties entre jugadores**
-  - Un jugador pide ayuda (ej. "necesito 3 stacks de cuarzo") ofreciendo una recompensa en Esmeraldas retenida en el sistema hasta que otro jugador lo entregue.
-- **Torneo de Pesca y Regata de Botes Cronometrada**
-  - Eventos rápidos sin perder ítems, con cronómetro en barra de acción y podio automático en Discord.
-- **Cápsula del Tiempo de Villa Esmeralda**
-  - Un cofre/bóveda donde cada jugador deja un recuerdo o libro firmado que se bloquea hasta la fecha acordada (ej. 31 de diciembre).
-- **Olimpiadas / Arena Spleef**
-  - Mini-juegos de ronda corta (Spleef de nieve, tiro al blanco con arco, parkour cronometrado) integrados al menú de eventos.
+*(Sin duplicar los eventos que ya viven en el Calendario Mensual: Torneo de Pesca, Cápsula del Tiempo y Olimpiadas.)*
+
+- **Spleef** *(integrable dentro de las Olimpiadas)*
+  - Arena sobre bloques de nieve: todos con pala, el objetivo es romper el suelo bajo los pies de los demás hasta ser el último en pie. Cero pérdida de ítems.
 - **Museo de Primeros Logros ("Primeros del Servidor")**
-  - Registro permanente del primer jugador en lograr cada hito (primer Wither, primera Elytra, primer 16/16 en Pasaporte, etc.).
-- **Votaciones In-Game conectadas a Discord**
-  - Encuestas rápidas desde el Reloj para decidir el evento del mes, premios o cambios de reglas con resultados publicados automáticamente en Discord.
+  - Registro histórico permanente de quién alcanzó por *primera vez* cada hito importante de la Villa (primer Dragón, primer Wither, primera Elytra, primer 16/16 en Pasaporte, primer Campeón de Boxeo, etc.) visible en el Escribano o en Discord.
 - **Clima / Estaciones Ambientales Mensuales**
-  - Rotación ligera de bonificaciones temáticas por mes (ej. mes de pesca, mes de minería, mes de granja) alineada al calendario anual.
+  - Rotación ligera de ambientación y un pequeño bono temático por mes (ej. mes de pesca, minería, cosecha o invierno) sin subir la dificultad ni molestar la jugabilidad.
 
 ---
 
-## 4. Sistemas Recién Implementados (Referencia Rápida)
+## 5. Sistemas Recién Implementados (Referencia Rápida)
 
 - **Airdrop: Cofre del Cielo (1 a la vez)** — `airdrop.js`
 - **Reto Cooperativo Global (48h Doble XP)** — `coopGoal.js`
 - **Pasaporte del Explorador (16 sellos + `[Explorador Real]`)** — `passport.js`
+- **Arena de Boxeo Oficial (1v1/2v2, Anunciador por round, marcador lateral, penalizaciones)** — `boxing.js`
+- **Eventos Festivos y Carta de Fin de Año de Julio** — `festivos.js`
+- **Sistema de Bromas (Modo Prank opt-in)** — `pranks.js`
+- **La Niebla rebalanceada (latido del Warden + darkness leve en Fase 3 + sin Creepers del cielo)** — `main.js`
+- **Ranking Oficial cada 6 horas + fuente Mojang limpia (0 emojis)** — `main.js`, `aal/`
