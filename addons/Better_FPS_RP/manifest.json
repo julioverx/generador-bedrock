@@ -1,0 +1,35 @@
+﻿{
+  "format_version": 2,
+  "header": {
+    "name": "BETTER FPS v1.9.1 (Agua y Fuego Vanilla)",
+    "description": "Better FPS (FPS Boost) parcheado para Villa Esmeralda: mantiene el boost de FPS restaurando el agua, la niebla y el fuego vanilla.",
+    "uuid": "295d959b-9c71-4e73-9056-76c00a63514c",
+    "version": [1, 9, 1],
+    "min_engine_version": [1, 21, 0]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "466da3e0-809e-4464-852a-b908e2a18e85",
+      "version": [1, 9, 1]
+    }
+  ],
+  "subpacks": [
+    {
+      "folder_name": "max_fps",
+      "name": "§cMax FPS §7- No Particles + Fast Grass",
+      "memory_tier": 0
+    },
+    {
+      "folder_name": "default",
+      "name": "§aDefault §7- Original Better FPS",
+      "memory_tier": 1
+    }
+  ],
+  "metadata": {
+    "authors": [
+      "CraftStudio",
+      "Villa Esmeralda (Patch 1.9.1)"
+    ]
+  }
+}

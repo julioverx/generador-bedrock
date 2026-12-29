@@ -6,11 +6,12 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $bpSrc = Join-Path $root 'addons\VillaEsmeralda_BP'
 $discordSrc = Join-Path $root 'addons\VillaEsmeralda_Discord_BP'
 $rpSrc = Join-Path $root 'addons\VillaEsmeralda_RP'
+$betterFpsSrc = Join-Path $root 'addons\Better_FPS_RP'
 $permSrc = Join-Path $root 'addons\pebblehost_config\permissions.json'
 $distDir = Join-Path $root 'dist'
 $excludedExts = @('.zip', '.mcaddon', '.mcpack')
 
-foreach ($req in @($bpSrc, $discordSrc, $rpSrc, $permSrc)) {
+foreach ($req in @($bpSrc, $discordSrc, $rpSrc, $betterFpsSrc, $permSrc)) {
     if (-not (Test-Path -LiteralPath $req)) {
         throw "Required source path missing: $req"
     }
@@ -119,7 +120,7 @@ $wrpJson = @'
   },
   {
     "pack_id": "295d959b-9c71-4e73-9056-76c00a63514c",
-    "version": [1, 9, 0]
+    "version": [1, 9, 1]
   },
   {
     "pack_id": "36dd24b2-1791-4331-966b-94f885294833",
@@ -142,6 +143,7 @@ try {
     Add-DirToZip $zFull $bpSrc 'behavior_packs/VillaEsmeralda_BP'
     Add-DirToZip $zFull $discordSrc 'behavior_packs/VillaEsmeralda_Discord_BP'
     Add-DirToZip $zFull $rpSrc 'resource_packs/VillaEsmeralda_RP'
+    Add-DirToZip $zFull $betterFpsSrc 'resource_packs/Better_FPS_RP'
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
         $zFull,
         $permSrc,
@@ -154,8 +156,18 @@ try {
     $zFull.Dispose()
 }
 
+# 4. Standalone Patched Better FPS Zip for PebbleHost (resource_packs/Better_FPS_RP + world_resource_packs.json)
+$betterFpsZipPath = Join-Path $distDir 'Better_FPS_Patched_PebbleHost.zip'
+$zBfps = New-ZipArchive $betterFpsZipPath
+try {
+    Add-DirToZip $zBfps $betterFpsSrc 'resource_packs/Better_FPS_RP'
+    Add-Utf8TextToZip $zBfps 'worlds/world/world_resource_packs.json' ($wrpJson.Trim() + "`n")
+} finally {
+    $zBfps.Dispose()
+}
+
 Write-Output "=== BUILD SUMMARY ==="
-foreach ($out in @($coreMcaddonPath, $bpOnlyZipPath, $fullZipPath)) {
+foreach ($out in @($coreMcaddonPath, $bpOnlyZipPath, $fullZipPath, $betterFpsZipPath)) {
     $item = Get-Item -LiteralPath $out
     $z = [System.IO.Compression.ZipFile]::OpenRead($out)
     try {
