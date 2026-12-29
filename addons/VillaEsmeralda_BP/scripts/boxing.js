@@ -1,4 +1,4 @@
-import { world, system, ItemStack } from "@minecraft/server";
+import { world, system, ItemStack, EnchantmentType } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { showFormSafely } from "./escribanoUi.js";
 
@@ -11,6 +11,7 @@ import { showFormSafely } from "./escribanoUi.js";
 
 const RING_KEY = "villa_boxing_ring";
 const SIGN_TAG = "villa_round_sign";
+const SIGN_LORE = "Anunciador Oficial - No Dropeable";
 const ROUND_SECONDS = 60;
 const REST_SECONDS = 15;
 const COUNTDOWN_SECONDS = 5;
@@ -20,6 +21,10 @@ let boxingCtx = null;
 let ringCache = null;
 let activeMatch = null;
 let signEntityId = null;
+let signIntervalId = null;
+let signStep = 0;
+let signRound = 1;
+let lastSignHeadIdx = -1;
 
 export function getBoxingRing() {
   if (ringCache !== undefined && ringCache !== null) return ringCache;
@@ -54,7 +59,71 @@ function getRingPartial() {
   return { redCorner: null, blueCorner: null, center: null, radius: 5, dim: "minecraft:overworld" };
 }
 
+function clearStandEquipment(stand) {
+  try {
+    const eq = stand.getComponent("minecraft:equippable");
+    if (!eq) return;
+    for (const slot of ["Head", "Chest", "Legs", "Feet", "Mainhand", "Offhand"]) {
+      try { eq.setEquipment(slot, undefined); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+function makeAnnouncerItem(typeId, dyeColor = null, glint = false) {
+  try {
+    const item = new ItemStack(typeId, 1);
+    try { item.setLore([SIGN_LORE]); } catch (e) {}
+    if (dyeColor) {
+      try {
+        const dye = item.getComponent("minecraft:dyeable");
+        if (dye) dye.color = dyeColor;
+      } catch (e) {}
+    }
+    if (glint) {
+      try {
+        const enc = item.getComponent("minecraft:enchantable");
+        if (enc) enc.addEnchantment({ type: new EnchantmentType("unbreaking"), level: 1 });
+      } catch (e) {}
+    }
+    return item;
+  } catch (e) {
+    return null;
+  }
+}
+
+function playAnnouncerPose(ent, roundNum, poseIdx) {
+  const pools = {
+    1: [
+      "animation.armor_stand.entertain_pose",
+      "animation.armor_stand.cancan_a_pose",
+      "animation.armor_stand.cancan_b_pose",
+      "animation.armor_stand.salute_pose"
+    ],
+    2: [
+      "animation.armor_stand.brandish_pose",
+      "animation.armor_stand.cancan_a_pose",
+      "animation.armor_stand.entertain_pose",
+      "animation.armor_stand.cancan_b_pose"
+    ],
+    3: [
+      "animation.armor_stand.hero_pose",
+      "animation.armor_stand.entertain_pose",
+      "animation.armor_stand.brandish_pose",
+      "animation.armor_stand.riposte_pose"
+    ]
+  };
+  const pool = pools[roundNum] || pools[1];
+  const pose = pool[poseIdx % pool.length];
+  try {
+    ent.playAnimation(pose, { blendOutTime: 0.15, stopExpression: "0" });
+  } catch (e) {}
+}
+
 function cleanupRoundSigns() {
+  if (signIntervalId !== null) {
+    try { system.clearRun(signIntervalId); } catch (e) {}
+    signIntervalId = null;
+  }
   try {
     const dimIds = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
     for (const dId of dimIds) {
@@ -62,6 +131,7 @@ function cleanupRoundSigns() {
         const dim = world.getDimension(dId);
         const stands = dim.getEntities({ tags: [SIGN_TAG] });
         for (const s of stands) {
+          clearStandEquipment(s);
           try { s.remove(); } catch (e) {}
         }
       } catch (e) {}
@@ -74,43 +144,144 @@ function spawnRoundSign(ring, roundNum) {
   cleanupRoundSigns();
   try {
     const dim = world.getDimension(ring.dim || "minecraft:overworld");
-    const r = (ring.radius || 5) + 0.6;
+    const r = (ring.radius || 5) + 0.65;
     const pos = { x: ring.center.x + r, y: ring.center.y, z: ring.center.z };
     const stand = dim.spawnEntity("minecraft:armor_stand", pos);
     stand.addTag(SIGN_TAG);
     stand.nameTag = roundNum === 3
-      ? "§4§l[ ROUND FINAL ]§r"
+      ? "§4§l=== [ ROUND FINAL ] ===§r\n§c¡Ultimo Aliento Activado!"
       : roundNum === 2
-        ? "§c§l[ ROUND 2 ]§r"
-        : "§6§l[ ROUND 1 ]§r";
-    try {
-      const eq = stand.getComponent("minecraft:equippable");
-      if (eq) {
-        eq.setEquipment("Mainhand", new ItemStack("minecraft:oak_sign", 1));
+        ? "§e§l=== [ ROUND 2 ] ===§r\n§6¡Sube la intensidad!"
+        : "§6§l=== [ ROUND 1 ] ===§r\n§aVilla Esmeralda Boxing";
+
+    const eq = stand.getComponent("minecraft:equippable");
+    if (eq) {
+      // Random Head: none / dragon_head / player_head (always varies from previous round)
+      const headPool = [null, "minecraft:dragon_head", "minecraft:player_head"];
+      let headIdx = Math.floor(Math.random() * headPool.length);
+      if (headIdx === lastSignHeadIdx) {
+        headIdx = (headIdx + 1 + Math.floor(Math.random() * (headPool.length - 1))) % headPool.length;
       }
-    } catch (e) {}
+      lastSignHeadIdx = headIdx;
+      const headId = headPool[headIdx];
+      if (headId) {
+        const headItem = makeAnnouncerItem(headId);
+        if (headItem) eq.setEquipment("Head", headItem);
+      }
+
+      // Full armor presets per round (randomized between 2 outfits per round)
+      const presetPick = Math.floor(Math.random() * 2);
+      let outfit;
+      if (roundNum === 1) {
+        outfit = presetPick === 0
+          ? {
+              chest: makeAnnouncerItem("minecraft:leather_chestplate", { red: 0.08, green: 0.78, blue: 0.36 }, false),
+              legs: makeAnnouncerItem("minecraft:leather_leggings", { red: 0.96, green: 0.78, blue: 0.14 }, false),
+              feet: makeAnnouncerItem("minecraft:leather_boots", { red: 0.08, green: 0.78, blue: 0.36 }, false),
+              main: makeAnnouncerItem("minecraft:bamboo_sign"),
+              off: makeAnnouncerItem("minecraft:emerald")
+            }
+          : {
+              chest: makeAnnouncerItem("minecraft:golden_chestplate", null, true),
+              legs: makeAnnouncerItem("minecraft:golden_leggings", null, true),
+              feet: makeAnnouncerItem("minecraft:golden_boots", null, true),
+              main: makeAnnouncerItem("minecraft:oak_sign"),
+              off: makeAnnouncerItem("minecraft:bell")
+            };
+      } else if (roundNum === 2) {
+        outfit = presetPick === 0
+          ? {
+              chest: makeAnnouncerItem("minecraft:leather_chestplate", { red: 0.98, green: 0.42, blue: 0.06 }, true),
+              legs: makeAnnouncerItem("minecraft:leather_leggings", { red: 0.88, green: 0.18, blue: 0.08 }, false),
+              feet: makeAnnouncerItem("minecraft:leather_boots", { red: 0.98, green: 0.78, blue: 0.12 }, true),
+              main: makeAnnouncerItem("minecraft:acacia_sign"),
+              off: makeAnnouncerItem("minecraft:lantern")
+            }
+          : {
+              chest: makeAnnouncerItem("minecraft:diamond_chestplate"),
+              legs: makeAnnouncerItem("minecraft:diamond_leggings"),
+              feet: makeAnnouncerItem("minecraft:diamond_boots"),
+              main: makeAnnouncerItem("minecraft:cherry_sign"),
+              off: makeAnnouncerItem("minecraft:blaze_rod")
+            };
+      } else {
+        outfit = presetPick === 0
+          ? {
+              chest: makeAnnouncerItem("minecraft:leather_chestplate", { red: 0.85, green: 0.06, blue: 0.12 }, true),
+              legs: makeAnnouncerItem("minecraft:leather_leggings", { red: 0.09, green: 0.08, blue: 0.11 }, true),
+              feet: makeAnnouncerItem("minecraft:leather_boots", { red: 0.85, green: 0.06, blue: 0.12 }, true),
+              main: makeAnnouncerItem("minecraft:crimson_sign"),
+              off: makeAnnouncerItem("minecraft:nether_star")
+            }
+          : {
+              chest: makeAnnouncerItem("minecraft:netherite_chestplate", null, true),
+              legs: makeAnnouncerItem("minecraft:netherite_leggings", null, true),
+              feet: makeAnnouncerItem("minecraft:netherite_boots", null, true),
+              main: makeAnnouncerItem("minecraft:crimson_sign"),
+              off: makeAnnouncerItem("minecraft:soul_lantern")
+            };
+      }
+
+      if (outfit.chest) try { eq.setEquipment("Chest", outfit.chest); } catch (e) {}
+      if (outfit.legs) try { eq.setEquipment("Legs", outfit.legs); } catch (e) {}
+      if (outfit.feet) try { eq.setEquipment("Feet", outfit.feet); } catch (e) {}
+      if (outfit.main) try { eq.setEquipment("Mainhand", outfit.main); } catch (e) {}
+      if (outfit.off) try { eq.setEquipment("Offhand", outfit.off); } catch (e) {}
+    }
+
     try { stand.addEffect("resistance", 600, { amplifier: 255, showParticles: false }); } catch (e) {}
+    try { stand.addEffect("fire_resistance", 600, { amplifier: 255, showParticles: false }); } catch (e) {}
     signEntityId = stand.id;
+    signStep = 0;
+    signRound = roundNum;
+    playAnnouncerPose(stand, roundNum, 0);
+    signIntervalId = system.runInterval(() => glideRoundSign(ring), 1);
   } catch (e) {}
 }
 
-function glideRoundSign(ring, tickCount) {
-  if (!signEntityId) return;
+function glideRoundSign(ring) {
+  if (!signEntityId || !activeMatch) {
+    cleanupRoundSigns();
+    return;
+  }
   try {
     const ent = world.getEntity(signEntityId);
-    if (!ent || !ent.isValid()) return;
-    const angle = (tickCount * 0.14) % (Math.PI * 2);
-    const r = (ring.radius || 5) + 0.6;
+    if (!ent || !ent.isValid()) {
+      cleanupRoundSigns();
+      return;
+    }
+    signStep++;
+    const r = (ring.radius || 5) + 0.65;
+    const angle = (signStep * 0.042) % (Math.PI * 2);
     const tx = ring.center.x + Math.cos(angle) * r;
     const tz = ring.center.z + Math.sin(angle) * r;
-    const ty = ring.center.y + 0.1;
+    const ty = ring.center.y + 0.08 + Math.sin(signStep * 0.25) * 0.08;
     ent.teleport(
       { x: tx, y: ty, z: tz },
-      { facingLocation: { x: ring.center.x, y: ring.center.y + 1, z: ring.center.z } }
+      {
+        facingLocation: {
+          x: ring.center.x + Math.cos(angle) * (r + 4),
+          y: ty + 1,
+          z: ring.center.z + Math.sin(angle) * (r + 4)
+        }
+      }
     );
-    try {
-      ent.dimension.spawnParticle("minecraft:totem_particle", { x: tx, y: ty + 2.1, z: tz });
-    } catch (e) {}
+    if (signStep % 18 === 0) {
+      playAnnouncerPose(ent, signRound, Math.floor(signStep / 18));
+    }
+    if (signStep % 3 === 0) {
+      try {
+        if (signRound === 1) {
+          ent.dimension.spawnParticle("minecraft:totem_particle", { x: tx, y: ty + 2.15, z: tz });
+        } else if (signRound === 2) {
+          ent.dimension.spawnParticle("minecraft:basic_flame_particle", { x: tx, y: ty + 1.2, z: tz });
+          ent.dimension.spawnParticle("minecraft:totem_particle", { x: tx, y: ty + 2.15, z: tz });
+        } else {
+          ent.dimension.spawnParticle("minecraft:lava_particle", { x: tx, y: ty + 1.5, z: tz });
+          ent.dimension.spawnParticle("minecraft:basic_flame_particle", { x: tx, y: ty + 2.15, z: tz });
+        }
+      } catch (e) {}
+    }
   } catch (e) {}
 }
 
@@ -527,6 +698,42 @@ export function initBoxing(ctx) {
   boxingCtx = ctx;
   system.runTimeout(() => cleanupRoundSigns(), 40);
 
+  world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    if (event.target?.hasTag(SIGN_TAG)) {
+      event.cancel = true;
+    }
+  });
+
+  world.afterEvents.entitySpawn.subscribe((event) => {
+    const ent = event.entity;
+    if (!ent || ent.typeId !== "minecraft:item") return;
+    try {
+      const stack = ent.getComponent("minecraft:item")?.itemStack;
+      const lore = stack?.getLore();
+      if (Array.isArray(lore) && lore.includes(SIGN_LORE)) {
+        ent.remove();
+      }
+    } catch (e) {}
+  });
+
+  world.afterEvents.entityHitEntity.subscribe((event) => {
+    const hit = event.hitEntity;
+    if (!hit || !hit.hasTag(SIGN_TAG)) return;
+    clearStandEquipment(hit);
+    if (event.damagingEntity && event.damagingEntity.typeId === "minecraft:player") {
+      try {
+        event.damagingEntity.sendMessage("§e[BOXEO] No puedes golpear ni robar al Anunciador Oficial.");
+      } catch (e) {}
+    }
+    if (activeMatch && (activeMatch.phase === "countdown" || activeMatch.phase === "rest")) {
+      system.run(() => {
+        if (activeMatch && (activeMatch.phase === "countdown" || activeMatch.phase === "rest")) {
+          spawnRoundSign(activeMatch.ring, activeMatch.round);
+        }
+      });
+    }
+  });
+
   world.afterEvents.playerLeave.subscribe((event) => {
     if (!activeMatch) return;
     const f = getFighterById(event.playerId);
@@ -611,7 +818,6 @@ export function initBoxing(ctx) {
       }
 
       if (m.phase === "countdown" || m.phase === "rest") {
-        glideRoundSign(ring, m.signTicks);
         for (const f of m.fighters) {
           if (f.ko) continue;
           const p = world.getEntity(f.id);
