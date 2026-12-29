@@ -18,6 +18,8 @@ import { openAdminBoxingMenu } from "./boxing.js";
 import { openAdminFestivosMenu } from "./festivos.js";
 import { openAdminAirdropMenu } from "./airdrop.js";
 import { openAdminCoopMenu } from "./coopGoal.js";
+import { openAdminVotingMenu } from "./voting.js";
+import { publishChangelogNow } from "./changelog.js";
 
 /**
  * Unified Master Admin Panel launched from the Clock (minecraft:clock).
@@ -45,6 +47,8 @@ export function openAdminMasterMenu(player, callbacks) {
     form.button("§b[Eventos Festivos (Admin)]", "textures/items/fireworks");
     form.button("§6[Airdrop / Cofre del Cielo]", "textures/items/compass_item");
     form.button("§a[Reto Cooperativo (Admin)]", "textures/items/emerald");
+    form.button("§d[Votaciones (Admin)]", "textures/items/book_writable");
+    form.button("§b[Publicar Changelog a Discord]", "textures/items/paper");
     form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
 
     form.show(player).then((res) => {
@@ -73,6 +77,11 @@ export function openAdminMasterMenu(player, callbacks) {
       } else if (res.selection === 10) {
         openAdminCoopMenu(player, callbacks, goBack);
       } else if (res.selection === 11) {
+        openAdminVotingMenu(player, callbacks, goBack);
+      } else if (res.selection === 12) {
+        publishChangelogNow(player, callbacks);
+        openAdminMasterMenu(player, callbacks);
+      } else if (res.selection === 13) {
         callbacks.openClockMainMenu(player);
       }
     }).catch(() => {});

@@ -71,11 +71,12 @@ try {
     $zCore.Dispose()
 }
 
-# 2. Fast Script-Only PebbleHost Update Zip (behavior_packs/VillaEsmeralda_BP/)
+# 2. Fast Script-Only PebbleHost Update Zip (VillaEsmeralda_BP + VillaEsmeralda_Discord_BP)
 $bpOnlyZipPath = Join-Path $distDir 'VillaEsmeralda_BP_Only.zip'
 $zBp = New-ZipArchive $bpOnlyZipPath
 try {
     Add-DirToZip $zBp $bpSrc 'behavior_packs/VillaEsmeralda_BP'
+    Add-DirToZip $zBp $discordSrc 'behavior_packs/VillaEsmeralda_Discord_BP'
 } finally {
     $zBp.Dispose()
 }

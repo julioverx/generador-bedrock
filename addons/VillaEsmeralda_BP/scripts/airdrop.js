@@ -286,7 +286,7 @@ export async function spawnAirdropNow(initiator = null, ctx = null) {
 
     if (useCtx && typeof useCtx.sendDiscordEvent === "function") {
       useCtx.sendDiscordEvent(
-        "public",
+        "avisos",
         "Airdrop: Cofre del Cielo Activo!",
         `Ha caido un **Cofre del Cielo** con botin raro en el Overworld.\nCoordenadas: **X:${placed.x}, Y:${placed.y}, Z:${placed.z}**\nTiempo disponible: **30 minutos**. El primero que lo abra se lo lleva!`,
         15844367
@@ -327,7 +327,7 @@ function handleClaim(player, block) {
   world.sendMessage(`§6[AIRDROP] §a${player.name} §fencontro y reclamo el §eCofre del Cielo§f en §7X:${cur.x} Y:${cur.y} Z:${cur.z}§f!`);
   if (airdropCtx && typeof airdropCtx.sendDiscordEvent === "function") {
     airdropCtx.sendDiscordEvent(
-      "public",
+      "avisos",
       "Airdrop Reclamado!",
       `**${player.name}** fue el primero en encontrar el **Cofre del Cielo** en **X:${cur.x}, Y:${cur.y}, Z:${cur.z}**!`,
       3066993

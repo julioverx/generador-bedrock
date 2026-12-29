@@ -37,6 +37,8 @@ import { openPranksMenu } from "./pranks.js";
 import { initAirdrop, spawnAirdropNow, getAirdropState, openAirdropStatusMenu } from "./airdrop.js";
 import { initCoopGoal, recordCoopProgress, openCoopGoalMenu } from "./coopGoal.js";
 import { initPassport, openPassportMenu } from "./passport.js";
+import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changelog.js";
+import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
 
 // Initialize unified modules once
 initAAL();
@@ -60,6 +62,9 @@ initCoopGoal({
 });
 initPassport({
   isPlayerIgnored,
+  sendDiscordEvent
+});
+initChangelog({
   sendDiscordEvent
 });
 
@@ -728,7 +733,7 @@ function setDoubleEvent(enabled) {
   } catch (e) {}
   if (active) {
     world.sendMessage(`\n§6§l===========================================§r\n§e§l[¡GRAN FESTIVAL DE LA VILLA ACTIVADO!]§r\n§f¡Se ha activado el evento de §eDOBLE ESMERALDAS Y DOBLE XP §fen todas las misiones y contratos!\n§6===========================================§r\n`);
-    sendDiscordEvent("public", "Gran Festival Doble XP Activado", "Todas las Misiones Diarias y Contratos entregan **DOBLE ESMERALDAS Y DOBLE XP**.", 15844367);
+    sendDiscordEvent("anuncios", "Gran Festival Doble XP Activado", "Todas las Misiones Diarias y Contratos entregan **DOBLE ESMERALDAS Y DOBLE XP**.", 15844367);
     for (const p of world.getAllPlayers()) {
       try {
         p.onScreenDisplay.setTitle("§6§l[DOBLE XP & ESMERALDAS]§r");
@@ -738,7 +743,7 @@ function setDoubleEvent(enabled) {
     }
   } else {
     world.sendMessage(`\n§e§l[FESTIVAL FINALIZADO]§r §7Las recompensas de misiones y contratos vuelven a la normalidad.\n`);
-    sendDiscordEvent("public", "Gran Festival Finalizado", "Las recompensas de misiones y contratos han vuelto a la normalidad.", 9807270);
+    sendDiscordEvent("avisos", "Gran Festival Finalizado", "Las recompensas de misiones y contratos han vuelto a la normalidad.", 9807270);
   }
 }
 
@@ -759,7 +764,7 @@ function setRedMoonEclipse(enabled) {
       startNieblaMusic();
       startNieblaStorm();
     }
-    sendDiscordEvent("public", "La Niebla Activada", "Una espesa niebla carmesi y tormenta envuelven el servidor. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
+    sendDiscordEvent("avisos", "La Niebla Activada", "Una espesa niebla carmesi y tormenta envuelven el servidor. Sobrevive para ganar **Esmeraldas extra y Doble XP**.", 15158332);
     for (const p of world.getAllPlayers()) {
       try {
         p.onScreenDisplay.setTitle("§c§l[LA NIEBLA]§r");
@@ -781,7 +786,7 @@ function setRedMoonEclipse(enabled) {
       clearRedMoonFog(p);
     }
     world.sendMessage(`\n§a§l[LA NIEBLA DISIPADA]§r §7El aire se despeja y La Niebla se ha retirado.\n`);
-    sendDiscordEvent("public", "La Niebla Disipada", "La niebla carmesi se ha retirado y la noche vuelve a la normalidad.", 3066993);
+    sendDiscordEvent("avisos", "La Niebla Disipada", "La niebla carmesi se ha retirado y la noche vuelve a la normalidad.", 3066993);
   }
 }
 
@@ -806,7 +811,7 @@ function setRedMoonFuria(enabled) {
       startNieblaStorm();
     }
     world.sendMessage(`\n§4§l[LA NIEBLA: FURIA MAXIMA]§r §c¡La tormenta se intensifica! Oleadas cada 16s, Velocidad II, Fuerza I y Resistencia I.\n`);
-    sendDiscordEvent("public", "La Niebla: Furia Maxima", "La niebla alcanza su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
+    sendDiscordEvent("avisos", "La Niebla: Furia Maxima", "La niebla alcanza su furia maxima. **+3 Esmeraldas y Doble XP** por baja.", 10038562);
     for (const p of world.getAllPlayers()) {
       try {
         p.playSound("ambient.weather.thunder", { volume: 1.0, pitch: 0.7 });
@@ -850,8 +855,8 @@ function getEscribanoContext() {
 function sendWeeklySummaryToDiscord() {
   try {
     const desc = buildWeeklySummaryDescription(getEscribanoContext());
-    sendDiscordEvent("public", "Resumen Semanal de Villa Esmeralda", desc, 3447003);
-    world.sendMessage("§b[MINISTRO] §fResumen semanal enviado al canal publico de Discord.");
+    sendDiscordEvent("avisos", "Resumen Semanal de Villa Esmeralda", desc, 3447003);
+    world.sendMessage("§b[MINISTRO] §fResumen semanal enviado al canal #avisos-servidor de Discord.");
   } catch (e) {}
 }
 
@@ -863,6 +868,10 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     }
     if (event.id === "villa:airdrop") {
       spawnAirdropNow(null, { getClaimAt, sendDiscordEvent });
+      return;
+    }
+    if (event.id === "villa:changelog") {
+      publishChangelogNow(null, { sendDiscordEvent });
       return;
     }
     if (event.id !== "villa:evento") return;
@@ -1220,7 +1229,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.runCommandAsync("give @s netherite_ingot 1");
           givePreEnchantedItem(attacker, "minecraft:netherite_boots", [{id:"protection",level:4},{id:"feather_falling",level:4},{id:"depth_strider",level:3},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§5Botas del Matadrakos§r");
           world.sendMessage(`\n§5§l[LOGRO DESBLOQUEADO]§r\n§f${attacker.name} §7ha derrotado al Ender Dragon y recibe las §5Botas del Matadrakos §7+ §eElytra §7+ §a64 Bloques de Esmeralda!\n`);
-          sendDiscordEvent("public", "Ender Dragon Derrotado", `**${attacker.name}** ha derrotado al Ender Dragon y desbloqueo el titulo **[Matadrakos]**!`, 10181046);
+          sendDiscordEvent("avisos", "Ender Dragon Derrotado", `**${attacker.name}** ha derrotado al Ender Dragon y desbloqueo el titulo **[Matadrakos]**!`, 10181046);
         } else {
           // Repeatable Boss Loop: 1 Netherite Ingot + 200L XP
           attacker.runCommandAsync("xp 200L @s");
@@ -1242,7 +1251,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.runCommandAsync("give @s netherite_ingot 1");
           givePreEnchantedItem(attacker, "minecraft:netherite_leggings", [{id:"protection",level:4},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§5Pantalones del Dios Wither§r");
           world.sendMessage(`\n§5§l[LOGRO DESBLOQUEADO]§r\n§f${attacker.name} §7ha derrotado al Wither Boss y recibe los §5Pantalones del Dios Wither §7+ §e1 Estrella del Nether Extra §7+ §a64 Bloques de Esmeralda!\n`);
-          sendDiscordEvent("public", "Wither Boss Derrotado", `**${attacker.name}** ha derrotado al Wither Boss y desbloqueo el titulo **[Dios Wither]**!`, 7419530);
+          sendDiscordEvent("avisos", "Wither Boss Derrotado", `**${attacker.name}** ha derrotado al Wither Boss y desbloqueo el titulo **[Dios Wither]**!`, 7419530);
         } else {
           // Repeatable Boss Loop: 1 Netherite Ingot + 200L XP
           attacker.runCommandAsync("xp 200L @s");
@@ -1264,7 +1273,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           givePreEnchantedItem(attacker, "minecraft:trident", [{id:"channeling",level:1},{id:"loyalty",level:3},{id:"impaling",level:5},{id:"unbreaking",level:3},{id:"mending",level:1}], "§bTridente de Poseidón§r");
           givePreEnchantedItem(attacker, "minecraft:netherite_helmet", [{id:"protection",level:4},{id:"respiration",level:3},{id:"aqua_affinity",level:1},{id:"thorns",level:3},{id:"unbreaking",level:3},{id:"mending",level:1}], "§bCasco del Rey Poseidón§r");
           world.sendMessage(`\n§b§l[LOGRO DESBLOQUEADO]§r\n§f${attacker.name} §7ha derrotado al Guardián Anciano y recibe el §bTridente de Poseidón §7+ §bCasco del Rey Poseidón §7+ §a64 Bloques de Esmeralda!\n`);
-          sendDiscordEvent("public", "Guardian Anciano Derrotado", `**${attacker.name}** ha derrotado al Guardian Anciano y desbloqueo el titulo **[Rey Poseidon]**!`, 3447003);
+          sendDiscordEvent("avisos", "Guardian Anciano Derrotado", `**${attacker.name}** ha derrotado al Guardian Anciano y desbloqueo el titulo **[Rey Poseidon]**!`, 3447003);
         } else {
           // Repeatable Boss Loop: 1 Netherite Ingot + 200L XP
           attacker.runCommandAsync("xp 200L @s");
@@ -3084,6 +3093,8 @@ function openClockMainMenu(player) {
     form.button("§b[Pasaporte del Explorador]", "textures/items/map_filled");
     form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
     form.button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item");
+    form.button(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable");
+    form.button("§b[Novedades del Servidor]", "textures/items/paper");
     form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
     if (isAdmin) {
       form.button("§6[Panel de Administracion]", "textures/items/nether_star");
@@ -3147,8 +3158,12 @@ function openClockMainMenu(player) {
       } else if (res.selection === 9) {
         openAirdropStatusMenu(player, back);
       } else if (res.selection === 10) {
+        openVotingPlayerMenu(player, back);
+      } else if (res.selection === 11) {
+        openChangelogMenu(player, back);
+      } else if (res.selection === 12) {
         openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 11) {
+      } else if (isAdmin && res.selection === 13) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});

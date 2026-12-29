@@ -619,7 +619,7 @@ function endMatch(winningTeam, reasonText) {
 
   if (boxingCtx && typeof boxingCtx.sendDiscordEvent === "function") {
     boxingCtx.sendDiscordEvent(
-      "public",
+      "anuncios",
       `Boxeo Oficial (${match.format}) - Ganador!`,
       `**${winnerNames}** (${winningTeam === "red" ? "Esquina Roja" : "Esquina Azul"}) vencio a **${loserNames}**.\nModo: **${modeName}** | Motivo: **${reasonText}**\nGolpes: Rojo **${match.redHits}** vs Azul **${match.blueHits}**`,
       winningTeam === "red" ? 15158332 : 3447003

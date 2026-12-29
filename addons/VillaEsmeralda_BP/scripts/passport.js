@@ -109,7 +109,7 @@ function awardStamp(player, stamp, stamps) {
     }
     if (passportCtx && typeof passportCtx.sendDiscordEvent === "function") {
       passportCtx.sendDiscordEvent(
-        "public",
+        "avisos",
         "Pasaporte Completado: Explorador Real!",
         `**${player.name}** consiguio los **16/16 sellos** del Pasaporte del Explorador y desbloqueo el titulo **[Explorador Real]**!`,
         3447003

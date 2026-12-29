@@ -998,7 +998,7 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
         }
         if (typeof ctx.sendDiscordEvent === "function") {
           ctx.sendDiscordEvent(
-            "public",
+            "avisos",
             "Encargo Urgente Entregado",
             `**${player.name}** entrego primero **${state.req.qty} ${state.req.label}** al Ministro del Reino y cobro **${payEm} Esmeraldas + ${payXp}L XP**!`,
             3066993

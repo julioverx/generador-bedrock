@@ -181,7 +181,7 @@ function collectEasterEgg(player, eggIdx, totalEggs) {
       world.sendMessage(`§6[PASCUA] §e${player.name} §fencontro TODOS los huevos (${totalEggs}/${totalEggs}) y gano el titulo §a[Cazador de Pascua]§f!`);
       if (festivosCtx && typeof festivosCtx.sendDiscordEvent === "function") {
         festivosCtx.sendDiscordEvent(
-          "public",
+          "avisos",
           "Gran Cazador de Pascua!",
           `**${player.name}** encontro los **${totalEggs} Huevos de Pascua** y desbloqueo **[Cazador de Pascua]**!`,
           15844367
@@ -483,7 +483,7 @@ export function openAdminFestivosMenu(admin, ctx, goBack) {
           world.sendMessage(`§6[FIN DE AÑO ${yr}] §f¡La Carta Anual ya esta disponible en tu Buzon Postal o en el Reloj!`);
           if (ctx && typeof ctx.sendDiscordEvent === "function") {
             ctx.sendDiscordEvent(
-              "public",
+              "anuncios",
               `Feliz Fin de Año ${yr} - Villa Esmeralda!`,
               `${NEWYEAR_LETTER_TEXT}\n\n*Abre tu **Buzon Postal** o **Reloj > Eventos Festivos** para ver tus estadisticas del año y reclamar tu recuerdo firmado + 16 cohetes.*`,
               15844367
@@ -527,7 +527,7 @@ function openAdminSantaMenu(admin, ctx, goBack) {
           setJsonProp(SANTA_KEY, { status: "open", eventName: name, participants: [], pairs: {} });
           world.sendMessage(`§d[AMIGO SECRETO] §fInscripciones abiertas para §e${name}§f! Apuntate en Reloj > Eventos Festivos.`);
           if (ctx && typeof ctx.sendDiscordEvent === "function") {
-            ctx.sendDiscordEvent("public", `Inscripciones Abiertas: ${name}`, "Apuntate dentro del juego en **Reloj > Eventos Festivos > Amigo Secreto**!", 15277667);
+            ctx.sendDiscordEvent("anuncios", `Inscripciones Abiertas: ${name}`, "Apuntate dentro del juego en **Reloj > Eventos Festivos > Amigo Secreto**!", 15277667);
           }
         }
         back();
@@ -557,7 +557,7 @@ function openAdminSantaMenu(admin, ctx, goBack) {
       setJsonProp(SANTA_KEY, s);
       world.sendMessage(`§6[AMIGO SECRETO] §a¡Sorteo secreto completado! §fRevisa a quien te toco en §eReloj > Eventos Festivos > Amigo Secreto§f (0 spoilers).`);
       if (ctx && typeof ctx.sendDiscordEvent === "function") {
-        ctx.sendDiscordEvent("public", `Sorteo Realizado: ${s.eventName}`, "Ya se repartieron los nombres en secreto! Entra a **Reloj > Eventos Festivos > Amigo Secreto** para ver tu persona asignada.", 15844367);
+        ctx.sendDiscordEvent("anuncios", `Sorteo Realizado: ${s.eventName}`, "Ya se repartieron los nombres en secreto! Entra a **Reloj > Eventos Festivos > Amigo Secreto** para ver tu persona asignada.", 15844367);
       }
       back();
     } else if (res.selection === 2) {
@@ -567,7 +567,7 @@ function openAdminSantaMenu(admin, ctx, goBack) {
       const lines = Object.entries(s.pairs).map(([g, r]) => `- **${g}** -> **${r}**`).join("\n") || "Sin parejas";
       world.sendMessage(`§6[GALA AMIGO SECRETO] §f¡Resultados de §e${s.eventName}§f revelados!\n` + Object.entries(s.pairs).map(([g, r]) => `  §e${g} §7-> §a${r}`).join("\n"));
       if (ctx && typeof ctx.sendDiscordEvent === "function") {
-        ctx.sendDiscordEvent("public", `Gala Final: ${s.eventName}`, lines, 3066993);
+        ctx.sendDiscordEvent("anuncios", `Gala Final: ${s.eventName}`, lines, 3066993);
       }
       back();
     } else if (res.selection === 3) {
@@ -638,7 +638,7 @@ function openAdminMonthBroadcastMenu(admin, ctx, goBack) {
       world.setDynamicProperty(ACTIVE_MONTH_PROP, `${ev.month} - ${ev.title}`);
       world.sendMessage(`\n§6§l[EVENTO DEL MES: ${ev.month.toUpperCase()}]§r\n§e${ev.title}\n§7${ev.desc}\n`);
       if (ctx && typeof ctx.sendDiscordEvent === "function") {
-        ctx.sendDiscordEvent("public", `Evento del Mes (${ev.month}): ${ev.title}`, ev.desc, 15844367);
+        ctx.sendDiscordEvent("anuncios", `Evento del Mes (${ev.month}): ${ev.title}`, ev.desc, 15844367);
       }
     }
     goBack();

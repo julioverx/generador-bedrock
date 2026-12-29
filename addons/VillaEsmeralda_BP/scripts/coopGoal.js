@@ -168,7 +168,7 @@ export function recordCoopProgress(player, category, amount = 1) {
       if (coopCtx && typeof coopCtx.sendDiscordEvent === "function") {
         const dcTop = top3.map(([n, v], i) => `${i + 1}. **${n}** (${v})`).join("\n");
         coopCtx.sendDiscordEvent(
-          "public",
+          "anuncios",
           `Reto Cooperativo Completado: ${goal.title}`,
           `Villa Esmeralda alcanzo **${goal.target.toLocaleString()} ${goal.unit}**!\nSe activan **48 horas de Doble XP y Esmeraldas**.\n\n**Top Colaboradores:**\n${dcTop}`,
           3066993
