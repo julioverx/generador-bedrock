@@ -4,7 +4,7 @@ import { showFormSafely } from "./escribanoUi.js";
 
 // ============================================================
 // VILLA ESMERALDA - ROCKOLA HIBRIDA & TOCADISCOS 3D
-// 11 custom OGG tracks from VillaEsmeralda_RP (v1.0.5):
+// 14 custom OGG tracks from VillaEsmeralda_RP (v1.0.6):
 // - Clock modes (Stereo is3D: false):
 //   * Solo para mi (self)
 //   * Modo Dispositivo (device - portable 25m following host)
@@ -26,7 +26,10 @@ export const VILLA_TRACKS = [
   { id: "villa.track_8", partyId: "villa.party_8", title: "LA W357, North Og, Blackstter - PA' MALANDRO", durationSec: 158 },
   { id: "villa.track_9", partyId: "villa.party_9", title: "SouCream & Mazzarri - Motopirueta", durationSec: 210 },
   { id: "villa.track_10", partyId: "villa.party_10", title: "Daddy Yankee & Randy - Salgo Pa' la Calle", durationSec: 268 },
-  { id: "villa.track_11", partyId: "villa.party_11", title: "Anuel AA - Odio Cuando Te Vas", durationSec: 150 }
+  { id: "villa.track_11", partyId: "villa.party_11", title: "Anuel AA - Odio Cuando Te Vas", durationSec: 150 },
+  { id: "villa.track_12", partyId: "villa.party_12", title: "Anuel AA - Rick Flair", durationSec: 237 },
+  { id: "villa.track_13", partyId: "villa.party_13", title: "Anuel AA - Vuelve", durationSec: 290 },
+  { id: "villa.track_14", partyId: "villa.party_14", title: "Rawayana, Jowell & Randy - Domingo Familiar", durationSec: 158 }
 ];
 
 const VOL_LEVELS = [

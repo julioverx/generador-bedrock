@@ -99,6 +99,33 @@
       "category": "record",
       "max_distance": 25.0,
       "sounds": [{ "name": "sounds/music/villa/track_11_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_12": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_12", "stream": true, "is3D": false }]
+    },
+    "villa.party_12": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_12_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_13": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_13", "stream": true, "is3D": false }]
+    },
+    "villa.party_13": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_13_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_14": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_14", "stream": true, "is3D": false }]
+    },
+    "villa.party_14": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_14_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
     }
   }
 }

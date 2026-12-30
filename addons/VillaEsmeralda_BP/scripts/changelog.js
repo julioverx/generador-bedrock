@@ -12,12 +12,11 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v2",
-  title: "Actualizacion Villa Esmeralda (Retos PvP Instantaneos, Tesoreria y Piedra Auto a Boveda!)",
+  id: "2026.12.30-v3",
+  title: "Actualizacion Villa Esmeralda (14 Canciones en Rockola + Duelo Amistoso sin Perder XP!)",
   lines: [
-    "Retos de Duelo PvP mejorados: ahora le abre una ventana instantanea al rival (60s para aceptar, 15 min de duelo) y registra retos, rechazos y expiraciones en #staff-log.",
-    "Nueva opcion en el Ministro del Reino: [Entregar Pago / Multa al Estado] para depositar multas, fianzas o donaciones directo a la Boveda con recibo oficial en Discord.",
-    "La Zona 3D de Boveda (A -> B) ahora usa exclusivamente Cofres (no barriles) y la piedra de la Prision se envia automaticamente a la Boveda al terminar condena (o con boton Admin)."
+    "3 canciones nuevas en la Rockola y Tocadiscos 3D (VillaEsmeralda_RP v1.0.6): Anuel AA - Rick Flair, Anuel AA - Vuelve y Rawayana, Jowell & Randy - Domingo Familiar.",
+    "Duelos Amistosos mejorados: ahora terminan por KO Tecnico a 2 corazones sin perder loot ni XP, con contador en vivo de 15 min y aviso Anti-RDM al finalizar."
   ]
 };
 
