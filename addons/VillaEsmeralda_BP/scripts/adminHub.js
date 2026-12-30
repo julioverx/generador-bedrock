@@ -20,7 +20,143 @@ import { openAdminAirdropMenu } from "./airdrop.js";
 import { openAdminCoopMenu } from "./coopGoal.js";
 import { openAdminVotingMenu } from "./voting.js";
 import { publishChangelogNow } from "./changelog.js";
-import { openAdminBossesMenu } from "./bosses.js";
+import { openAdminBossesMenu, getSavedAltar } from "./bosses.js";
+
+const PRISON_CHESTS_TP_PROP = "villa_admin_prison_chests_tp";
+const VAULT_TP_PROP = "villa_admin_vault_tp";
+const DEFAULT_PRISON_TP = { dimId: "minecraft:overworld", x: 1553.5, y: 69, z: -992.5 };
+
+function getSavedTpPoint(propKey) {
+  try {
+    const raw = world.getDynamicProperty(propKey);
+    if (!raw || typeof raw !== "string") return null;
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj.x !== "number" || typeof obj.y !== "number" || typeof obj.z !== "number") return null;
+    return obj;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveTpPointHere(admin, propKey, label) {
+  try {
+    if (!admin || !admin.isValid() || !canManageVip(admin)) return;
+    const loc = {
+      dimId: admin.dimension.id,
+      x: Number(admin.location.x.toFixed(1)),
+      y: Number(admin.location.y.toFixed(1)),
+      z: Number(admin.location.z.toFixed(1))
+    };
+    world.setDynamicProperty(propKey, JSON.stringify(loc));
+    admin.sendMessage(`§a[TP ADMIN] Punto de §e${label} §afijado en X:${loc.x}, Y:${loc.y}, Z:${loc.z}.`);
+    try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+  } catch (e) {}
+}
+
+function teleportAdminTo(admin, loc, label) {
+  try {
+    if (!admin || !admin.isValid() || !canManageVip(admin)) return false;
+    const dim = world.getDimension(loc.dimId || "minecraft:overworld");
+    admin.teleport({ x: loc.x, y: loc.y, z: loc.z }, { dimension: dim });
+    admin.sendMessage(`§b[TP ADMIN] Teletransportado a §e${label}§b (X:${loc.x}, Y:${loc.y}, Z:${loc.z}).`);
+    try { admin.playSound("mob.endermen.portal", { volume: 0.9, pitch: 1.1 }); } catch (e) {}
+    return true;
+  } catch (e) {
+    try { admin.sendMessage(`§c[TP ADMIN] No se pudo teletransportar a ${label}.`); } catch (_) {}
+    return false;
+  }
+}
+
+function tpAdminToVault(admin) {
+  const custom = getSavedTpPoint(VAULT_TP_PROP);
+  if (custom) {
+    teleportAdminTo(admin, custom, "Boveda");
+    return;
+  }
+  const chests = getVaultChests();
+  if (chests.length > 0) {
+    const c = chests[0];
+    teleportAdminTo(admin, { dimId: c.dim, x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5 }, "Boveda (Cofre #1)");
+    return;
+  }
+  admin.sendMessage("§c[TP ADMIN] No hay Boveda registrada. Registra un cofre o pulsa [Fijar TP Boveda Aqui].");
+}
+
+function tpAdminToPrisonChests(admin) {
+  const custom = getSavedTpPoint(PRISON_CHESTS_TP_PROP);
+  if (custom) {
+    teleportAdminTo(admin, custom, "Cofres de Prision");
+    return;
+  }
+  if (teleportAdminTo(admin, DEFAULT_PRISON_TP, "Prision (punto por defecto)")) {
+    admin.sendMessage("§7[TIP] Parate frente a los cofres de piedra y pulsa [Fijar TP Cofres Prision Aqui] para guardar el punto exacto.");
+  }
+}
+
+function openAdminQuickTpMenu(admin, callbacks) {
+  try {
+    if (!admin || !admin.isValid() || !canManageVip(admin)) return;
+    const vaultPt = getSavedTpPoint(VAULT_TP_PROP);
+    const chests = getVaultChests();
+    const prisonPt = getSavedTpPoint(PRISON_CHESTS_TP_PROP);
+    const altar = getSavedAltar();
+
+    const vaultLine = vaultPt
+      ? `§aX:${vaultPt.x}, Y:${vaultPt.y}, Z:${vaultPt.z}`
+      : chests.length > 0
+        ? `§eCofre #1 (X:${chests[0].x}, Y:${chests[0].y}, Z:${chests[0].z})`
+        : "§cSin fijar";
+    const prisonLine = prisonPt
+      ? `§aX:${prisonPt.x}, Y:${prisonPt.y}, Z:${prisonPt.z}`
+      : `§7Defecto (X:${DEFAULT_PRISON_TP.x}, Y:${DEFAULT_PRISON_TP.y}, Z:${DEFAULT_PRISON_TP.z})`;
+    const altarLine = altar
+      ? `§aX:${altar.x}, Y:${altar.y}, Z:${altar.z}`
+      : "§cSin fijar";
+
+    const form = new ActionFormData();
+    form.title("§b[TP RAPIDO ADMIN]§r");
+    form.body(
+      `§fSolo Administradores:\n\n` +
+      `§fBoveda: ${vaultLine}\n` +
+      `§fCofres de Prision: ${prisonLine}\n` +
+      `§fAltar de Jefes: ${altarLine}`
+    );
+
+    form.button("§e[TP a la Boveda]", "textures/items/gold_ingot");
+    form.button("§4[TP a Cofres de Prision]", "textures/items/iron_pickaxe");
+    form.button("§5[TP al Altar de Jefes]", "textures/items/nether_star");
+    form.button("§a[Fijar TP Boveda Aqui]", "textures/items/compass_item");
+    form.button("§6[Fijar TP Cofres Prision Aqui]", "textures/items/compass_item");
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    form.show(admin).then((res) => {
+      if (res.canceled || res.selection === undefined) return;
+      if (res.selection === 0) {
+        tpAdminToVault(admin);
+      } else if (res.selection === 1) {
+        tpAdminToPrisonChests(admin);
+      } else if (res.selection === 2) {
+        if (altar) {
+          teleportAdminTo(
+            admin,
+            { dimId: altar.dimId, x: altar.x + 0.5, y: altar.y + 1.5, z: altar.z + 0.5 },
+            "Altar de Jefes"
+          );
+        } else {
+          admin.sendMessage("§c[TP ADMIN] El Altar de Jefes aun no esta fijado.");
+        }
+      } else if (res.selection === 3) {
+        saveTpPointHere(admin, VAULT_TP_PROP, "Boveda");
+        openAdminQuickTpMenu(admin, callbacks);
+      } else if (res.selection === 4) {
+        saveTpPointHere(admin, PRISON_CHESTS_TP_PROP, "Cofres de Prision");
+        openAdminQuickTpMenu(admin, callbacks);
+      } else {
+        openAdminMasterMenu(admin, callbacks);
+      }
+    }).catch(() => {});
+  } catch (e) {}
+}
 
 /**
  * Unified Master Admin Panel launched from the Clock (minecraft:clock).
@@ -50,6 +186,7 @@ export function openAdminMasterMenu(player, callbacks) {
     form.button("§a[Reto Cooperativo (Admin)]", "textures/items/emerald");
     form.button("§d[Votaciones (Admin)]", "textures/items/book_writable");
     form.button("§4[Jefes Custom / Altar]", "textures/items/nether_star");
+    form.button("§b[TP Rapido (Boveda / Prision / Altar)]", "textures/items/ender_pearl");
     form.button("§b[Publicar Changelog a Discord]", "textures/items/paper");
     form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
 
@@ -83,9 +220,11 @@ export function openAdminMasterMenu(player, callbacks) {
       } else if (res.selection === 12) {
         openAdminBossesMenu(player, callbacks, goBack);
       } else if (res.selection === 13) {
+        openAdminQuickTpMenu(player, callbacks);
+      } else if (res.selection === 14) {
         publishChangelogNow(player, callbacks);
         openAdminMasterMenu(player, callbacks);
-      } else if (res.selection === 14) {
+      } else if (res.selection === 15) {
         callbacks.openClockMainMenu(player);
       }
     }).catch(() => {});
@@ -180,6 +319,8 @@ function openAdminPrisonMenu(player, callbacks) {
     form.title("§6[PRISION DE LA ISLA]§r");
     form.body("§fSelecciona un jugador conectado para asignar o retirar condena:");
 
+    form.button("§b[TP a Cofres de Prision]", "textures/items/ender_pearl");
+    form.button("§e[Fijar TP Cofres Prision Aqui]", "textures/items/compass_item");
     for (const p of players) {
       const jailed = Boolean(p.getDynamicProperty("jailed_active"));
       form.button(jailed ? `§c[PRESO] §f${p.name}` : `§f${p.name}`);
@@ -188,8 +329,13 @@ function openAdminPrisonMenu(player, callbacks) {
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
-      if (res.selection < players.length) {
-        openAdminPrisonPlayerMenu(player, players[res.selection], callbacks);
+      if (res.selection === 0) {
+        tpAdminToPrisonChests(player);
+      } else if (res.selection === 1) {
+        saveTpPointHere(player, PRISON_CHESTS_TP_PROP, "Cofres de Prision");
+        openAdminPrisonMenu(player, callbacks);
+      } else if (res.selection - 2 < players.length) {
+        openAdminPrisonPlayerMenu(player, players[res.selection - 2], callbacks);
       } else {
         openAdminMasterMenu(player, callbacks);
       }
@@ -531,6 +677,8 @@ function openAdminVaultMenu(admin, callbacks) {
       `§7Funciona en §acualquier parte del mundo §7(se carga 1s al depositar) y queda §eblindado solo para Admins§7.`
     );
 
+    form.button("§b[TP a la Boveda]", "textures/items/ender_pearl");
+    form.button("§e[Fijar TP Boveda Aqui]", "textures/items/compass_item");
     form.button("§a[+ Agregar Cofre que Miro]", "textures/items/emerald");
     for (let i = 0; i < chests.length; i++) {
       const c = chests[i];
@@ -541,6 +689,11 @@ function openAdminVaultMenu(admin, callbacks) {
     form.show(admin).then((res) => {
       if (res.canceled || res.selection === undefined) return;
       if (res.selection === 0) {
+        tpAdminToVault(admin);
+      } else if (res.selection === 1) {
+        saveTpPointHere(admin, VAULT_TP_PROP, "Boveda");
+        openAdminVaultMenu(admin, callbacks);
+      } else if (res.selection === 2) {
         const result = addVaultChestFromLook(admin);
         if (result.ok) {
           admin.sendMessage(`§a[BOVEDA] Cofre registrado en X:${result.loc.x}, Y:${result.loc.y}, Z:${result.loc.z}.`);
@@ -550,8 +703,8 @@ function openAdminVaultMenu(admin, callbacks) {
           try { admin.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
         }
         openAdminVaultMenu(admin, callbacks);
-      } else if (res.selection <= chests.length) {
-        const idx = res.selection - 1;
+      } else if (res.selection - 3 < chests.length) {
+        const idx = res.selection - 3;
         removeVaultChestAt(idx);
         admin.sendMessage(`§e[BOVEDA] Cofre #${idx + 1} quitado de la lista.`);
         openAdminVaultMenu(admin, callbacks);
