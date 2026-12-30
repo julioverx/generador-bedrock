@@ -12,7 +12,12 @@ import {
 import {
   getVaultChests,
   addVaultChestFromLook,
-  removeVaultChestAt
+  removeVaultChestAt,
+  getVaultZone,
+  getVaultCornerA,
+  setVaultCornerAFromPlayer,
+  setVaultCornerBFromPlayer,
+  clearVaultZone
 } from "./escribanoUi.js";
 import { openAdminBoxingMenu } from "./boxing.js";
 import { openAdminFestivosMenu } from "./festivos.js";
@@ -73,13 +78,27 @@ function tpAdminToVault(admin) {
     teleportAdminTo(admin, custom, "Boveda");
     return;
   }
+  const zone = getVaultZone();
+  if (zone) {
+    teleportAdminTo(
+      admin,
+      {
+        dimId: zone.dim,
+        x: Math.floor((zone.x1 + zone.x2) / 2) + 0.5,
+        y: zone.y1,
+        z: Math.floor((zone.z1 + zone.z2) / 2) + 0.5
+      },
+      "Zona de Boveda (centro)"
+    );
+    return;
+  }
   const chests = getVaultChests();
   if (chests.length > 0) {
     const c = chests[0];
     teleportAdminTo(admin, { dimId: c.dim, x: c.x + 0.5, y: c.y + 1, z: c.z + 0.5 }, "Boveda (Cofre #1)");
     return;
   }
-  admin.sendMessage("§c[TP ADMIN] No hay Boveda registrada. Registra un cofre o pulsa [Fijar TP Boveda Aqui].");
+  admin.sendMessage("§c[TP ADMIN] No hay Boveda registrada. Fija la Zona (A -> B), registra un cofre o pulsa [Fijar TP Boveda Aqui].");
 }
 
 function tpAdminToPrisonChests(admin) {
@@ -97,15 +116,18 @@ function openAdminQuickTpMenu(admin, callbacks) {
   try {
     if (!admin || !admin.isValid() || !canManageVip(admin)) return;
     const vaultPt = getSavedTpPoint(VAULT_TP_PROP);
+    const zone = getVaultZone();
     const chests = getVaultChests();
     const prisonPt = getSavedTpPoint(PRISON_CHESTS_TP_PROP);
     const altar = getSavedAltar();
 
     const vaultLine = vaultPt
       ? `§aX:${vaultPt.x}, Y:${vaultPt.y}, Z:${vaultPt.z}`
-      : chests.length > 0
-        ? `§eCofre #1 (X:${chests[0].x}, Y:${chests[0].y}, Z:${chests[0].z})`
-        : "§cSin fijar";
+      : zone
+        ? `§aZona A->B (${Math.floor((zone.x1 + zone.x2) / 2)}, ${zone.y1}, ${Math.floor((zone.z1 + zone.z2) / 2)})`
+        : chests.length > 0
+          ? `§eCofre #1 (X:${chests[0].x}, Y:${chests[0].y}, Z:${chests[0].z})`
+          : "§cSin fijar";
     const prisonLine = prisonPt
       ? `§aX:${prisonPt.x}, Y:${prisonPt.y}, Z:${prisonPt.z}`
       : `§7Defecto (X:${DEFAULT_PRISON_TP.x}, Y:${DEFAULT_PRISON_TP.y}, Z:${DEFAULT_PRISON_TP.z})`;
@@ -668,45 +690,102 @@ function openAdminVaultMenu(admin, callbacks) {
   try {
     if (!admin || !admin.isValid() || !canManageVip(admin)) return;
 
+    const zone = getVaultZone();
+    const cornerA = getVaultCornerA();
     const chests = getVaultChests();
+
+    let zoneLine = "§cSin Zona (A -> B)";
+    if (zone) {
+      const w = zone.x2 - zone.x1 + 1;
+      const h = zone.y2 - zone.y1 + 1;
+      const d = zone.z2 - zone.z1 + 1;
+      zoneLine = `§aX:${zone.x1}..${zone.x2}, Y:${zone.y1}..${zone.y2}, Z:${zone.z1}..${zone.z2} §7(${w}x${h}x${d})`;
+    }
+    const cornerLine = cornerA
+      ? `§eEsquina A pendiente: X:${cornerA.x}, Y:${cornerA.y}, Z:${cornerA.z}\n`
+      : "";
+
     const form = new ActionFormData();
     form.title("§6[BOVEDA DEL MINISTRO]§r");
     form.body(
-      `§fCofres/barriles registrados: §e${chests.length}/12\n\n` +
-      `§7Mira directamente a un Cofre, Cofre Doble o Barril (max 6 bloques) y pulsa §a[+ Agregar Cofre que Miro]§7.\n` +
-      `§7Funciona en §acualquier parte del mundo §7(se carga 1s al depositar) y queda §eblindado solo para Admins§7.`
+      `§fZona 3D (A -> B): ${zoneLine}\n` +
+      cornerLine +
+      `§fCofres manuales: §e${chests.length}/12\n\n` +
+      `§7Auto-Filtro: deja §e1 bloque de muestra §7dentro de cada cofre en la Zona A -> B y el Ministro ordenara solo (sin tolvas).\n` +
+      `§7Todo lo que coloques dentro queda §eblindado solo para Admins§7.`
     );
 
+    const actions = [];
     form.button("§b[TP a la Boveda]", "textures/items/ender_pearl");
+    actions.push({ type: "tp" });
     form.button("§e[Fijar TP Boveda Aqui]", "textures/items/compass_item");
-    form.button("§a[+ Agregar Cofre que Miro]", "textures/items/emerald");
+    actions.push({ type: "set_tp" });
+    form.button("§a[Fijar Esquina A (Aqui)]", "textures/items/compass_item");
+    actions.push({ type: "corner_a" });
+    form.button("§a[Fijar Esquina B (Aqui)]", "textures/items/compass_item");
+    actions.push({ type: "corner_b" });
+    if (zone) {
+      form.button("§c[Borrar Zona de Boveda]", "textures/blocks/barrier");
+      actions.push({ type: "clear_zone" });
+    }
+    form.button("§e[+ Agregar Cofre Manual (Opcional)]", "textures/items/emerald");
+    actions.push({ type: "add_manual" });
     for (let i = 0; i < chests.length; i++) {
       const c = chests[i];
       form.button(`§e[Cofre #${i + 1}] §7(${c.x}, ${c.y}, ${c.z}) [Quitar]`, "textures/items/paper");
+      actions.push({ type: "del_manual", idx: i });
     }
     form.button("§7[Volver]", "textures/items/arrow");
+    actions.push({ type: "back" });
 
     form.show(admin).then((res) => {
       if (res.canceled || res.selection === undefined) return;
-      if (res.selection === 0) {
+      const act = actions[res.selection];
+      if (!act) return;
+
+      if (act.type === "tp") {
         tpAdminToVault(admin);
-      } else if (res.selection === 1) {
+      } else if (act.type === "set_tp") {
         saveTpPointHere(admin, VAULT_TP_PROP, "Boveda");
         openAdminVaultMenu(admin, callbacks);
-      } else if (res.selection === 2) {
+      } else if (act.type === "corner_a") {
+        const r = setVaultCornerAFromPlayer(admin);
+        if (r.ok) {
+          admin.sendMessage(`§a[BOVEDA] Esquina A fijada en X:${r.loc.x}, Y:${r.loc.y}, Z:${r.loc.z}. Ahora ve a la esquina opuesta y pulsa [Fijar Esquina B (Aqui)].`);
+          try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+        } else {
+          admin.sendMessage(`§c[BOVEDA] ${r.reason}`);
+        }
+        openAdminVaultMenu(admin, callbacks);
+      } else if (act.type === "corner_b") {
+        const r = setVaultCornerBFromPlayer(admin);
+        if (r.ok) {
+          admin.sendMessage(
+            `§a[BOVEDA] Zona 3D guardada (${r.dims})! Cofres/barriles detectados ahora: §e${r.containerCount}§a. Todos los que pongas dentro quedaran protegidos y con Auto-Filtro.`
+          );
+          try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.3 }); } catch (e) {}
+        } else {
+          admin.sendMessage(`§c[BOVEDA] ${r.reason}`);
+          try { admin.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
+        }
+        openAdminVaultMenu(admin, callbacks);
+      } else if (act.type === "clear_zone") {
+        clearVaultZone();
+        admin.sendMessage("§e[BOVEDA] Zona de Boveda (A -> B) borrada.");
+        openAdminVaultMenu(admin, callbacks);
+      } else if (act.type === "add_manual") {
         const result = addVaultChestFromLook(admin);
         if (result.ok) {
-          admin.sendMessage(`§a[BOVEDA] Cofre registrado en X:${result.loc.x}, Y:${result.loc.y}, Z:${result.loc.z}.`);
+          admin.sendMessage(`§a[BOVEDA] Cofre manual registrado en X:${result.loc.x}, Y:${result.loc.y}, Z:${result.loc.z}.`);
           try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
         } else {
           admin.sendMessage(`§c[BOVEDA] ${result.reason}`);
           try { admin.playSound("random.fizz", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
         }
         openAdminVaultMenu(admin, callbacks);
-      } else if (res.selection - 3 < chests.length) {
-        const idx = res.selection - 3;
-        removeVaultChestAt(idx);
-        admin.sendMessage(`§e[BOVEDA] Cofre #${idx + 1} quitado de la lista.`);
+      } else if (act.type === "del_manual") {
+        removeVaultChestAt(act.idx);
+        admin.sendMessage(`§e[BOVEDA] Cofre #${act.idx + 1} quitado de la lista.`);
         openAdminVaultMenu(admin, callbacks);
       } else {
         openAdminMasterMenu(admin, callbacks);

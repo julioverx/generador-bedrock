@@ -167,7 +167,165 @@ export function getUrgentRequestState() {
 
 const VAULT_CHESTS_KEY = "ministro_vault_chests";
 const MAX_VAULT_CHESTS = 12;
+const VAULT_ZONE_KEY = "ministro_vault_zone";
+const VAULT_CORNER_A_KEY = "ministro_vault_corner_a";
+const MAX_ZONE_XZ = 32;
+const MAX_ZONE_Y = 16;
+const MAX_ZONE_VOLUME = 16384;
+const VAULT_CONTAINER_TYPES = new Set([
+  "minecraft:chest",
+  "minecraft:trapped_chest",
+  "minecraft:barrel"
+]);
+
 let vaultChestsCache = null;
+let vaultZoneCache = undefined;
+
+export function getVaultZone() {
+  if (vaultZoneCache !== undefined) return vaultZoneCache;
+  try {
+    const raw = world.getDynamicProperty(VAULT_ZONE_KEY);
+    if (!raw || typeof raw !== "string") {
+      vaultZoneCache = null;
+      return null;
+    }
+    const z = JSON.parse(raw);
+    if (
+      !z ||
+      typeof z.dim !== "string" ||
+      typeof z.x1 !== "number" ||
+      typeof z.y1 !== "number" ||
+      typeof z.z1 !== "number" ||
+      typeof z.x2 !== "number" ||
+      typeof z.y2 !== "number" ||
+      typeof z.z2 !== "number"
+    ) {
+      vaultZoneCache = null;
+      return null;
+    }
+    vaultZoneCache = z;
+    return z;
+  } catch (e) {
+    vaultZoneCache = null;
+    return null;
+  }
+}
+
+export function getVaultCornerA() {
+  try {
+    const raw = world.getDynamicProperty(VAULT_CORNER_A_KEY);
+    if (!raw || typeof raw !== "string") return null;
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj.x !== "number" || typeof obj.y !== "number" || typeof obj.z !== "number") return null;
+    return obj;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function setVaultCornerAFromPlayer(player) {
+  try {
+    if (!player || !player.isValid()) return { ok: false, reason: "Jugador invalido." };
+    const loc = {
+      dim: player.dimension.id,
+      x: Math.floor(player.location.x),
+      y: Math.floor(player.location.y),
+      z: Math.floor(player.location.z)
+    };
+    world.setDynamicProperty(VAULT_CORNER_A_KEY, JSON.stringify(loc));
+    return { ok: true, loc };
+  } catch (e) {
+    return { ok: false, reason: "No se pudo guardar Esquina A." };
+  }
+}
+
+function scanZoneContainers(dim, zone) {
+  const found = [];
+  for (let x = zone.x1; x <= zone.x2; x++) {
+    for (let z = zone.z1; z <= zone.z2; z++) {
+      for (let y = zone.y1; y <= zone.y2; y++) {
+        try {
+          const blk = dim.getBlock({ x, y, z });
+          if (!blk || !VAULT_CONTAINER_TYPES.has(blk.typeId)) continue;
+          const container = blk.getComponent("minecraft:inventory")?.container;
+          if (!container) continue;
+          found.push({ container });
+        } catch (e) {
+          // Chunk unloaded or inaccessible
+        }
+      }
+    }
+  }
+  return found;
+}
+
+export function setVaultCornerBFromPlayer(player) {
+  try {
+    if (!player || !player.isValid()) return { ok: false, reason: "Jugador invalido." };
+    const cornerA = getVaultCornerA();
+    if (!cornerA) {
+      return { ok: false, reason: "Primero marca la [Esquina A] en la otra punta de tu Boveda." };
+    }
+    const dimId = player.dimension.id;
+    if (cornerA.dim !== dimId) {
+      return { ok: false, reason: "Esquina A y Esquina B deben estar en la misma dimension." };
+    }
+    const bx = Math.floor(player.location.x);
+    const by = Math.floor(player.location.y);
+    const bz = Math.floor(player.location.z);
+
+    const x1 = Math.min(cornerA.x, bx);
+    const x2 = Math.max(cornerA.x, bx);
+    const y1 = Math.min(cornerA.y, by);
+    const y2 = Math.max(cornerA.y, by);
+    const z1 = Math.min(cornerA.z, bz);
+    const z2 = Math.max(cornerA.z, bz);
+
+    const width = x2 - x1 + 1;
+    const height = y2 - y1 + 1;
+    const depth = z2 - z1 + 1;
+    if (width > MAX_ZONE_XZ || depth > MAX_ZONE_XZ) {
+      return { ok: false, reason: `Zona demasiado ancha (${width}x${depth}). Maximo ${MAX_ZONE_XZ}x${MAX_ZONE_XZ}.` };
+    }
+    if (height > MAX_ZONE_Y) {
+      return { ok: false, reason: `Zona demasiado alta (${height} bloques). Maximo ${MAX_ZONE_Y}.` };
+    }
+    if (width * height * depth > MAX_ZONE_VOLUME) {
+      return { ok: false, reason: `Volumen excesivo (${width * height * depth}). Maximo ${MAX_ZONE_VOLUME} bloques.` };
+    }
+
+    const zone = { dim: dimId, x1, y1, z1, x2, y2, z2 };
+    world.setDynamicProperty(VAULT_ZONE_KEY, JSON.stringify(zone));
+    world.setDynamicProperty(VAULT_CORNER_A_KEY, undefined);
+    vaultZoneCache = zone;
+
+    const containers = scanZoneContainers(player.dimension, zone);
+    return { ok: true, zone, containerCount: containers.length, dims: `${width}x${height}x${depth}` };
+  } catch (e) {
+    return { ok: false, reason: "No se pudo guardar la Zona de Boveda." };
+  }
+}
+
+export function clearVaultZone() {
+  try {
+    world.setDynamicProperty(VAULT_ZONE_KEY, undefined);
+    world.setDynamicProperty(VAULT_CORNER_A_KEY, undefined);
+    vaultZoneCache = null;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function isInVaultZone(dimId, bx, by, bz) {
+  const zone = getVaultZone();
+  if (!zone || zone.dim !== dimId) return false;
+  return (
+    bx >= zone.x1 && bx <= zone.x2 &&
+    by >= zone.y1 && by <= zone.y2 &&
+    bz >= zone.z1 && bz <= zone.z2
+  );
+}
 
 export function getVaultChests() {
   if (Array.isArray(vaultChestsCache)) return vaultChestsCache;
@@ -197,10 +355,11 @@ function saveVaultChests(list) {
 }
 
 /**
- * Returns true if the block is a registered Boveda del Ministro chest/barrel
- * (or the paired half of a double chest at the same Y).
+ * Returns true if the block is inside the 3D Vault Zone (A -> B)
+ * OR is a registered Boveda del Ministro chest/barrel (or its double-chest half).
  */
 export function isVaultChestAt(dimId, bx, by, bz, blockTypeId = "") {
+  if (isInVaultZone(dimId, bx, by, bz)) return true;
   const list = getVaultChests();
   if (list.length === 0) return false;
   const checkDouble = !blockTypeId || blockTypeId === "minecraft:chest" || blockTypeId === "minecraft:trapped_chest";
@@ -254,11 +413,64 @@ export function removeVaultChestAt(index) {
   }
 }
 
-export function depositToVault(typeId, qty) {
-  const list = getVaultChests();
-  if (list.length === 0) {
-    return { deposited: 0, overflow: qty, chestsCount: 0 };
+function containerHasItemType(container, typeId) {
+  try {
+    for (let i = 0; i < container.size; i++) {
+      const item = container.getItem(i);
+      if (item && item.typeId === typeId) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function insertIntoContainer(container, typeId, remaining) {
+  let rem = remaining;
+  try {
+    while (rem > 0) {
+      const take = Math.min(64, rem);
+      const leftover = container.addItem(new ItemStack(typeId, take));
+      const inserted = take - (leftover ? leftover.amount : 0);
+      if (inserted <= 0) break;
+      rem -= inserted;
+    }
+  } catch (e) {}
+  return rem;
+}
+
+function depositIntoZoneLoaded(zone, typeId, qty) {
+  let remaining = qty;
+  let usedFilter = false;
+  let containers = [];
+  try {
+    const dim = world.getDimension(zone.dim);
+    containers = scanZoneContainers(dim, zone);
+  } catch (e) {
+    return { deposited: 0, overflow: qty, chestsCount: 0, usedFilter: false };
   }
+
+  // Pass 1 (Auto-Filter): prioritize containers that already contain a sample of this item
+  for (const entry of containers) {
+    if (remaining <= 0) break;
+    if (!containerHasItemType(entry.container, typeId)) continue;
+    const nextRem = insertIntoContainer(entry.container, typeId, remaining);
+    if (nextRem < remaining) {
+      usedFilter = true;
+      remaining = nextRem;
+    }
+  }
+
+  // Pass 2 (Fallback): place remainder in any container with free space
+  if (remaining > 0) {
+    for (const entry of containers) {
+      if (remaining <= 0) break;
+      remaining = insertIntoContainer(entry.container, typeId, remaining);
+    }
+  }
+
+  return { deposited: qty - remaining, overflow: remaining, chestsCount: containers.length, usedFilter };
+}
+
+function depositIntoManualLoaded(list, typeId, qty) {
   let remaining = qty;
   for (const entry of list) {
     if (remaining <= 0) break;
@@ -267,28 +479,46 @@ export function depositToVault(typeId, qty) {
       const block = dim.getBlock({ x: entry.x, y: entry.y, z: entry.z });
       const container = block?.getComponent("minecraft:inventory")?.container;
       if (!container) continue;
-      while (remaining > 0) {
-        const take = Math.min(64, remaining);
-        const leftover = container.addItem(new ItemStack(typeId, take));
-        const inserted = take - (leftover ? leftover.amount : 0);
-        if (inserted <= 0) break; // Chest full
-        remaining -= inserted;
-      }
-    } catch (e) {
-      // Chunk unloaded or block inaccessible - try next chest
-    }
+      remaining = insertIntoContainer(container, typeId, remaining);
+    } catch (e) {}
   }
   return { deposited: qty - remaining, overflow: remaining, chestsCount: list.length };
 }
 
+export function depositToVault(typeId, qty) {
+  const zone = getVaultZone();
+  const list = getVaultChests();
+  if (!zone && list.length === 0) {
+    return { deposited: 0, overflow: qty, chestsCount: 0, usedFilter: false };
+  }
+  let remaining = qty;
+  let usedFilter = false;
+  let chestsCount = 0;
+
+  if (zone) {
+    const zRes = depositIntoZoneLoaded(zone, typeId, remaining);
+    remaining = zRes.overflow;
+    chestsCount += zRes.chestsCount;
+    usedFilter = usedFilter || zRes.usedFilter;
+  }
+  if (remaining > 0 && list.length > 0) {
+    const mRes = depositIntoManualLoaded(list, typeId, remaining);
+    remaining = mRes.overflow;
+    chestsCount += mRes.chestsCount;
+  }
+  return { deposited: qty - remaining, overflow: remaining, chestsCount, usedFilter };
+}
+
 /**
- * Deposits Urgent Request materials anywhere in the world, briefly creating
- * a temporary tickingarea (<1s) if the Bank chests are currently unloaded.
+ * Deposits Urgent Request materials anywhere in the world (3D Vault Zone
+ * with 2-pass sample-item auto-filter, plus optional manual chests), briefly
+ * creating a temporary tickingarea (<1s) if the Bank is currently unloaded.
  */
 export async function depositToVaultAsync(typeId, qty) {
+  const zone = getVaultZone();
   const list = getVaultChests();
-  if (list.length === 0) {
-    return { deposited: 0, overflow: qty, chestsCount: 0, remoteLoaded: false };
+  if (!zone && list.length === 0) {
+    return { deposited: 0, overflow: qty, chestsCount: 0, usedFilter: false, remoteLoaded: false };
   }
 
   // Fast path: already loaded
@@ -298,41 +528,28 @@ export async function depositToVaultAsync(typeId, qty) {
   }
 
   let remaining = fast.overflow;
-  const seenAreas = new Set();
-  const areas = [];
-  for (const entry of list) {
-    const key = `${entry.dim}:${Math.floor(entry.x / 32)}:${Math.floor(entry.z / 32)}`;
-    if (!seenAreas.has(key)) {
-      seenAreas.add(key);
-      areas.push(entry);
-    }
-  }
+  let usedFilter = fast.usedFilter;
+  let chestsCount = fast.chestsCount;
+  let remoteLoaded = false;
 
-  for (const area of areas) {
-    if (remaining <= 0) break;
+  // 1. Remote-load Vault Zone (A -> B) if needed
+  if (zone && remaining > 0) {
     let dim = null;
     try {
-      dim = world.getDimension(area.dim);
+      dim = world.getDimension(zone.dim);
+      remoteLoaded = true;
       await dim.runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
-      await dim.runCommandAsync(`tickingarea add circle ${area.x} ${area.y} ${area.z} 2 villa_vault_tmp`).catch(() => {});
+      await dim
+        .runCommandAsync(
+          `tickingarea add ${zone.x1} ${zone.y1} ${zone.z1} ${zone.x2} ${zone.y2} ${zone.z2} villa_vault_tmp`
+        )
+        .catch(() => {});
       await new Promise((resolve) => system.runTimeout(resolve, 15));
 
-      for (const entry of list) {
-        if (remaining <= 0) break;
-        if (entry.dim !== area.dim) continue;
-        try {
-          const block = dim.getBlock({ x: entry.x, y: entry.y, z: entry.z });
-          const container = block?.getComponent("minecraft:inventory")?.container;
-          if (!container) continue;
-          while (remaining > 0) {
-            const take = Math.min(64, remaining);
-            const leftover = container.addItem(new ItemStack(typeId, take));
-            const inserted = take - (leftover ? leftover.amount : 0);
-            if (inserted <= 0) break;
-            remaining -= inserted;
-          }
-        } catch (e) {}
-      }
+      const zRes = depositIntoZoneLoaded(zone, typeId, remaining);
+      remaining = zRes.overflow;
+      chestsCount = Math.max(chestsCount, zRes.chestsCount);
+      usedFilter = usedFilter || zRes.usedFilter;
     } catch (e) {
     } finally {
       if (dim) {
@@ -341,7 +558,43 @@ export async function depositToVaultAsync(typeId, qty) {
     }
   }
 
-  return { deposited: qty - remaining, overflow: remaining, chestsCount: list.length, remoteLoaded: true };
+  // 2. Remote-load manual chests if remainder persists
+  if (list.length > 0 && remaining > 0) {
+    const seenAreas = new Set();
+    const areas = [];
+    for (const entry of list) {
+      const key = `${entry.dim}:${Math.floor(entry.x / 32)}:${Math.floor(entry.z / 32)}`;
+      if (!seenAreas.has(key)) {
+        seenAreas.add(key);
+        areas.push(entry);
+      }
+    }
+
+    for (const area of areas) {
+      if (remaining <= 0) break;
+      let dim = null;
+      try {
+        dim = world.getDimension(area.dim);
+        remoteLoaded = true;
+        await dim.runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
+        await dim
+          .runCommandAsync(`tickingarea add circle ${area.x} ${area.y} ${area.z} 2 villa_vault_tmp`)
+          .catch(() => {});
+        await new Promise((resolve) => system.runTimeout(resolve, 15));
+
+        const subset = list.filter((e) => e.dim === area.dim);
+        const mRes = depositIntoManualLoaded(subset, typeId, remaining);
+        remaining = mRes.overflow;
+      } catch (e) {
+      } finally {
+        if (dim) {
+          dim.runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
+        }
+      }
+    }
+  }
+
+  return { deposited: qty - remaining, overflow: remaining, chestsCount, usedFilter, remoteLoaded };
 }
 
 export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {

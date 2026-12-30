@@ -29,7 +29,8 @@ import {
   toggleAfkEscribano,
   checkAndAnnounceUrgentRequest,
   buildWeeklySummaryDescription,
-  isVaultChestAt
+  isVaultChestAt,
+  isInVaultZone
 } from "./escribanoUi.js";
 import { initBoxing, isBoxingActive } from "./boxing.js";
 import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
@@ -3479,6 +3480,12 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
     const bx = Math.floor(block.location.x);
     const by = Math.floor(block.location.y);
     const bz = Math.floor(block.location.z);
+
+    if (!isClaimAdmin(player) && (isInVaultZone(dimId, bx, by, bz) || (block.typeId === "minecraft:hopper" && isInVaultZone(dimId, bx, by + 1, bz)))) {
+      try { block.setPermutation(BlockPermutation.resolve("minecraft:air")); } catch (e) {}
+      player.sendMessage("§c[BOVEDA DEL ESTADO] Solo los Administradores pueden construir en la Zona de Boveda.");
+      return;
+    }
 
     // Block unauthorized placement inside existing claims (native 1.13.0 compatible)
     const claimHere = getClaimAt(dimId, bx, bz);
