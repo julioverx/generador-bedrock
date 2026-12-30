@@ -41,6 +41,7 @@ import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changel
 import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
 import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu } from "./duels.js";
 import { initMusic, openMusicMenu, handleJukeboxClockInteract, isClockSuppressed } from "./music.js";
+import { initBosses, handleBossAltarInteract, isBossActive, openBossesInfoMenu } from "./bosses.js";
 
 // Initialize unified modules once
 initAAL();
@@ -75,6 +76,14 @@ initDuels({
   isBoxingActive
 });
 initMusic();
+initBosses({
+  givePreEnchantedItem,
+  giveEnchantedBookItem,
+  incrementScore,
+  checkMilestones,
+  sendDiscordEvent,
+  isBoxingActive
+});
 
 // Clean up any leftover temporary tickingareas from an interrupted restart
 system.runTimeout(() => {
@@ -2006,26 +2015,47 @@ system.runInterval(() => {
 
       const head = equippable?.getEquipment("Head");
       const chest = equippable?.getEquipment("Chest");
+      const legs = equippable?.getEquipment("Legs");
       const feet = equippable?.getEquipment("Feet");
 
       const headName = head?.nameTag ?? "";
       const chestName = chest?.nameTag ?? "";
+      const legsName = legs?.nameTag ?? "";
       const feetName = feet?.nameTag ?? "";
 
-      // --- WEAPONS / TOOLS PASSIVE BUFFS (AUTHENTIC WEEKLY CONTRACT RELICS ONLY!) ---
+      // --- WEAPONS / TOOLS PASSIVE BUFFS (AUTHENTIC WEEKLY CONTRACT & BOSS RELICS ONLY!) ---
       if (isAuthenticMythicRelic(player, mainHand)) {
         if (mainHand?.typeId === "minecraft:netherite_sword") {
           player.addEffect("strength", 40, { amplifier: 1, showParticles: false });
+          if (mainHandName.includes("Carmesi")) {
+            player.addEffect("fire_resistance", 40, { amplifier: 0, showParticles: false });
+          }
+        }
+        if (mainHand?.typeId === "minecraft:mace") {
+          player.addEffect("strength", 40, { amplifier: 1, showParticles: false });
+          player.addEffect("jump_boost", 40, { amplifier: 1, showParticles: false });
         }
         if (mainHand?.typeId === "minecraft:netherite_pickaxe" || mainHand?.typeId === "minecraft:netherite_hoe" || mainHand?.typeId === "minecraft:netherite_axe") {
           player.addEffect("haste", 40, { amplifier: 1, showParticles: false });
         }
       }
 
-      // --- ARMOR PASSIVE BUFFS (AUTHENTIC WEEKLY CONTRACT RELICS ONLY!) ---
-      // Pechera Mítica Divina -> Resistencia II
-      if (isAuthenticMythicRelic(player, chest) && chestName.includes("Mítica") && (chestName.includes("Pechera") || chestName.includes("Guerra"))) {
-        player.addEffect("resistance", 40, { amplifier: 1, showParticles: false });
+      // --- ARMOR PASSIVE BUFFS (AUTHENTIC WEEKLY CONTRACT & BOSS RELICS ONLY!) ---
+      // Pechera Mítica Divina / Imperial -> Resistencia II (+ Regen I para Imperial)
+      if (isAuthenticMythicRelic(player, chest)) {
+        if (chestName.includes("Mítica") && (chestName.includes("Pechera") || chestName.includes("Guerra"))) {
+          player.addEffect("resistance", 40, { amplifier: 1, showParticles: false });
+        } else if (chestName.includes("Imperial")) {
+          player.addEffect("resistance", 40, { amplifier: 1, showParticles: false });
+          player.addEffect("regeneration", 40, { amplifier: 0, showParticles: false });
+        }
+      }
+
+      // Polainas Miticas del Abismo -> Velocidad I + Resistencia I + Inmune a Oscuridad
+      if (isAuthenticMythicRelic(player, legs) && legsName.includes("Abismo")) {
+        player.addEffect("speed", 40, { amplifier: 0, showParticles: false });
+        player.addEffect("resistance", 40, { amplifier: 0, showParticles: false });
+        try { player.removeEffect("darkness"); } catch (e) {}
       }
 
       // Botas Míticas Divinas -> Velocidad II + Regeneración I
@@ -2059,8 +2089,8 @@ system.runInterval(() => {
           player.runCommandAsync(`effect @e[family=monster,r=40] resistance 3 0 true`);
         }
 
-        // Red Actionbar Status Banner right above hotbar (do not overwrite Boxing HUD)
-        if (!isBoxingActive()) {
+        // Red Actionbar Status Banner right above hotbar (do not overwrite Boxing or Boss HUD)
+        if (!isBoxingActive() && !isBossActive()) {
           try {
             const actionText = isStage3
               ? "§4§l[TORMENTA FINAL] §c¡LLUVIA DE MONSTRUOS! §e(+4 Em + Doble XP)"
@@ -2489,10 +2519,19 @@ system.runInterval(() => {
           rankingTitle = "§a[Cazador de Pascua]§r ";
         } else if (equippedTitle === "explorador_real" && player.hasTag("tag_explorador_real")) {
           rankingTitle = "§b[Explorador Real]§r ";
+        } else if (equippedTitle === "cazador_carmesi" && player.hasTag("tag_cazador_carmesi")) {
+          rankingTitle = "§4[Cazador Carmesi]§r ";
+        } else if (equippedTitle === "verdugo_abismo" && player.hasTag("tag_verdugo_abismo")) {
+          rankingTitle = "§5[Verdugo del Abismo]§r ";
+        } else if (equippedTitle === "verdugo_imperial" && player.hasTag("tag_verdugo_imperial")) {
+          rankingTitle = "§a[Verdugo Imperial]§r ";
         } else if (!equippedTitle) {
           // Fallback to highest unlocked title hierarchy
           if (player.hasTag("tag_asesino_serie") && mobs >= 1000) rankingTitle = "§6[Asesino en Serie]§r ";
           else if (titleInfo) rankingTitle = titleInfo.title;
+          else if (player.hasTag("tag_verdugo_imperial")) rankingTitle = "§a[Verdugo Imperial]§r ";
+          else if (player.hasTag("tag_verdugo_abismo")) rankingTitle = "§5[Verdugo del Abismo]§r ";
+          else if (player.hasTag("tag_cazador_carmesi")) rankingTitle = "§4[Cazador Carmesi]§r ";
           else if (player.hasTag("tag_contratista_real")) rankingTitle = "§c[Contratista Real]§r ";
           else if (player.hasTag("tag_lider_granjero")) rankingTitle = "§a[Líder Granjero]§r ";
           else if (player.hasTag("tag_rey_poseidon")) rankingTitle = "§b[Rey Poseidon]§r ";
@@ -3037,6 +3076,15 @@ function openTitleMenu(player) {
     if (player.hasTag("tag_explorador_real")) {
       availableTitles.push({ id: "explorador_real", name: "§b[Explorador Real]§r" });
     }
+    if (player.hasTag("tag_cazador_carmesi")) {
+      availableTitles.push({ id: "cazador_carmesi", name: "§4[Cazador Carmesi]§r" });
+    }
+    if (player.hasTag("tag_verdugo_abismo")) {
+      availableTitles.push({ id: "verdugo_abismo", name: "§5[Verdugo del Abismo]§r" });
+    }
+    if (player.hasTag("tag_verdugo_imperial")) {
+      availableTitles.push({ id: "verdugo_imperial", name: "§a[Verdugo Imperial]§r" });
+    }
 
     const form = new ActionFormData();
     form.title("§6[SELECTOR DE TITULOS]§r");
@@ -3152,6 +3200,7 @@ function openClockMainMenu(player) {
     form.button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item");
     form.button(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword");
     form.button("§d[Rockola / Musica]", "textures/items/record_cat");
+    form.button(isBossActive() ? "§4[ALTAR DE JEFES: ACTIVO!]" : "§5[Altar de Jefes (Trilogia)]", "textures/items/nether_star");
     form.button(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable");
     form.button("§b[Novedades del Servidor]", "textures/items/paper");
     form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
@@ -3221,12 +3270,14 @@ function openClockMainMenu(player) {
       } else if (res.selection === 11) {
         openMusicMenu(player, isAdmin, back);
       } else if (res.selection === 12) {
-        openVotingPlayerMenu(player, back);
+        openBossesInfoMenu(player, back);
       } else if (res.selection === 13) {
-        openChangelogMenu(player, back);
+        openVotingPlayerMenu(player, back);
       } else if (res.selection === 14) {
+        openChangelogMenu(player, back);
+      } else if (res.selection === 15) {
         openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 15) {
+      } else if (isAdmin && res.selection === 16) {
         openAdminMasterMenu(player, adminCallbacks);
       }
     }).catch(() => {});
@@ -3563,6 +3614,10 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       if (handleJukeboxClockInteract(event, canManageVip(player), canOperate)) {
         return;
       }
+    }
+
+    if (handleBossAltarInteract(event, canManageVip(player))) {
+      return;
     }
 
     const claim = getClaimAt(dimId, bx, bz);

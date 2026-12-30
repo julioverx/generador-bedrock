@@ -1,6 +1,7 @@
 import { world, system, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { showFormSafely } from "./escribanoUi.js";
+import { suppressClockMenu } from "./music.js";
 
 // ============================================================
 // VILLA ESMERALDA - EVENTOS FESTIVOS & CALENDARIO ANUAL
@@ -123,8 +124,14 @@ function spawnCelebration(player) {
   } catch (e) {}
 }
 
+const festivosInteractCooldown = new Map();
+
 export function initFestivos(ctx) {
   festivosCtx = ctx;
+
+  world.afterEvents.playerLeave.subscribe((event) => {
+    festivosInteractCooldown.delete(event.playerId);
+  });
 
   world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
     try {
@@ -141,6 +148,12 @@ export function initFestivos(ctx) {
         const eggIdx = eggs.findIndex((e) => e.x === bx && e.y === by && e.z === bz && e.dim === dimId);
         if (eggIdx !== -1) {
           event.cancel = true;
+          suppressClockMenu(player.id, 15);
+          const nowTick = system.currentTick;
+          if (event.isFirstEvent === false || nowTick - (festivosInteractCooldown.get(player.id) || 0) < 15) {
+            return;
+          }
+          festivosInteractCooldown.set(player.id, nowTick);
           system.run(() => collectEasterEgg(player, eggIdx, eggs.length));
           return;
         }
@@ -152,6 +165,12 @@ export function initFestivos(ctx) {
         const myBox = boxes[player.name];
         if (myBox && myBox.x === bx && myBox.y === by && myBox.z === bz && myBox.dim === dimId) {
           event.cancel = true;
+          suppressClockMenu(player.id, 15);
+          const nowTick = system.currentTick;
+          if (event.isFirstEvent === false || nowTick - (festivosInteractCooldown.get(player.id) || 0) < 15) {
+            return;
+          }
+          festivosInteractCooldown.set(player.id, nowTick);
           system.run(() => openNewYearLetter(player, ctx, null));
         }
       }

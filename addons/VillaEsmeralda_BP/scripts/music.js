@@ -47,8 +47,10 @@ const jukeboxSessions = new Map();
 // Per-player audio generation counters prevent stale 2-tick playsound after stop/skip
 const clockAudioGen = new Map();
 const partyAudioGen = new Map();
-// playerId -> tick until which clock itemUse menu should be suppressed (after touching a jukebox)
+// playerId -> tick until which clock itemUse menu should be suppressed (after touching a jukebox/mailbox/altar)
 const suppressClockUntilTick = new Map();
+// playerId -> tick of last jukebox interaction (prevents duplicate ActionFormData popups)
+const jukeboxInteractCooldown = new Map();
 
 function formatDuration(sec) {
   const s = Math.max(0, Math.floor(sec));
@@ -107,6 +109,13 @@ function distSq3D(a, b) {
   const dy = a.y - b.y;
   const dz = a.z - b.z;
   return dx * dx + dy * dy + dz * dz;
+}
+
+export function suppressClockMenu(playerId, ticks = 15) {
+  suppressClockUntilTick.set(
+    playerId,
+    Math.max(suppressClockUntilTick.get(playerId) || 0, system.currentTick + ticks)
+  );
 }
 
 export function isClockSuppressed(playerId) {
@@ -512,8 +521,14 @@ export function handleJukeboxClockInteract(event, isAdmin, canOperate = true) {
     if (!block || !player || !itemStack) return false;
     if (block.typeId !== "minecraft:jukebox" || itemStack.typeId !== "minecraft:clock") return false;
 
-    suppressClockUntilTick.set(player.id, system.currentTick + 5);
+    suppressClockMenu(player.id, 15);
     event.cancel = true;
+
+    const nowTick = system.currentTick;
+    if (event.isFirstEvent === false || nowTick - (jukeboxInteractCooldown.get(player.id) || 0) < 15) {
+      return true;
+    }
+    jukeboxInteractCooldown.set(player.id, nowTick);
 
     const dimId = player.dimension.id;
     const x = Math.floor(block.location.x);
@@ -537,6 +552,7 @@ export function initMusic() {
   world.afterEvents.playerLeave.subscribe((event) => {
     const pid = event.playerId;
     suppressClockUntilTick.delete(pid);
+    jukeboxInteractCooldown.delete(pid);
     clockAudioGen.delete(pid);
     partyAudioGen.delete(pid);
 

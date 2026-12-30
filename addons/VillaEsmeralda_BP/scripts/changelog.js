@@ -12,12 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v7",
-  title: "Actualizacion Villa Esmeralda (Tocadiscos 3D + Audio Hibrido!)",
+  id: "2026.12.29-v8",
+  title: "Actualizacion Villa Esmeralda (Trilogia de Jefes Custom + Reliquias Miticas!)",
   lines: [
-    "Nuevo Tocadiscos 3D (Modo Fiesta en Casa): toca cualquier Tocadiscos con el Reloj para poner musica con proximidad 3D suave (25 bloques) y sincronizada al segundo exacto.",
-    "Audio Hibrido (VillaEsmeralda_RP v1.0.4): el Reloj mantiene Estereo 64k (Solo, Modo Dispositivo portatil 25m y Global Admin) y el Tocadiscos usa Mono 3D ligero.",
-    "El Tocadiscos muestra particulas musicales mientras suena y se apaga automaticamente si lo rompen o lo detienes."
+    "Nueva Trilogia de Jefes Custom en el Altar: El Caballero Carmesi (N1), El Guardian del Abismo (N2) y El Emperador Esmeralda (N3).",
+    "Incluye nuevas Reliquias Miticas para el MVP (#1 dano): Espada Carmesi, Polainas del Abismo, Mazo del Emperador y Pechera Imperial, mas titulos permanentes.",
+    "Cero destruccion de bloques (efecto de Mazo), botin justo por % de dano, cooldown de 7 dias reales y podio automatico en #anuncios.",
+    "Corregidas las ventanas duplicadas al interactuar con el Buzon Postal (atril) y el Tocadiscos 3D."
   ]
 };
 

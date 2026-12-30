@@ -28,21 +28,6 @@ Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propu
 - **Gremios / Clanes y Equipos**
   - Grupos de 2 a 4 jugadores con prefijo/color en el nombre.
   - Chat privado del clan y ranking de clanes (bloques, mobs, victorias de boxeo).
-- **Jefes Custom / Invasiones de Villa (Trilogía Progresiva — borrador listo para hablar con el grupo)**
-  - **Altar permanente:** 1 `lodestone` (Piedra Imán) en el centro + 4 pedestales a 3 bloques (Norte, Sur, Este y Oeste). Sin marcos, ni mesa de crafteo, ni tirar ítems al suelo.
-  - **Nivel 1 — *El Caballero Carmesí* (`wither_skeleton` con armadura de Netherite + `fire_resistance`, inmune al sol y al fuego):**
-    - Pedestales: **4 Bloques de Hierro**. Encima del Altar: **1 bloque de Hojas (`*_leaves`)**. Inventario: **16 Bloques de Esmeralda**.
-    - Llave de activación: prender la hoja con **Mechero (`flint_and_steel`)** -> la hoja arde en llamas mágicas, caen 4 rayos en los pedestales y estallido de Mazo.
-  - **Nivel 2 — *El Guardián del Abismo* (`ravager` corrupto — evita zombificación en el Overworld):**
-    - Pedestales: **4 Bloques de Obsidiana Llorosa (`crying_obsidian`)**. Inventario: **32 Bloques de Esmeralda**.
-    - Llave de activación: tocar el Altar con **1 Fragmento de Amatista (`amethyst_shard`)** -> sonido cristalino + latidos crecientes del Warden + pulso de `darkness` + escudo con guardianes + estallido de Mazo.
-  - **Nivel 3 — *El Emperador Esmeralda* (Jefe Final — `evoker` supremo, estilo *Aether*):**
-    - Pedestales: **2 Bloques de Diamante** (N/S) + **2 Bloques de Oro** (E/O). Encima del Altar: **1 Bloque de Netherite**. Inventario: **64 Bloques de Esmeralda**.
-    - Llave de activación: tocar el Altar/Netherite con **1 Cubo de Agua (`water_bucket`)** -> el agua **se intercepta y se absorbe al instante** (`event.cancel = true`, cero agua derramada en la arena; el cubo queda vacío con vapor y partículas), rayos en oro y diamante, pilar verde de tótem al cielo y estallido de Mazo.
-  - **Mecánicas acordadas:**
-    - **Cero destrucción de bloques:** los ataques usan el efecto visual/sonoro del **Mazo** (`smash_ground` + empuje radial) para dispersar partículas del suelo sin romper la arena.
-    - **Cooldown global de 1 semana real (7 días):** cualquier jugador puede invocarlo en el Altar (y Admin también puede invocarlo manualmente para eventos).
-    - **Botín justo (anti-robo):** recompensa según daño aportado, bono MVP y anuncio del podio con % de daño en `#anuncios`.
 - **Tablón de Encargos / Bounties entre jugadores** *(movido desde propuestas)*
   - Un jugador publica un pedido (ej. "necesito 3 stacks de cuarzo") dejando una recompensa en Esmeraldas retenida en el sistema hasta que otro jugador lo entregue.
 
@@ -70,6 +55,7 @@ Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propu
 
 ## 5. Sistemas Recién Implementados (Referencia Rápida)
 
+- **Trilogía de Jefes Custom del Altar + Reliquias Míticas** — `bosses.js` (ver [GUIA_RUINAS_Y_JEFES_VILLA_ESMERALDA.md](GUIA_RUINAS_Y_JEFES_VILLA_ESMERALDA.md))
 - **Airdrop: Cofre del Cielo (1 a la vez)** — `airdrop.js`
 - **Reto Cooperativo Global (48h Doble XP)** — `coopGoal.js`
 - **Pasaporte del Explorador (16 sellos + `[Explorador Real]`)** — `passport.js`
