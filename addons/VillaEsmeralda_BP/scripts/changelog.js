@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v1",
-  title: "Actualizacion Villa Esmeralda (11 Canciones en Rockola + Zona 3D de Boveda!)",
+  id: "2026.12.30-v2",
+  title: "Actualizacion Villa Esmeralda (Retos PvP Instantaneos, Tesoreria y Piedra Auto a Boveda!)",
   lines: [
-    "5 canciones nuevas en la Rockola y Tocadiscos 3D (VillaEsmeralda_RP v1.0.5): Mala Fe - La Vaca, LA W357 - PA' MALANDRO, SouCream & Mazzarri - Motopirueta, Daddy Yankee & Randy - Salgo Pa' la Calle y Anuel AA - Odio Cuando Te Vas.",
-    "Nueva Zona de Boveda 3D (A -> B) con proteccion total y Auto-Filtro de 2 pasadas por bloque de muestra (sin tolvas ni lag).",
-    "Nuevo menu TP Rapido Admin para ir directo a Boveda, Cofres de Prision y Altar de Jefes."
+    "Retos de Duelo PvP mejorados: ahora le abre una ventana instantanea al rival (60s para aceptar, 15 min de duelo) y registra retos, rechazos y expiraciones en #staff-log.",
+    "Nueva opcion en el Ministro del Reino: [Entregar Pago / Multa al Estado] para depositar multas, fianzas o donaciones directo a la Boveda con recibo oficial en Discord.",
+    "La Zona 3D de Boveda (A -> B) ahora usa exclusivamente Cofres (no barriles) y la piedra de la Prision se envia automaticamente a la Boveda al terminar condena (o con boton Admin)."
   ]
 };
 

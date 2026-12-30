@@ -17,7 +17,10 @@ import {
   getVaultCornerA,
   setVaultCornerAFromPlayer,
   setVaultCornerBFromPlayer,
-  clearVaultZone
+  clearVaultZone,
+  transferPrisonStoneToVaultAsync,
+  setPrisonChestsOriginFromPlayer,
+  getPrisonChestsOrigin
 } from "./escribanoUi.js";
 import { openAdminBoxingMenu } from "./boxing.js";
 import { openAdminFestivosMenu } from "./festivos.js";
@@ -118,7 +121,7 @@ function openAdminQuickTpMenu(admin, callbacks) {
     const vaultPt = getSavedTpPoint(VAULT_TP_PROP);
     const zone = getVaultZone();
     const chests = getVaultChests();
-    const prisonPt = getSavedTpPoint(PRISON_CHESTS_TP_PROP);
+    const origin = getPrisonChestsOrigin();
     const altar = getSavedAltar();
 
     const vaultLine = vaultPt
@@ -128,9 +131,6 @@ function openAdminQuickTpMenu(admin, callbacks) {
         : chests.length > 0
           ? `§eCofre #1 (X:${chests[0].x}, Y:${chests[0].y}, Z:${chests[0].z})`
           : "§cSin fijar";
-    const prisonLine = prisonPt
-      ? `§aX:${prisonPt.x}, Y:${prisonPt.y}, Z:${prisonPt.z}`
-      : `§7Defecto (X:${DEFAULT_PRISON_TP.x}, Y:${DEFAULT_PRISON_TP.y}, Z:${DEFAULT_PRISON_TP.z})`;
     const altarLine = altar
       ? `§aX:${altar.x}, Y:${altar.y}, Z:${altar.z}`
       : "§cSin fijar";
@@ -140,15 +140,14 @@ function openAdminQuickTpMenu(admin, callbacks) {
     form.body(
       `§fSolo Administradores:\n\n` +
       `§fBoveda: ${vaultLine}\n` +
-      `§fCofres de Prision: ${prisonLine}\n` +
+      `§fOrigen Piedra Prision: §7(X:${origin.x}, Y:${origin.y}, Z:${origin.z})\n` +
       `§fAltar de Jefes: ${altarLine}`
     );
 
     form.button("§e[TP a la Boveda]", "textures/items/gold_ingot");
-    form.button("§4[TP a Cofres de Prision]", "textures/items/iron_pickaxe");
+    form.button("§a[Enviar Piedra de Prision a la Boveda]", "textures/items/emerald");
     form.button("§5[TP al Altar de Jefes]", "textures/items/nether_star");
     form.button("§a[Fijar TP Boveda Aqui]", "textures/items/compass_item");
-    form.button("§6[Fijar TP Cofres Prision Aqui]", "textures/items/compass_item");
     form.button("§7[Volver]", "textures/items/arrow");
 
     form.show(admin).then((res) => {
@@ -156,7 +155,8 @@ function openAdminQuickTpMenu(admin, callbacks) {
       if (res.selection === 0) {
         tpAdminToVault(admin);
       } else if (res.selection === 1) {
-        tpAdminToPrisonChests(admin);
+        admin.sendMessage("§e[BOVEDA] Recolectando piedra y adoquines de la Prision...");
+        transferPrisonStoneToVaultAsync(admin, callbacks.sendDiscordEvent);
       } else if (res.selection === 2) {
         if (altar) {
           teleportAdminTo(
@@ -169,9 +169,6 @@ function openAdminQuickTpMenu(admin, callbacks) {
         }
       } else if (res.selection === 3) {
         saveTpPointHere(admin, VAULT_TP_PROP, "Boveda");
-        openAdminQuickTpMenu(admin, callbacks);
-      } else if (res.selection === 4) {
-        saveTpPointHere(admin, PRISON_CHESTS_TP_PROP, "Cofres de Prision");
         openAdminQuickTpMenu(admin, callbacks);
       } else {
         openAdminMasterMenu(admin, callbacks);
@@ -341,8 +338,8 @@ function openAdminPrisonMenu(player, callbacks) {
     form.title("§6[PRISION DE LA ISLA]§r");
     form.body("§fSelecciona un jugador conectado para asignar o retirar condena:");
 
-    form.button("§b[TP a Cofres de Prision]", "textures/items/ender_pearl");
-    form.button("§e[Fijar TP Cofres Prision Aqui]", "textures/items/compass_item");
+    form.button("§a[Enviar Piedra de Prision a la Boveda]", "textures/items/emerald");
+    form.button("§e[Fijar Origen Cofres Prision (Aqui)]", "textures/items/compass_item");
     for (const p of players) {
       const jailed = Boolean(p.getDynamicProperty("jailed_active"));
       form.button(jailed ? `§c[PRESO] §f${p.name}` : `§f${p.name}`);
@@ -352,9 +349,15 @@ function openAdminPrisonMenu(player, callbacks) {
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
       if (res.selection === 0) {
-        tpAdminToPrisonChests(player);
+        player.sendMessage("§e[BOVEDA] Recolectando piedra y adoquines de la Prision...");
+        transferPrisonStoneToVaultAsync(player, callbacks.sendDiscordEvent);
       } else if (res.selection === 1) {
-        saveTpPointHere(player, PRISON_CHESTS_TP_PROP, "Cofres de Prision");
+        const r = setPrisonChestsOriginFromPlayer(player);
+        if (r.ok) {
+          player.sendMessage(`§a[PRISION] Origen de cofres fijado en X:${r.loc.x}, Y:${r.loc.y}, Z:${r.loc.z}.`);
+        } else {
+          player.sendMessage(`§c[PRISION] ${r.reason}`);
+        }
         openAdminPrisonMenu(player, callbacks);
       } else if (res.selection - 2 < players.length) {
         openAdminPrisonPlayerMenu(player, players[res.selection - 2], callbacks);
@@ -711,7 +714,7 @@ function openAdminVaultMenu(admin, callbacks) {
       `§fZona 3D (A -> B): ${zoneLine}\n` +
       cornerLine +
       `§fCofres manuales: §e${chests.length}/12\n\n` +
-      `§7Auto-Filtro: deja §e1 bloque de muestra §7dentro de cada cofre en la Zona A -> B y el Ministro ordenara solo (sin tolvas).\n` +
+      `§7Auto-Filtro: deja §e1 bloque de muestra §7dentro de cada §aCofre (NO barriles) §7en la Zona A -> B.\n` +
       `§7Todo lo que coloques dentro queda §eblindado solo para Admins§7.`
     );
 

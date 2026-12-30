@@ -30,7 +30,8 @@ import {
   checkAndAnnounceUrgentRequest,
   buildWeeklySummaryDescription,
   isVaultChestAt,
-  isInVaultZone
+  isInVaultZone,
+  transferPrisonStoneToVaultAsync
 } from "./escribanoUi.js";
 import { initBoxing, isBoxingActive } from "./boxing.js";
 import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
@@ -91,6 +92,7 @@ system.runTimeout(() => {
   try {
     world.getDimension("overworld").runCommandAsync("tickingarea remove villa_vault_tmp").catch(() => {});
     world.getDimension("overworld").runCommandAsync("tickingarea remove villa_airdrop_tmp").catch(() => {});
+    world.getDimension("overworld").runCommandAsync("tickingarea remove villa_prison_tmp").catch(() => {});
   } catch (e) {}
 }, 60);
 
@@ -3025,6 +3027,8 @@ system.runInterval(() => {
               for (const p of world.getAllPlayers()) {
                 try { p.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
               }
+              // Auto-send mined Prison stone & cobblestone straight to the Vault
+              transferPrisonStoneToVaultAsync(null, sendDiscordEvent).catch(() => {});
             }
           }
         }

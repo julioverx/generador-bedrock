@@ -1,5 +1,5 @@
 import { world, system, ItemStack } from "@minecraft/server";
-import { ActionFormData } from "@minecraft/server-ui";
+import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 
 // ============================================================
 // VILLA ESMERALDA - ESCRIBANO REAL & MINISTRO DEL REINO (HUD UI)
@@ -174,9 +174,10 @@ const MAX_ZONE_Y = 16;
 const MAX_ZONE_VOLUME = 16384;
 const VAULT_CONTAINER_TYPES = new Set([
   "minecraft:chest",
-  "minecraft:trapped_chest",
-  "minecraft:barrel"
+  "minecraft:trapped_chest"
 ]);
+const PRISON_STONE_ORIGIN = { dim: "minecraft:overworld", x: 1551, y: 67, z: -992 };
+const PRISON_CHESTS_ORIGIN_PROP = "villa_prison_chests_origin";
 
 let vaultChestsCache = null;
 let vaultZoneCache = undefined;
@@ -597,6 +598,177 @@ export async function depositToVaultAsync(typeId, qty) {
   return { deposited: qty - remaining, overflow: remaining, chestsCount, usedFilter, remoteLoaded };
 }
 
+export function getPrisonChestsOrigin() {
+  try {
+    const raw = world.getDynamicProperty(PRISON_CHESTS_ORIGIN_PROP);
+    if (raw && typeof raw === "string") {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj.x === "number" && typeof obj.y === "number" && typeof obj.z === "number") {
+        return obj;
+      }
+    }
+  } catch (e) {}
+  return PRISON_STONE_ORIGIN;
+}
+
+export function setPrisonChestsOriginFromPlayer(player) {
+  try {
+    if (!player || !player.isValid()) return { ok: false, reason: "Jugador invalido." };
+    const loc = {
+      dim: player.dimension.id,
+      x: Math.floor(player.location.x),
+      y: Math.floor(player.location.y),
+      z: Math.floor(player.location.z)
+    };
+    world.setDynamicProperty(PRISON_CHESTS_ORIGIN_PROP, JSON.stringify(loc));
+    return { ok: true, loc };
+  } catch (e) {
+    return { ok: false, reason: "No se pudo guardar el origen de cofres de prision." };
+  }
+}
+
+function addItemsBackToContainers(dim, coordsList, typeId, amount) {
+  let rem = amount;
+  for (const c of coordsList) {
+    if (rem <= 0) break;
+    try {
+      const blk = dim.getBlock({ x: c.x, y: c.y, z: c.z });
+      const inv = blk?.getComponent("minecraft:inventory")?.container;
+      if (!inv) continue;
+      rem = insertIntoContainer(inv, typeId, rem);
+    } catch (e) {}
+  }
+  return rem;
+}
+
+/**
+ * Extracts plain stone & cobblestone from Prison chests around PRISON_STONE_ORIGIN
+ * (or custom admin origin) and deposits them straight into the Vault Zone (auto-filtered).
+ * Any overflow is safely restored back into the Prison chests so zero items are lost.
+ */
+export async function transferPrisonStoneToVaultAsync(admin = null, sendDiscordEvent = null) {
+  const zone = getVaultZone();
+  const manual = getVaultChests();
+  if (!zone && manual.length === 0) {
+    const msg = "§c[BOVEDA] No hay Zona de Boveda (A -> B) ni cofres registrados.";
+    if (admin && admin.isValid()) admin.sendMessage(msg);
+    return { ok: false, stoneMoved: 0, cobbleMoved: 0, reason: "No hay Boveda configurada." };
+  }
+
+  const origin = getPrisonChestsOrigin();
+  const sourceCoords = [];
+  let stoneTotal = 0;
+  let cobbleTotal = 0;
+  let dim = null;
+
+  try {
+    dim = world.getDimension(origin.dim || "minecraft:overworld");
+    await dim.runCommandAsync("tickingarea remove villa_prison_tmp").catch(() => {});
+    await dim
+      .runCommandAsync(`tickingarea add circle ${origin.x} ${origin.y} ${origin.z} 2 villa_prison_tmp`)
+      .catch(() => {});
+    await new Promise((resolve) => system.runTimeout(resolve, 15));
+
+    const containerTypes = new Set([
+      "minecraft:chest",
+      "minecraft:trapped_chest",
+      "minecraft:barrel",
+      "minecraft:hopper"
+    ]);
+    for (let dx = -6; dx <= 6; dx++) {
+      for (let dz = -6; dz <= 6; dz++) {
+        for (let dy = -10; dy <= 3; dy++) {
+          const x = origin.x + dx;
+          const y = origin.y + dy;
+          const z = origin.z + dz;
+          try {
+            const blk = dim.getBlock({ x, y, z });
+            if (!blk || !containerTypes.has(blk.typeId)) continue;
+            const inv = blk.getComponent("minecraft:inventory")?.container;
+            if (!inv) continue;
+            sourceCoords.push({ x, y, z });
+            for (let i = 0; i < inv.size; i++) {
+              const item = inv.getItem(i);
+              if (!item) continue;
+              if (isPlainItem(item, "minecraft:stone")) {
+                stoneTotal += item.amount;
+                inv.setItem(i, undefined);
+              } else if (isPlainItem(item, "minecraft:cobblestone")) {
+                cobbleTotal += item.amount;
+                inv.setItem(i, undefined);
+              }
+            }
+          } catch (e) {}
+        }
+      }
+    }
+  } catch (e) {
+    if (admin && admin.isValid()) admin.sendMessage("§c[BOVEDA] Error leyendo los cofres de la Prision.");
+    return { ok: false, stoneMoved: 0, cobbleMoved: 0, reason: "Error de lectura" };
+  } finally {
+    if (dim) {
+      dim.runCommandAsync("tickingarea remove villa_prison_tmp").catch(() => {});
+    }
+  }
+
+  if (stoneTotal === 0 && cobbleTotal === 0) {
+    if (admin && admin.isValid()) {
+      admin.sendMessage("§e[BOVEDA] No se encontro piedra ni adoquin en los cofres de la Prision.");
+    }
+    return { ok: true, stoneMoved: 0, cobbleMoved: 0 };
+  }
+
+  let stoneOverflow = 0;
+  let cobbleOverflow = 0;
+  if (stoneTotal > 0) {
+    const r = await depositToVaultAsync("minecraft:stone", stoneTotal);
+    stoneOverflow = r.overflow;
+  }
+  if (cobbleTotal > 0) {
+    const r = await depositToVaultAsync("minecraft:cobblestone", cobbleTotal);
+    cobbleOverflow = r.overflow;
+  }
+
+  // Safely restore overflow back into Prison chests
+  if (stoneOverflow > 0 || cobbleOverflow > 0) {
+    try {
+      dim = world.getDimension(origin.dim || "minecraft:overworld");
+      await dim.runCommandAsync("tickingarea remove villa_prison_tmp").catch(() => {});
+      await dim
+        .runCommandAsync(`tickingarea add circle ${origin.x} ${origin.y} ${origin.z} 2 villa_prison_tmp`)
+        .catch(() => {});
+      await new Promise((resolve) => system.runTimeout(resolve, 15));
+      if (stoneOverflow > 0) addItemsBackToContainers(dim, sourceCoords, "minecraft:stone", stoneOverflow);
+      if (cobbleOverflow > 0) addItemsBackToContainers(dim, sourceCoords, "minecraft:cobblestone", cobbleOverflow);
+    } catch (e) {
+    } finally {
+      if (dim) dim.runCommandAsync("tickingarea remove villa_prison_tmp").catch(() => {});
+    }
+  }
+
+  const stoneMoved = stoneTotal - stoneOverflow;
+  const cobbleMoved = cobbleTotal - cobbleOverflow;
+  const summary =
+    `§a[BOVEDA] Piedra de Prision transferida: §f${stoneMoved} Piedra §7+ §f${cobbleMoved} Adoquines` +
+    (stoneOverflow + cobbleOverflow > 0
+      ? ` §e(Sobro y regreso a Prision: ${stoneOverflow + cobbleOverflow})`
+      : "");
+
+  if (admin && admin.isValid()) {
+    admin.sendMessage(summary);
+    try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
+  }
+  if (typeof sendDiscordEvent === "function" && (stoneMoved > 0 || cobbleMoved > 0)) {
+    sendDiscordEvent(
+      "staff",
+      "Piedra de Prision Enviada a la Boveda",
+      `**Origen:** ${admin ? admin.name : "Liberacion Automatica"}\n**Piedra:** ${stoneMoved}\n**Adoquines:** ${cobbleMoved}\n**Pendiente en Prision:** ${stoneOverflow + cobbleOverflow}`,
+      3066993
+    );
+  }
+  return { ok: true, stoneMoved, cobbleMoved, overflow: stoneOverflow + cobbleOverflow };
+}
+
 export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
   try {
     const state = getUrgentRequestState();
@@ -756,6 +928,7 @@ export function openMinistroMenu(player, ctx) {
     form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
     form.button("§b[Salon de la Fama (Top 5)]", "textures/items/nether_star");
     form.button("§d[Estado del Reino y Eventos]", "textures/items/clock_item");
+    form.button("§6[Entregar Pago / Multa al Estado]", "textures/items/gold_ingot");
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
     const back = () => openMinistroMenu(player, ctx);
@@ -771,7 +944,108 @@ export function openMinistroMenu(player, ctx) {
         openHallOfFameMenu(player, ctx, back, null);
       } else if (res.selection === 4) {
         openKingdomStatusMenu(player, ctx, back);
+      } else if (res.selection === 5) {
+        openStateTreasuryPaymentMenu(player, ctx, back);
       }
+    });
+  } catch (e) {}
+}
+
+function openStateTreasuryPaymentMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    const eq = player.getComponent("equippable");
+    const held = eq?.getEquipment("Mainhand");
+    if (!held || !held.typeId || !isPlainItem(held, held.typeId)) {
+      const info = new ActionFormData()
+        .title("§6[TESORERIA DEL ESTADO]§r")
+        .body(
+          "§fSostén en tu §emano principal§f el material que deseas entregar al Estado (multa, fianza, reparacion o donacion).\n\n" +
+          "§7Ejemplo: Bloques de Esmeralda, Esmeraldas, Diamantes, Piedra, etc.\n" +
+          "§8(No se aceptan objetos renombrados, encantados ni Reliquias Miticas.)"
+        )
+        .button("§7[Volver]", "textures/items/arrow");
+      showFormSafely(player, info).then(() => {
+        if (typeof goBack === "function") goBack();
+      });
+      return;
+    }
+
+    const typeId = held.typeId;
+    const shortName = typeId.replace("minecraft:", "");
+    const totalHave = countPlainItem(player, typeId);
+    if (totalHave <= 0) {
+      if (typeof goBack === "function") goBack();
+      return;
+    }
+
+    const modal = new ModalFormData()
+      .title("§6[PAGO / MULTA AL ESTADO]§r")
+      .dropdown(
+        `Objeto en mano: ${shortName} (Tienes ${totalHave})`,
+        [`Todo (${totalHave})`, "1 Stack (64)", "Cantidad exacta (escribir abajo)"],
+        0
+      )
+      .textField("Cantidad exacta (si elegiste exacta)", "Ej: 64", "64")
+      .textField("Motivo del pago", "Ej: Multa camino, Fianza, Donacion", "Pago al Estado");
+
+    showFormSafely(player, modal).then((res) => {
+      if (!res || res.canceled || !res.formValues) {
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+
+      const mode = Number(res.formValues[0]) || 0;
+      const customQty = parseInt(String(res.formValues[1] ?? "").trim(), 10);
+      const reason = String(res.formValues[2] ?? "").trim().slice(0, 80) || "Pago al Estado";
+
+      let qty = totalHave;
+      if (mode === 1) qty = Math.min(64, totalHave);
+      else if (mode === 2) {
+        if (isNaN(customQty) || customQty <= 0) {
+          player.sendMessage("§c[TESORERIA] Ingresa una cantidad valida mayor a 0.");
+          if (typeof goBack === "function") goBack();
+          return;
+        }
+        qty = Math.min(customQty, totalHave);
+      }
+
+      if (!removePlainItem(player, typeId, qty)) {
+        player.sendMessage("§c[TESORERIA] No tienes suficiente cantidad de ese objeto.");
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+
+      player.sendMessage(`§e[TESORERIA] Depositando ${qty}x ${shortName} en la Boveda...`);
+      depositToVaultAsync(typeId, qty).then((vaultRes) => {
+        if (vaultRes.deposited <= 0) {
+          player.runCommandAsync(`give @s ${typeId} ${qty}`).catch(() => {});
+          player.sendMessage("§c[TESORERIA] La Boveda no esta configurada o esta llena. Se te devolvio todo.");
+          if (typeof goBack === "function") goBack();
+          return;
+        }
+        if (vaultRes.overflow > 0) {
+          player.runCommandAsync(`give @s ${typeId} ${vaultRes.overflow}`).catch(() => {});
+        }
+        try { player.playSound("ui.toast.challenge_complete", { volume: 0.9, pitch: 1.1 }); } catch (e) {}
+        player.sendMessage(
+          `§a[RECIBO OFICIAL] §fEntregaste §e${vaultRes.deposited}x ${shortName} §fal Estado.\n` +
+          `§7Motivo: §f${reason}${vaultRes.overflow > 0 ? ` §e(Devuelto por falta de espacio: ${vaultRes.overflow})` : ""}`
+        );
+        if (ctx && typeof ctx.sendDiscordEvent === "function") {
+          ctx.sendDiscordEvent(
+            "staff",
+            "Pago / Multa Entregado a la Boveda",
+            `**Jugador:** ${player.name}\n**Objeto:** ${vaultRes.deposited}x \`${shortName}\`\n**Motivo:** ${reason}\n**Ordenado por Filtro:** ${vaultRes.usedFilter ? "Si" : "Cofre respaldo"}`,
+            3066993
+          );
+        }
+        if (typeof goBack === "function") goBack();
+      }).catch(() => {
+        player.runCommandAsync(`give @s ${typeId} ${qty}`).catch(() => {});
+        player.sendMessage("§c[TESORERIA] Error al depositar. Se te devolvieron tus objetos.");
+        if (typeof goBack === "function") goBack();
+      });
     });
   } catch (e) {}
 }
