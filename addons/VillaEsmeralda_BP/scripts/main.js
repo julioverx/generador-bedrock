@@ -41,7 +41,7 @@ import { initCoopGoal, recordCoopProgress, openCoopGoalMenu } from "./coopGoal.j
 import { initPassport, openPassportMenu, removePlayerStamp } from "./passport.js";
 import { initChangelog, publishChangelogNow, openChangelogMenu } from "./changelog.js";
 import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
-import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu } from "./duels.js";
+import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu, isPlayerInActiveDuel } from "./duels.js";
 import { initMusic, openMusicMenu, handleJukeboxClockInteract, isClockSuppressed } from "./music.js";
 import { initBosses, handleBossAltarInteract, isBossActive, openBossesInfoMenu } from "./bosses.js";
 
@@ -75,7 +75,8 @@ initChangelog({
 });
 initDuels({
   sendDiscordEvent,
-  isBoxingActive
+  isBoxingActive,
+  isBossActive
 });
 initMusic();
 initBosses({
@@ -2092,8 +2093,8 @@ system.runInterval(() => {
           player.runCommandAsync(`effect @e[family=monster,r=40] resistance 3 0 true`);
         }
 
-        // Red Actionbar Status Banner right above hotbar (do not overwrite Boxing or Boss HUD)
-        if (!isBoxingActive() && !isBossActive()) {
+        // Red Actionbar Status Banner right above hotbar (do not overwrite Boxing, Boss or Duel HUD)
+        if (!isBoxingActive() && !isBossActive() && !isPlayerInActiveDuel(player.id)) {
           try {
             const actionText = isStage3
               ? "§4§l[TORMENTA FINAL] §c¡LLUVIA DE MONSTRUOS! §e(+4 Em + Doble XP)"

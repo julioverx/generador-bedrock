@@ -5,19 +5,38 @@ import { showFormSafely } from "./escribanoUi.js";
 // ============================================================
 // VILLA ESMERALDA - DUELOS PACTADOS PvP & DETECTOR ANTI-RDM
 // Players formally challenge and accept duels from the Clock.
-// Sending a challenge pops up an instant Accept/Reject form on
-// the rival's screen (60s to accept; accepted duel lasts 15 min).
-// Challenges, acceptances, rejections & expirations log to #staff-log.
-// Unpact PvP kills trigger an automatic [POSIBLE RDM] alert.
+// - Instant Accept/Reject popup (60s to accept).
+// - Accepted duel lasts 15 min with live MM:SS ActionBar timer.
+// - Friendly mode ends by Technical KO at <= 2 hearts (4 HP),
+//   so players NEVER lose loot or XP (no global keepInventory).
+// - XP restore fallback protects against massive one-shot hits.
+// - Expiry warns both players: hits may now be penalized.
 // Zero emojis, plain Mojang text, vanilla Bedrock icons.
 // ============================================================
 
 const INVITE_TTL_MS = 60 * 1000;      // 60s to accept a challenge
 const DUEL_TTL_MS = 15 * 60 * 1000;   // 15 min duel validity
+const FRIENDLY_KO_HP = 4;             // 2 hearts (4 HP)
 
 let duelsCtx = null;
-const pendingInvites = new Map(); // targetId -> { challengerId, challengerName, targetName, mode, expiresAt }
-let activeDuels = [];             // [{ p1Id, p1Name, p2Id, p2Name, mode, startedAt, expiresAt }]
+const pendingInvites = new Map();     // targetId -> { challengerId, challengerName, targetName, mode, expiresAt }
+let activeDuels = [];                 // [{ p1Id, p1Name, p1StartLevel, p2Id, p2Name, p2StartLevel, mode, startedAt, expiresAt, warned1Min }]
+const lastDuelHit = new Map();        // victimId -> { byId, at }
+const pendingXpRestore = new Map();   // playerId -> savedLevel
+
+function formatMmSs(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+
+function formatTimeLeft(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}m ${s < 10 ? "0" : ""}${s}s`;
+}
 
 function pruneExpired() {
   const now = Date.now();
@@ -49,10 +68,41 @@ function pruneExpired() {
       }
     }
   }
+
   const keep = [];
   for (const d of activeDuels) {
     if (now >= d.expiresAt) {
-      world.sendMessage(`§7[DUELO PACTADO] El duelo entre §e${d.p1Name} §7y §e${d.p2Name} §7expiro (15 min).`);
+      const participants = [
+        { id: d.p1Id, opp: d.p2Name },
+        { id: d.p2Id, opp: d.p1Name }
+      ];
+      for (const entry of participants) {
+        try {
+          const p = world.getEntity(entry.id);
+          if (p && p.isValid()) {
+            p.sendMessage(
+              `§c[DUELO FINALIZADO] §fTerminaron los 15 minutos con §e${entry.opp}§f. §cLos golpes de ahora en adelante pueden ser penados (Anti-RDM activo).`
+            );
+            try { p.playSound("block.bell.hit", { volume: 1.0, pitch: 0.75 }); } catch (e) {}
+            try {
+              p.onScreenDisplay.setTitle("§c§l[DUELO FINALIZADO]§r", {
+                subtitle: "§eLos golpes ahora pueden ser penados",
+                fadeInDuration: 6,
+                stayDuration: 70,
+                fadeOutDuration: 15
+              });
+            } catch (e) {}
+          }
+        } catch (e) {}
+      }
+      if (duelsCtx && typeof duelsCtx.sendDiscordEvent === "function") {
+        duelsCtx.sendDiscordEvent(
+          "staff",
+          "Duelo Pactado Expirado (15 min)",
+          `**Participantes:** ${d.p1Name} vs ${d.p2Name}\n**Aviso:** Los golpes a partir de ahora pueden ser penados (Anti-RDM activo).`,
+          9807270
+        );
+      }
     } else {
       keep.push(d);
     }
@@ -60,18 +110,189 @@ function pruneExpired() {
   activeDuels = keep;
 }
 
-function formatTimeLeft(ms) {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(totalSec / 60);
-  const s = totalSec % 60;
-  return `${m}m ${s < 10 ? "0" : ""}${s}s`;
+export function isPlayerInActiveDuel(playerId) {
+  return activeDuels.some((d) => d.p1Id === playerId || d.p2Id === playerId);
+}
+
+function finishFriendlyDuelByKo(duel, winnerId, loserPlayer) {
+  activeDuels = activeDuels.filter((d) => d !== duel);
+  lastDuelHit.delete(loserPlayer.id);
+  lastDuelHit.delete(winnerId);
+
+  const winnerName = duel.p1Id === winnerId ? duel.p1Name : duel.p2Name;
+  const winnerPlayer = (() => {
+    try { return world.getEntity(winnerId); } catch (e) { return null; }
+  })();
+
+  // Heal and protect loser immediately so no trailing hit kills them
+  try {
+    const hc = loserPlayer.getComponent("minecraft:health");
+    if (hc) hc.resetToMaxValue();
+  } catch (e) {}
+  try { loserPlayer.extinguishFire(true); } catch (e) {}
+  try { loserPlayer.removeEffect("poison"); } catch (e) {}
+  try { loserPlayer.removeEffect("wither"); } catch (e) {}
+  try { loserPlayer.addEffect("resistance", 60, { amplifier: 4, showParticles: false }); } catch (e) {}
+  try { loserPlayer.addEffect("regeneration", 60, { amplifier: 2, showParticles: false }); } catch (e) {}
+
+  try {
+    loserPlayer.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 0.9 });
+    loserPlayer.dimension.spawnParticle("minecraft:totem_particle", loserPlayer.location);
+    loserPlayer.onScreenDisplay.setTitle("§c§l[DERROTADO - KO!]§r", {
+      subtitle: `§fGanador: §e${winnerName} §7(Loot y XP intactos)`,
+      fadeInDuration: 5,
+      stayDuration: 70,
+      fadeOutDuration: 15
+    });
+  } catch (e) {}
+
+  if (winnerPlayer && winnerPlayer.isValid()) {
+    try {
+      winnerPlayer.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.15 });
+      winnerPlayer.onScreenDisplay.setTitle("§a§l[VICTORIA AMISTOSA!]§r", {
+        subtitle: `§fKO tecnico sobre §e${loserPlayer.name}`,
+        fadeInDuration: 5,
+        stayDuration: 70,
+        fadeOutDuration: 15
+      });
+    } catch (e) {}
+  }
+
+  world.sendMessage(
+    `§a[DUELO AMISTOSO] §e${winnerName} §fvencio por §bKO Tecnico §fa §e${loserPlayer.name} §7(Sin perdida de loot ni XP)! ` +
+    `§cLos golpes de ahora en adelante pueden ser penados.`
+  );
+
+  if (duelsCtx && typeof duelsCtx.sendDiscordEvent === "function") {
+    duelsCtx.sendDiscordEvent(
+      "staff",
+      "Duelo Amistoso Finalizado (KO Tecnico)",
+      `**Ganador:** ${winnerName}\n**Derrotado:** ${loserPlayer.name}\n**Resultado:** KO a <= 2 corazones (sin perdida de loot ni XP).`,
+      3066993
+    );
+  }
 }
 
 export function initDuels(ctx) {
   duelsCtx = ctx;
+
+  world.afterEvents.playerLeave.subscribe((event) => {
+    lastDuelHit.delete(event.playerId);
+    pendingXpRestore.delete(event.playerId);
+  });
+
+  world.afterEvents.entityHurt.subscribe((event) => {
+    try {
+      if (activeDuels.length === 0) return;
+      const { hurtEntity, damageSource } = event;
+      if (!hurtEntity || hurtEntity.typeId !== "minecraft:player") return;
+
+      let attacker = damageSource?.damagingEntity;
+      if ((!attacker || attacker.typeId !== "minecraft:player") && damageSource?.damagingProjectile) {
+        try {
+          const owner = damageSource.damagingProjectile.getComponent("minecraft:projectile")?.owner;
+          if (owner && owner.typeId === "minecraft:player") attacker = owner;
+        } catch (e) {}
+      }
+      if (!attacker || attacker.typeId !== "minecraft:player" || attacker.id === hurtEntity.id) return;
+
+      if (getActiveDuelBetween(hurtEntity.id, attacker.id)) {
+        lastDuelHit.set(hurtEntity.id, { byId: attacker.id, at: Date.now() });
+      }
+    } catch (e) {}
+  });
+
+  if (world.afterEvents.entityHealthChanged) {
+    world.afterEvents.entityHealthChanged.subscribe((event) => {
+      try {
+        if (activeDuels.length === 0) return;
+        const { entity, newValue } = event;
+        if (!entity || entity.typeId !== "minecraft:player") return;
+        if (newValue <= 0 || newValue > FRIENDLY_KO_HP) return;
+
+        const hit = lastDuelHit.get(entity.id);
+        if (!hit || Date.now() - hit.at > 6000) return;
+
+        const duel = getActiveDuelBetween(entity.id, hit.byId);
+        if (!duel || duel.mode !== "friendly") return;
+
+        finishFriendlyDuelByKo(duel, hit.byId, entity);
+      } catch (e) {}
+    });
+  }
+
+  world.afterEvents.playerSpawn.subscribe((event) => {
+    try {
+      if (event.initialSpawn) return;
+      const player = event.player;
+      if (!player || !player.isValid()) return;
+      if (!pendingXpRestore.has(player.id)) return;
+
+      const savedLevel = pendingXpRestore.get(player.id);
+      pendingXpRestore.delete(player.id);
+      system.runTimeout(() => {
+        try {
+          if (!player || !player.isValid()) return;
+          const delta = Math.max(0, Math.floor(savedLevel - (player.level || 0)));
+          if (delta > 0) {
+            if (typeof player.addLevels === "function") {
+              player.addLevels(delta);
+            } else {
+              player.runCommandAsync(`xp ${delta}L @s`).catch(() => {});
+            }
+          }
+          player.sendMessage(
+            `§a[DUELO AMISTOSO] §fTus niveles de XP (§e${savedLevel}L§f) fueron restaurados automaticamente.`
+          );
+        } catch (e) {}
+      }, 10);
+    } catch (e) {}
+  });
+
+  // 1-second loop: live 15-min countdown on ActionBar + 1-min warning + expiry
   system.runInterval(() => {
-    try { pruneExpired(); } catch (e) {}
-  }, 100);
+    try {
+      if (pendingInvites.size === 0 && activeDuels.length === 0) return;
+      pruneExpired();
+      const now = Date.now();
+      const boxingOn = Boolean(duelsCtx && typeof duelsCtx.isBoxingActive === "function" && duelsCtx.isBoxingActive());
+      const bossOn = Boolean(duelsCtx && typeof duelsCtx.isBossActive === "function" && duelsCtx.isBossActive());
+
+      for (const d of activeDuels) {
+        const msLeft = d.expiresAt - now;
+        const mmss = formatMmSs(msLeft);
+
+        const p1 = (() => { try { return world.getEntity(d.p1Id); } catch (e) { return null; } })();
+        const p2 = (() => { try { return world.getEntity(d.p2Id); } catch (e) { return null; } })();
+
+        if (msLeft <= 60000 && !d.warned1Min) {
+          d.warned1Min = true;
+          for (const p of [p1, p2]) {
+            if (p && p.isValid()) {
+              p.sendMessage("§e[DUELO] Queda 1 minuto de duelo pactado!");
+              try { p.playSound("block.bell.hit", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+            }
+          }
+        }
+
+        if (!boxingOn && !bossOn) {
+          const isFriendly = d.mode === "friendly";
+          if (p1 && p1.isValid()) {
+            const txt = isFriendly
+              ? `§b[DUELO AMISTOSO vs ${d.p2Name}] §e${mmss} §7(KO a 2 corazones)`
+              : `§c[DUELO CON LOOT vs ${d.p2Name}] §e${mmss}`;
+            try { p1.onScreenDisplay.setActionBar(txt); } catch (e) {}
+          }
+          if (p2 && p2.isValid()) {
+            const txt = isFriendly
+              ? `§b[DUELO AMISTOSO vs ${d.p1Name}] §e${mmss} §7(KO a 2 corazones)`
+              : `§c[DUELO CON LOOT vs ${d.p1Name}] §e${mmss}`;
+            try { p2.onScreenDisplay.setActionBar(txt); } catch (e) {}
+          }
+        }
+      }
+    } catch (e) {}
+  }, 20);
 }
 
 export function hasPendingInvite(playerId) {
@@ -81,7 +302,6 @@ export function hasPendingInvite(playerId) {
 }
 
 export function getActiveDuelBetween(idA, idB) {
-  pruneExpired();
   return (
     activeDuels.find(
       (d) =>
@@ -103,26 +323,29 @@ function acceptPendingDuel(player, ctx) {
     return false;
   }
   pendingInvites.delete(player.id);
+
+  const ch = (() => { try { return world.getEntity(inv.challengerId); } catch (e) { return null; } })();
   const nowTs = Date.now();
   activeDuels.push({
     p1Id: inv.challengerId,
     p1Name: inv.challengerName,
+    p1StartLevel: ch && ch.isValid() ? (ch.level || 0) : 0,
     p2Id: player.id,
     p2Name: player.name,
+    p2StartLevel: player.level || 0,
     mode: inv.mode,
     startedAt: nowTs,
-    expiresAt: nowTs + DUEL_TTL_MS
+    expiresAt: nowTs + DUEL_TTL_MS,
+    warned1Min: false
   });
-  const mLabel = inv.mode === "friendly" ? "Amistoso (sin robo)" : "Con Loot";
+
+  const mLabel = inv.mode === "friendly" ? "Amistoso (KO a 2 corazones, sin perder loot ni XP)" : "Con Loot";
   world.sendMessage(`§6[DUELO PACTADO] §e${inv.challengerName} §fvs §e${player.name} §7(${mLabel} - valido 15 min)!`);
   try { player.playSound("block.bell.hit", { volume: 1.0, pitch: 1.1 }); } catch (e) {}
-  try {
-    const ch = world.getEntity(inv.challengerId);
-    if (ch && ch.isValid()) {
-      ch.playSound("block.bell.hit", { volume: 1.0, pitch: 1.1 });
-      ch.sendMessage(`§a[DUELO] §e${player.name} §fACEPTO tu reto! El duelo pactado esta activo por §e15 minutos§f.`);
-    }
-  } catch (e) {}
+  if (ch && ch.isValid()) {
+    try { ch.playSound("block.bell.hit", { volume: 1.0, pitch: 1.1 }); } catch (e) {}
+    ch.sendMessage(`§a[DUELO] §e${player.name} §fACEPTO tu reto! El duelo pactado esta activo por §e15 minutos§f.`);
+  }
   const useCtx = ctx || duelsCtx;
   if (useCtx && typeof useCtx.sendDiscordEvent === "function") {
     useCtx.sendDiscordEvent(
@@ -141,7 +364,7 @@ function rejectPendingDuel(player, ctx) {
   player.sendMessage("§e[DUELO] Rechazaste el reto.");
   if (!inv) return false;
 
-  const mLabel = inv.mode === "friendly" ? "Amistoso (sin robo)" : "Con Loot";
+  const mLabel = inv.mode === "friendly" ? "Amistoso" : "Con Loot";
   try {
     const ch = world.getEntity(inv.challengerId);
     if (ch && ch.isValid()) {
@@ -163,7 +386,9 @@ function rejectPendingDuel(player, ctx) {
 function openIncomingDuelPopup(target, inv, ctx) {
   try {
     if (!target || !target.isValid() || !inv) return;
-    const mLabel = inv.mode === "friendly" ? "Amistoso (sin robo de loot)" : "Con Loot (Supervivencia)";
+    const mLabel = inv.mode === "friendly"
+      ? "Amistoso (KO a 2 corazones - SIN perder loot ni XP)"
+      : "Con Loot (A muerte - Supervivencia)";
     const form = new ActionFormData();
     form.title("§c[RETO DE DUELO PvP!]§r");
     form.body(
@@ -171,7 +396,7 @@ function openIncomingDuelPopup(target, inv, ctx) {
       `§fModalidad: §b${mLabel}\n` +
       `§fTiempo para aceptar: §e60 segundos\n` +
       `§fDuracion del duelo al aceptar: §a15 minutos\n\n` +
-      `§7Nota: En modo Amistoso, si uno muere se debe devolver todo el loot.`
+      `§7Al terminar los 15 minutos, los golpes pueden ser penados.`
     );
     form.button("§a[ACEPTAR DUELO (15 min)]", "textures/items/emerald");
     form.button("§c[RECHAZAR RETO]", "textures/blocks/barrier");
@@ -205,8 +430,15 @@ export function handlePvpKillCheck(attacker, victim) {
     const duel = getActiveDuelBetween(attacker.id, victim.id);
     if (duel) {
       activeDuels = activeDuels.filter((d) => d !== duel);
-      const modeLabel = duel.mode === "friendly" ? "Amistoso - devolver loot" : "Con Loot";
-      world.sendMessage(`§a[DUELO PACTADO] §e${attacker.name} §fvencio a §e${victim.name} §7(${modeLabel}).`);
+      if (duel.mode === "friendly") {
+        const savedLevel = duel.p1Id === victim.id ? duel.p1StartLevel : duel.p2StartLevel;
+        pendingXpRestore.set(victim.id, savedLevel);
+      }
+      const modeLabel = duel.mode === "friendly" ? "Amistoso - devolver loot (XP restaurada)" : "Con Loot";
+      world.sendMessage(
+        `§a[DUELO PACTADO] §e${attacker.name} §fvencio a §e${victim.name} §7(${modeLabel}). ` +
+        `§cLos golpes de ahora en adelante pueden ser penados.`
+      );
       if (duelsCtx && typeof duelsCtx.sendDiscordEvent === "function") {
         duelsCtx.sendDiscordEvent(
           "staff",
@@ -251,11 +483,12 @@ export function openDuelMenu(player, ctx, goBack) {
     const now = Date.now();
 
     let body = "§fRegla oficial (Art. 1.5): todo duelo PvP debe pactarse aqui.\n";
-    body += "§7Tiempo para aceptar: §e60s §7| Duracion del duelo pactado: §a15 min§7.\n";
+    body += "§7Tiempo para aceptar: §e60s §7| Duracion del duelo: §a15 min§7.\n";
+    body += "§7Amistoso: §bKO a 2 corazones (sin perder loot ni XP)§7.\n";
     body += "§7Sin pacto activo, toda baja PvP se reporta sola a #staff-log.\n\n";
 
     if (incoming) {
-      const mLabel = incoming.mode === "friendly" ? "Amistoso (sin robo)" : "Con Loot";
+      const mLabel = incoming.mode === "friendly" ? "Amistoso (KO 2 corazones)" : "Con Loot";
       body += `§e[RETO PENDIENTE]\n§f${incoming.challengerName} te reta a duelo (${mLabel})\n§7Expira en: ${formatTimeLeft(incoming.expiresAt - now)}\n\n`;
     }
 
@@ -306,7 +539,10 @@ export function openDuelMenu(player, ctx, goBack) {
         const mine = getMyActiveDuels(player.id);
         activeDuels = activeDuels.filter((d) => d.p1Id !== player.id && d.p2Id !== player.id);
         for (const d of mine) {
-          world.sendMessage(`§7[DUELO PACTADO] §e${player.name} §7dio por terminado el duelo contra §e${d.p1Id === player.id ? d.p2Name : d.p1Name}§7.`);
+          world.sendMessage(
+            `§7[DUELO PACTADO] §e${player.name} §7dio por terminado el duelo contra §e${d.p1Id === player.id ? d.p2Name : d.p1Name}§7. ` +
+            `§cLos golpes de ahora en adelante pueden ser penados.`
+          );
         }
         back();
       } else if (typeof goBack === "function") {
@@ -327,7 +563,7 @@ function openChallengeModal(challenger, ctx, goBack) {
   const modal = new ModalFormData()
     .title("§c[RETAR A DUELO PvP]§r")
     .dropdown("Selecciona al rival:", targets.map((p) => p.name), 0)
-    .dropdown("Modalidad del duelo:", ["Con Loot (Supervivencia)", "Amistoso (Sin Robo de Loot)"], 0);
+    .dropdown("Modalidad del duelo:", ["Con Loot (A muerte - Supervivencia)", "Amistoso (KO a 2 corazones, sin perder nada)"], 0);
 
   showFormSafely(challenger, modal).then((res) => {
     if (!res || res.canceled || !res.formValues) {
@@ -351,7 +587,7 @@ function openChallengeModal(challenger, ctx, goBack) {
     };
     pendingInvites.set(target.id, inv);
 
-    const mLabel = mode === "friendly" ? "Amistoso (sin robo)" : "Con Loot";
+    const mLabel = mode === "friendly" ? "Amistoso (KO a 2 corazones)" : "Con Loot";
     challenger.sendMessage(`§a[DUELO] Reto enviado a §e${target.name} §7(${mLabel}, tiene 60s para aceptar).`);
     target.sendMessage(
       `§e[RETO DE DUELO!] §f${challenger.name} te reta a duelo §7(${mLabel}). §aAcepta en la ventana que se abrio o en Reloj > [RETO DE DUELO!] (60s).`
