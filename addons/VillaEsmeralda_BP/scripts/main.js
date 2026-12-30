@@ -50,6 +50,8 @@ import { initSeasons, getActiveSeason, getSeasonQuestBonus, openSeasonInfoMenu }
 import { initAuctions, openAuctionMenu } from "./auctions.js";
 import { initTribunal, openTribunalPlayerMenu, openTribunalBailMenu } from "./tribunal.js";
 import { initDiscoteca, isDiscoManager, openDiscotecaMenu } from "./discoteca.js";
+import { initShops, isChestShopAt, handleChestShopInteract, openShopsHubMenu } from "./shops.js";
+import { initServices, openServicesMenu } from "./services.js";
 
 // Initialize unified modules once
 initAAL();
@@ -60,6 +62,8 @@ initSeasons();
 initAuctions({ depositToVaultAsync, sendDiscordEvent });
 initTribunal({ depositToVaultAsync, releasePlayer: releasePlayerFromHub, sendDiscordEvent });
 initDiscoteca({ depositToVaultAsync, sendDiscordEvent });
+initShops({ sendDiscordEvent });
+initServices({ sendDiscordEvent });
 initBoxing({
   giveEnchantedBookItem,
   sendDiscordEvent,
@@ -3244,7 +3248,7 @@ function openClockMainMenu(player) {
     addBtn("§b[Mi Perfil y Logros]", "textures/items/paper", "profile");
     addBtn("§6[Selector de Titulos]", "textures/items/name_tag", "titles");
     addBtn("§a[Parcelas Protegidas]", "textures/items/soul_lantern", "claims");
-    addBtn("§e[Casa de Subastas]", "textures/items/gold_ingot", "auctions");
+    addBtn("§e[Comercio: Tiendas / Subastas]", "textures/items/gold_ingot", "commerce");
     addBtn("§4[Tribunal y Juicios]", "textures/items/book_writable", "tribunal");
     addBtn(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat", "afk");
     addBtn("§c[Eventos Festivos]", "textures/items/fireworks", "festivos");
@@ -3308,7 +3312,23 @@ function openClockMainMenu(player) {
       else if (act === "profile") openProfileMenu(player, ctx, back);
       else if (act === "titles") openTitleMenu(player);
       else if (act === "claims") openMyClaimsMenu(player);
-      else if (act === "auctions") openAuctionMenu(player, back);
+      else if (act === "commerce") {
+        const com = new ActionFormData()
+          .title("§e[COMERCIO DE LA VILLA]§r")
+          .body("§fElige la modalidad:\n§7- Cofres-Tienda y Servicios: §a0% impuesto!\n§7- Subastas rapidas desde Reloj: §e5% impuesto -> Boveda.")
+          .button("§a[Cofres-Tienda con Stock (0%)]", "textures/items/emerald")
+          .button("§b[Tablon de Servicios (0%)]", "textures/items/book_writable")
+          .button("§e[Casa de Subastas (5%)]", "textures/items/gold_ingot")
+          .button("§7[Volver]", "textures/items/arrow");
+        const comBack = () => openClockMainMenu(player);
+        com.show(player).then((cr) => {
+          if (cr.canceled || cr.selection === undefined) return;
+          if (cr.selection === 0) openShopsHubMenu(player, isAdmin, { isVaultChestAt, getClaimAt, isClaimAdmin }, comBack);
+          else if (cr.selection === 1) openServicesMenu(player, isAdmin, comBack);
+          else if (cr.selection === 2) openAuctionMenu(player, comBack);
+          else comBack();
+        }).catch(() => {});
+      }
       else if (act === "tribunal") openTribunalPlayerMenu(player, back);
       else if (act === "afk") {
         toggleAfkEscribano(player);
@@ -3545,6 +3565,15 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
       return;
     }
 
+    if (block.typeId === "minecraft:hopper") {
+      const shopAbove = isChestShopAt(dimId, bx, by + 1, bz);
+      if (shopAbove && shopAbove.ownerName !== player.name && !isClaimAdmin(player)) {
+        try { block.setPermutation(BlockPermutation.resolve("minecraft:air")); } catch (e) {}
+        player.sendMessage("§c[TIENDA] No puedes colocar tolvas debajo de un Cofre-Tienda ajeno.");
+        return;
+      }
+    }
+
     // Block unauthorized placement inside existing claims (native 1.13.0 compatible)
     const claimHere = getClaimAt(dimId, bx, bz);
     if (claimHere && !isClaimAdmin(player)) {
@@ -3606,6 +3635,19 @@ world.beforeEvents.playerBreakBlock.subscribe((event) => {
       event.cancel = true;
       system.run(() => {
         try { player.sendMessage("§c[BOVEDA DEL ESTADO] Solo los Administradores pueden romper cofres de la Boveda."); } catch (e) {}
+      });
+      return;
+    }
+
+    const shopHere = isChestShopAt(dimId, bx, by, bz, block.typeId);
+    if (shopHere) {
+      event.cancel = true;
+      system.run(() => {
+        if (shopHere.ownerName === player.name || isClaimAdmin(player)) {
+          player.sendMessage("§e[TIENDA] Agachate + toca el cofre y pulsa [Quitar Cofre-Tienda] antes de romperlo.");
+        } else {
+          player.sendMessage(`§c[TIENDA] Este Cofre-Tienda pertenece a ${shopHere.ownerName}.`);
+        }
       });
       return;
     }
@@ -3685,6 +3727,10 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       return;
     }
 
+    if (handleChestShopInteract(event, isClaimAdmin(player))) {
+      return;
+    }
+
     const claim = getClaimAt(dimId, bx, bz);
     if (!claim) return;
 
@@ -3731,6 +3777,7 @@ if (world.beforeEvents.explosion) {
         const ly = Math.floor(b.location.y);
         const lz = Math.floor(b.location.z);
         if (isVaultChestAt(dimId, lx, ly, lz)) return false;
+        if (isChestShopAt(dimId, lx, ly, lz)) return false;
         return getClaimAt(dimId, lx, lz) === null;
       });
       if (safeBlocks.length !== impacted.length) {

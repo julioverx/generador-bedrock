@@ -12,14 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v4",
-  title: "Actualizacion Villa Esmeralda (Subastas, Tribunal, Museo, Estaciones, Apuestas y Discoteca!)",
+  id: "2026.12.30-v5",
+  title: "Actualizacion Villa Esmeralda (Cofres-Tienda con Stock + Tablon de Servicios!)",
   lines: [
-    "Cronometro lateral fijo (Scoreboard Sidebar) en Duelos PvP (15 min + corazones).",
-    "Nueva Casa de Subastas opcional desde el Reloj (5% impuesto a la Boveda; comercio cara a cara sigue gratis).",
-    "Nuevo Tribunal y Juicios en el Reloj (denuncias, sentencias y fianzas con liberacion automatica).",
-    "Nuevo Museo de Primeros Logros (10 records historicos) y Estaciones Ambientales con +25% bono en misiones diarias.",
-    "Nuevas Apuestas de Boxeo en Esmeraldas y Discoteca con Gerente/DJ asignable, luces sutiles y barra de tragos."
+    "Nuevo menu [Comercio: Tiendas / Subastas] en el Reloj.",
+    "Cofres-Tienda fisicos con stock (0% impuesto): venden herramientas/libros encantados preservando sus encantamientos y bloques por stack. Abre normal para rellenar, agachate+toca para editar.",
+    "Tablon de Servicios (0% impuesto): publica trabajos con pago en custodia anti-estafa hasta confirmar la entrega."
   ]
 };
 
