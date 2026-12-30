@@ -4,7 +4,7 @@ import { showFormSafely } from "./escribanoUi.js";
 
 // ============================================================
 // VILLA ESMERALDA - ROCKOLA HIBRIDA & TOCADISCOS 3D
-// 6 custom OGG tracks from VillaEsmeralda_RP (v1.0.4):
+// 11 custom OGG tracks from VillaEsmeralda_RP (v1.0.5):
 // - Clock modes (Stereo is3D: false):
 //   * Solo para mi (self)
 //   * Modo Dispositivo (device - portable 25m following host)
@@ -21,7 +21,12 @@ export const VILLA_TRACKS = [
   { id: "villa.track_3", partyId: "villa.party_3", title: "Anuel AA - Sexo Nama", durationSec: 291 },
   { id: "villa.track_4", partyId: "villa.party_4", title: "Jay Wheeler - Pacto", durationSec: 285 },
   { id: "villa.track_5", partyId: "villa.party_5", title: "Bad Bunny - EoO", durationSec: 205 },
-  { id: "villa.track_6", partyId: "villa.party_6", title: "Fuerza Regida - INMORTAL", durationSec: 138 }
+  { id: "villa.track_6", partyId: "villa.party_6", title: "Fuerza Regida - INMORTAL", durationSec: 138 },
+  { id: "villa.track_7", partyId: "villa.party_7", title: "Mala Fe - La Vaca", durationSec: 256 },
+  { id: "villa.track_8", partyId: "villa.party_8", title: "LA W357, North Og, Blackstter - PA' MALANDRO", durationSec: 158 },
+  { id: "villa.track_9", partyId: "villa.party_9", title: "SouCream & Mazzarri - Motopirueta", durationSec: 210 },
+  { id: "villa.track_10", partyId: "villa.party_10", title: "Daddy Yankee & Randy - Salgo Pa' la Calle", durationSec: 268 },
+  { id: "villa.track_11", partyId: "villa.party_11", title: "Anuel AA - Odio Cuando Te Vas", durationSec: 150 }
 ];
 
 const VOL_LEVELS = [
@@ -727,7 +732,7 @@ export function openMusicMenu(player, isAdmin, goBack) {
     form.body(body);
 
     const actions = [];
-    form.button("§a[Playlist en Orden (1 -> 6)]", "textures/items/record_cat");
+    form.button(`§a[Playlist en Orden (1 -> ${VILLA_TRACKS.length})]`, "textures/items/record_cat");
     actions.push("order");
     form.button("§b[Playlist Aleatoria (Shuffle)]", "textures/items/record_mellohi");
     actions.push("shuffle");
@@ -919,7 +924,7 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
       body += `\n§7Audio 3D con proximidad suave (25 bloques). Quien se acerque entra justo donde va la cancion.`;
       form.body(body);
 
-      form.button("§a[Playlist en Orden (1 -> 6)]", "textures/items/record_cat");
+      form.button(`§a[Playlist en Orden (1 -> ${VILLA_TRACKS.length})]`, "textures/items/record_cat");
       actions.push("order");
       form.button("§b[Playlist Aleatoria (Shuffle)]", "textures/items/record_mellohi");
       actions.push("shuffle");

@@ -54,6 +54,51 @@
       "category": "record",
       "max_distance": 25.0,
       "sounds": [{ "name": "sounds/music/villa/track_6_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_7": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_7", "stream": true, "is3D": false }]
+    },
+    "villa.party_7": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_7_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_8": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_8", "stream": true, "is3D": false }]
+    },
+    "villa.party_8": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_8_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_9": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_9", "stream": true, "is3D": false }]
+    },
+    "villa.party_9": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_9_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_10": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_10", "stream": true, "is3D": false }]
+    },
+    "villa.party_10": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_10_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.track_11": {
+      "category": "music",
+      "sounds": [{ "name": "sounds/music/villa/track_11", "stream": true, "is3D": false }]
+    },
+    "villa.party_11": {
+      "category": "record",
+      "max_distance": 25.0,
+      "sounds": [{ "name": "sounds/music/villa/track_11_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
     }
   }
 }

@@ -12,13 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.29-v8",
-  title: "Actualizacion Villa Esmeralda (Trilogia de Jefes Custom + Reliquias Miticas!)",
+  id: "2026.12.30-v1",
+  title: "Actualizacion Villa Esmeralda (11 Canciones en Rockola + Zona 3D de Boveda!)",
   lines: [
-    "Nueva Trilogia de Jefes Custom en el Altar: El Caballero Carmesi (N1), El Guardian del Abismo (N2) y El Emperador Esmeralda (N3).",
-    "Incluye nuevas Reliquias Miticas para el MVP (#1 dano): Espada Carmesi, Polainas del Abismo, Mazo del Emperador y Pechera Imperial, mas titulos permanentes.",
-    "Cero destruccion de bloques (efecto de Mazo), botin justo por % de dano, cooldown de 7 dias reales y podio automatico en #anuncios.",
-    "Corregidas las ventanas duplicadas al interactuar con el Buzon Postal (atril) y el Tocadiscos 3D."
+    "5 canciones nuevas en la Rockola y Tocadiscos 3D (VillaEsmeralda_RP v1.0.5): Mala Fe - La Vaca, LA W357 - PA' MALANDRO, SouCream & Mazzarri - Motopirueta, Daddy Yankee & Randy - Salgo Pa' la Calle y Anuel AA - Odio Cuando Te Vas.",
+    "Nueva Zona de Boveda 3D (A -> B) con proteccion total y Auto-Filtro de 2 pasadas por bloque de muestra (sin tolvas ni lag).",
+    "Nuevo menu TP Rapido Admin para ir directo a Boveda, Cofres de Prision y Altar de Jefes."
   ]
 };
 
