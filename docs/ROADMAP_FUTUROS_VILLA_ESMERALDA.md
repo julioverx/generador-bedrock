@@ -22,14 +22,13 @@ Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propu
 
 ## 2. En Lista de Futuros (Pendientes de discutir con el grupo)
 
-- **Casa de Subastas y Tiendas con Esmeraldas**
-  - Publicar ítems desde el Reloj por Esmeraldas o trueque seguro sin estafas.
-  - Compra directa con entrega automática y registro en historial/Bóveda.
 - **Gremios / Clanes y Equipos**
   - Grupos de 2 a 4 jugadores con prefijo/color en el nombre.
   - Chat privado del clan y ranking de clanes (bloques, mobs, victorias de boxeo).
 - **Tablón de Encargos / Bounties entre jugadores** *(movido desde propuestas)*
   - Un jugador publica un pedido (ej. "necesito 3 stacks de cuarzo") dejando una recompensa en Esmeraldas retenida en el sistema hasta que otro jugador lo entregue.
+- **Olimpiadas Cronometradas (Carrera de Botes en Hielo + Torneo de Pesca)**
+  - Pista de hielo con récords históricos y torneo cronometrado de pesca.
 
 ---
 
@@ -42,19 +41,23 @@ Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propu
 
 ## 4. Pendientes de Decidir / Banco de Propuestas
 
-*(Sin duplicar los eventos que ya viven en el Calendario Mensual: Torneo de Pesca, Cápsula del Tiempo y Olimpiadas.)*
-
 - **Spleef** *(integrable dentro de las Olimpiadas)*
   - Arena sobre bloques de nieve: todos con pala, el objetivo es romper el suelo bajo los pies de los demás hasta ser el último en pie. Cero pérdida de ítems.
-- **Museo de Primeros Logros ("Primeros del Servidor")**
-  - Registro histórico permanente de quién alcanzó por *primera vez* cada hito importante de la Villa (primer Dragón, primer Wither, primera Elytra, primer 16/16 en Pasaporte, primer Campeón de Boxeo, etc.) visible en el Escribano o en Discord.
-- **Clima / Estaciones Ambientales Mensuales**
-  - Rotación ligera de ambientación y un pequeño bono temático por mes (ej. mes de pesca, minería, cosecha o invierno) sin subir la dificultad ni molestar la jugabilidad.
+- **Fondo de Obras Públicas** *(en espera)*
+- **Red de Viaje Rápido (solo lugares públicos)** *(en espera)*
+- **Banco Personal (`VillaPay`)** *(en espera)*
 
 ---
 
 ## 5. Sistemas Recién Implementados (Referencia Rápida)
 
+- **Casa de Subastas Segura (5% impuesto -> Bóveda)** — `auctions.js`
+- **Tribunal y Juicios (denuncias, sentencias y fianzas auto-liberan)** — `tribunal.js`
+- **Museo de Primeros Logros (10 récords)** — `museum.js`
+- **Estaciones Ambientales (+25% bono en misiones diarias)** — `seasons.js`
+- **Apuestas Oficiales en Boxeo** — `boxing.js`
+- **Discoteca con Gerente/DJ, luces sutiles y Barra de Tragos** — `discoteca.js` (`scriptevent villa:disco`)
+- **Cronómetro Lateral (Sidebar) en Duelos PvP + KO Amistoso a 2 corazones** — `duels.js`
 - **Trilogía de Jefes Custom del Altar + Reliquias Míticas** — `bosses.js` (ver [GUIA_RUINAS_Y_JEFES_VILLA_ESMERALDA.md](GUIA_RUINAS_Y_JEFES_VILLA_ESMERALDA.md))
 - **Airdrop: Cofre del Cielo (1 a la vez)** — `airdrop.js`
 - **Reto Cooperativo Global (48h Doble XP)** — `coopGoal.js`

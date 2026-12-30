@@ -119,6 +119,9 @@ function awardStamp(player, stamp, stamps) {
   if (count >= PASSPORT_STAMPS.length && !player.getDynamicProperty("villa_passport_m16")) {
     player.setDynamicProperty("villa_passport_m16", true);
     player.addTag("tag_explorador_real");
+    if (passportCtx && typeof passportCtx.recordServerFirst === "function") {
+      passportCtx.recordServerFirst("first_passport", player.name);
+    }
     player.runCommandAsync("give @s emerald_block 64").catch(() => {});
     player.runCommandAsync("xp 100L @s").catch(() => {});
     world.sendMessage(

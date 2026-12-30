@@ -12,11 +12,14 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v3",
-  title: "Actualizacion Villa Esmeralda (14 Canciones en Rockola + Duelo Amistoso sin Perder XP!)",
+  id: "2026.12.30-v4",
+  title: "Actualizacion Villa Esmeralda (Subastas, Tribunal, Museo, Estaciones, Apuestas y Discoteca!)",
   lines: [
-    "3 canciones nuevas en la Rockola y Tocadiscos 3D (VillaEsmeralda_RP v1.0.6): Anuel AA - Rick Flair, Anuel AA - Vuelve y Rawayana, Jowell & Randy - Domingo Familiar.",
-    "Duelos Amistosos mejorados: ahora terminan por KO Tecnico a 2 corazones sin perder loot ni XP, con contador en vivo de 15 min y aviso Anti-RDM al finalizar."
+    "Cronometro lateral fijo (Scoreboard Sidebar) en Duelos PvP (15 min + corazones).",
+    "Nueva Casa de Subastas opcional desde el Reloj (5% impuesto a la Boveda; comercio cara a cara sigue gratis).",
+    "Nuevo Tribunal y Juicios en el Reloj (denuncias, sentencias y fianzas con liberacion automatica).",
+    "Nuevo Museo de Primeros Logros (10 records historicos) y Estaciones Ambientales con +25% bono en misiones diarias.",
+    "Nuevas Apuestas de Boxeo en Esmeraldas y Discoteca con Gerente/DJ asignable, luces sutiles y barra de tragos."
   ]
 };
 

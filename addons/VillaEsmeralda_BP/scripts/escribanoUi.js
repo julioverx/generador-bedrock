@@ -858,6 +858,7 @@ export function openEscribanoMenu(player, ctx) {
     );
     form.button("§f[Reglas - 10 Mandamientos]", "textures/items/book_normal");
     form.button("§6[Titulos y Parcelas]", "textures/items/name_tag");
+    form.button("§b[Museo de Primeros Logros]", "textures/items/nether_star");
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
     const back = () => openEscribanoMenu(player, ctx);
@@ -874,6 +875,8 @@ export function openEscribanoMenu(player, ctx) {
         openRulesMenu(player, ctx, back);
       } else if (res.selection === 4) {
         openTitlesAndClaimsSubmenu(player, ctx, back);
+      } else if (res.selection === 5 && typeof ctx.openMuseumMenu === "function") {
+        ctx.openMuseumMenu(player, back);
       }
     });
   } catch (e) {}
@@ -929,6 +932,7 @@ export function openMinistroMenu(player, ctx) {
     form.button("§b[Salon de la Fama (Top 5)]", "textures/items/nether_star");
     form.button("§d[Estado del Reino y Eventos]", "textures/items/clock_item");
     form.button("§6[Entregar Pago / Multa al Estado]", "textures/items/gold_ingot");
+    form.button("§c[Pagar Fianza / Multa de Tribunal]", "textures/items/iron_sword");
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
     const back = () => openMinistroMenu(player, ctx);
@@ -946,6 +950,8 @@ export function openMinistroMenu(player, ctx) {
         openKingdomStatusMenu(player, ctx, back);
       } else if (res.selection === 5) {
         openStateTreasuryPaymentMenu(player, ctx, back);
+      } else if (res.selection === 6 && typeof ctx.openTribunalBailMenu === "function") {
+        ctx.openTribunalBailMenu(player, back);
       }
     });
   } catch (e) {}

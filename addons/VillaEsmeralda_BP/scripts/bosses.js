@@ -603,6 +603,10 @@ function handleBossVictory(dim, bossState) {
   const podiumLines = [];
   let mvpName = entries[0]?.name || "Heroes";
 
+  if (bossesCtx && typeof bossesCtx.recordServerFirst === "function" && entries[0]?.name) {
+    bossesCtx.recordServerFirst(`first_boss_${cfg.tier}`, entries[0].name);
+  }
+
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     const pct = Math.round((e.dmg / totalDmg) * 100);

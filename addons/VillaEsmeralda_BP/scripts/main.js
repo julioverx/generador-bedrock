@@ -31,9 +31,10 @@ import {
   buildWeeklySummaryDescription,
   isVaultChestAt,
   isInVaultZone,
-  transferPrisonStoneToVaultAsync
+  transferPrisonStoneToVaultAsync,
+  depositToVaultAsync
 } from "./escribanoUi.js";
-import { initBoxing, isBoxingActive } from "./boxing.js";
+import { initBoxing, isBoxingActive, isBoxingBettingOpen, openBoxingBetMenu } from "./boxing.js";
 import { initFestivos, openFestivosPlayerMenu } from "./festivos.js";
 import { openPranksMenu } from "./pranks.js";
 import { initAirdrop, spawnAirdropNow, getAirdropState, openAirdropStatusMenu } from "./airdrop.js";
@@ -44,14 +45,25 @@ import { isPollOpen, openVotingPlayerMenu } from "./voting.js";
 import { initDuels, hasPendingInvite, handlePvpKillCheck, openDuelMenu, isPlayerInActiveDuel } from "./duels.js";
 import { initMusic, openMusicMenu, handleJukeboxClockInteract, isClockSuppressed } from "./music.js";
 import { initBosses, handleBossAltarInteract, isBossActive, openBossesInfoMenu } from "./bosses.js";
+import { initMuseum, recordServerFirst, openMuseumMenu } from "./museum.js";
+import { initSeasons, getActiveSeason, getSeasonQuestBonus, openSeasonInfoMenu } from "./seasons.js";
+import { initAuctions, openAuctionMenu } from "./auctions.js";
+import { initTribunal, openTribunalPlayerMenu, openTribunalBailMenu } from "./tribunal.js";
+import { initDiscoteca, isDiscoManager, openDiscotecaMenu } from "./discoteca.js";
 
 // Initialize unified modules once
 initAAL();
 initPregen();
 initPlaytime();
+initMuseum({ sendDiscordEvent });
+initSeasons();
+initAuctions({ depositToVaultAsync, sendDiscordEvent });
+initTribunal({ depositToVaultAsync, releasePlayer: releasePlayerFromHub, sendDiscordEvent });
+initDiscoteca({ depositToVaultAsync, sendDiscordEvent });
 initBoxing({
   giveEnchantedBookItem,
-  sendDiscordEvent
+  sendDiscordEvent,
+  recordServerFirst
 });
 initFestivos({
   getScore,
@@ -68,7 +80,8 @@ initCoopGoal({
 initPassport({
   isPlayerIgnored,
   getClaimAt,
-  sendDiscordEvent
+  sendDiscordEvent,
+  recordServerFirst
 });
 initChangelog({
   sendDiscordEvent
@@ -85,7 +98,8 @@ initBosses({
   incrementScore,
   checkMilestones,
   sendDiscordEvent,
-  isBoxingActive
+  isBoxingActive,
+  recordServerFirst
 });
 
 // Clean up any leftover temporary tickingareas from an interrupted restart
@@ -595,6 +609,7 @@ function processWeeklyContractReward(player, contract) {
     player.setDynamicProperty("q_weekly_done", true);
     player.addTag("tag_contratista_real");
     grantCustomAchievement(player, "contratista_real", "Contratista Real");
+    recordServerFirst("first_contract", player.name);
 
     // Full Screen Title Broadcast to ALL players on the server!
     for (const p of world.getAllPlayers()) {
@@ -900,6 +915,8 @@ function getEscribanoContext() {
     openMyClaimsMenu,
     openClockMainMenu,
     openCoopGoalMenu: (p, back) => openCoopGoalMenu(p, getEscribanoContext(), back),
+    openMuseumMenu,
+    openTribunalBailMenu,
     sendDiscordEvent,
     DISCORD_RULES_LINK,
     getTopPlayer
@@ -926,6 +943,17 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
     }
     if (event.id === "villa:changelog") {
       publishChangelogNow(null, { sendDiscordEvent });
+      return;
+    }
+    if (event.id === "villa:disco") {
+      let target = event.sourceEntity && event.sourceEntity.typeId === "minecraft:player" ? event.sourceEntity : null;
+      if (!target) {
+        const players = world.getAllPlayers().filter((p) => p && p.isValid());
+        if (players.length > 0) target = players[0];
+      }
+      if (target) {
+        system.run(() => openDiscotecaMenu(target, canManageVip(target), null));
+      }
       return;
     }
     if (event.id === "villa:passport_remove") {
@@ -955,11 +983,12 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
   } catch (e) {}
 });
 
-function processQuestReward(player, questName, emeralds = 10, xpLevel = 10) {
+function processQuestReward(player, questName, emeralds = 10, xpLevel = 10, category = "") {
   try {
-    const mult = isDoubleEventActive() ? 2 : 1;
-    const finalEm = emeralds * mult;
-    const finalXp = xpLevel * mult;
+    const seasonMult = getSeasonQuestBonus(category);
+    const mult = (isDoubleEventActive() ? 2 : 1) * seasonMult;
+    const finalEm = Math.round(emeralds * mult);
+    const finalXp = Math.round(xpLevel * mult);
 
     player.runCommandAsync(`give @s emerald ${finalEm}`);
     player.runCommandAsync(`xp ${finalXp}L @s`);
@@ -967,8 +996,9 @@ function processQuestReward(player, questName, emeralds = 10, xpLevel = 10) {
     player.setDynamicProperty("total_quests_completed", totalQuests);
 
     const eventTag = isDoubleEventActive() ? " §6[¡FESTIVAL DOBLE ACTIVADO!]" : "";
+    const seasonTag = seasonMult > 1 ? ` §b[Bono Estacion +25%]` : "";
 
-    world.sendMessage(`\n§a§l[MISIÓN COMPLETADA]§r${eventTag}\n§f${player.name} §7completó la Misión Diaria §e${questName} §7y recibió §a${finalEm} Esmeraldas §7y §b${finalXp} Niveles de XP!\n`);
+    world.sendMessage(`\n§a§l[MISIÓN COMPLETADA]§r${eventTag}${seasonTag}\n§f${player.name} §7completó la Misión Diaria §e${questName} §7y recibió §a${finalEm} Esmeraldas §7y §b${finalXp} Niveles de XP!\n`);
 
     for (const p of world.getAllPlayers()) {
       try { p.playSound("random.levelup", { volume: 0.8, pitch: 1.2 }); } catch (e) {}
@@ -1290,6 +1320,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.setDynamicProperty("reward_matadrakos", true);
           grantCustomAchievement(attacker, "matadrakos", "Matadrakos");
           attacker.addTag("tag_matadrakos");
+          recordServerFirst("first_dragon", attacker.name);
           attacker.runCommandAsync("xp 200L @s");
           attacker.runCommandAsync("give @s elytra 1");
           attacker.runCommandAsync("give @s firework_rocket 64");
@@ -1313,6 +1344,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.setDynamicProperty("reward_dios_wither", true);
           grantCustomAchievement(attacker, "dios_wither", "Dios Wither");
           attacker.addTag("tag_dios_wither");
+          recordServerFirst("first_wither", attacker.name);
           attacker.runCommandAsync("xp 200L @s");
           attacker.runCommandAsync("give @s nether_star 1");
           attacker.runCommandAsync("give @s emerald_block 64");
@@ -1335,6 +1367,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.setDynamicProperty("reward_rey_poseidon", true);
           grantCustomAchievement(attacker, "rey_poseidon", "Rey Poseidon");
           attacker.addTag("tag_rey_poseidon");
+          recordServerFirst("first_guardian", attacker.name);
           attacker.runCommandAsync("xp 200L @s");
           attacker.runCommandAsync("give @s emerald_block 64");
           attacker.runCommandAsync("give @s netherite_ingot 1");
@@ -1378,7 +1411,7 @@ world.afterEvents.entityDie.subscribe((event) => {
           attacker.setDynamicProperty("q_hunt_cnt", currentHunt);
           if (currentHunt >= cfgH.target) {
             attacker.setDynamicProperty("q_hunt_done", true);
-            processQuestReward(attacker, `${cfgH.title} (${cfgH.desc})`, cfgH.em, cfgH.xp);
+            processQuestReward(attacker, `${cfgH.title} (${cfgH.desc})`, cfgH.em, cfgH.xp, "hunt");
           }
         }
 
@@ -1481,8 +1514,11 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
       event.player.setDynamicProperty("q_mine_cnt", currentMine);
       if (currentMine >= cfgM.target) {
         event.player.setDynamicProperty("q_mine_done", true);
-        processQuestReward(event.player, `${cfgM.title} (${cfgM.desc})`, cfgM.em, cfgM.xp);
+        processQuestReward(event.player, `${cfgM.title} (${cfgM.desc})`, cfgM.em, cfgM.xp, "mine");
       }
+    }
+    if (getScore(event.player, "BloquesPicados") >= 10000) {
+      recordServerFirst("first_10k_mine", event.player.name);
     }
 
     // Daily Quest Check (Farming & Log/Crop Tracking)
@@ -1502,7 +1538,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
           event.player.setDynamicProperty("q_farm_cnt", currentFarm);
           if (currentFarm >= cfgF.target) {
             event.player.setDynamicProperty("q_farm_done", true);
-            processQuestReward(event.player, `${cfgF.title} (${cfgF.desc})`, cfgF.em, cfgF.xp);
+            processQuestReward(event.player, `${cfgF.title} (${cfgF.desc})`, cfgF.em, cfgF.xp, "farm");
           }
         }
       }
@@ -1520,7 +1556,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
           event.player.setDynamicProperty("q_farm_cnt", currentFarm);
           if (currentFarm >= cfgF.target) {
             event.player.setDynamicProperty("q_farm_done", true);
-            processQuestReward(event.player, `${cfgF.title} (${cfgF.desc})`, cfgF.em, cfgF.xp);
+            processQuestReward(event.player, `${cfgF.title} (${cfgF.desc})`, cfgF.em, cfgF.xp, "farm");
           }
         }
       }
@@ -2461,7 +2497,7 @@ system.runInterval(() => {
             player.setDynamicProperty("q_explore_cnt", currentExp);
             if (currentExp >= cfgE.target) {
               player.setDynamicProperty("q_explore_done", true);
-              processQuestReward(player, `${cfgE.title} (${cfgE.desc})`, cfgE.em, cfgE.xp);
+              processQuestReward(player, `${cfgE.title} (${cfgE.desc})`, cfgE.em, cfgE.xp, "explore");
             }
           }
 
@@ -2846,7 +2882,7 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
           player.setDynamicProperty("q_farm_cnt", currentFarm);
           if (currentFarm >= cfgF.target) {
             player.setDynamicProperty("q_farm_done", true);
-            processQuestReward(player, `${cfgF.title} (${cfgF.desc})`, cfgF.em, cfgF.xp);
+            processQuestReward(player, `${cfgF.title} (${cfgF.desc})`, cfgF.em, cfgF.xp, "farm");
           }
         }
       }
@@ -3194,26 +3230,42 @@ function openClockMainMenu(player) {
     form.body(`§f¡Hola, §e${player.name}§f!\n${statusBadge}\n§7Acceso rapido a misiones, perfil, titulos, parcelas y reglas.`);
 
     const airdropLive = Boolean(getAirdropState());
-    form.button("§e[Misiones y Contrato]", "textures/items/book_writable");
-    form.button("§b[Mi Perfil y Logros]", "textures/items/paper");
-    form.button("§6[Selector de Titulos]", "textures/items/name_tag");
-    form.button("§a[Parcelas Protegidas]", "textures/items/soul_lantern");
-    form.button(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat");
-    form.button("§c[Eventos Festivos]", "textures/items/fireworks");
-    form.button("§d[Bromas (Modo Prank)]", "textures/items/egg");
-    form.button("§b[Pasaporte del Explorador]", "textures/items/map_filled");
-    form.button("§a[Reto Cooperativo Global]", "textures/items/emerald");
-    form.button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item");
-    form.button(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword");
-    form.button("§d[Rockola / Musica]", "textures/items/record_cat");
-    form.button(isBossActive() ? "§4[ALTAR DE JEFES: ACTIVO!]" : "§5[Altar de Jefes (Trilogia)]", "textures/items/nether_star");
-    form.button(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable");
-    form.button("§b[Novedades del Servidor]", "textures/items/paper");
-    form.button("§f[Reglas Rapidas]", "textures/items/book_normal");
-    if (isAdmin) {
-      form.button("§6[Panel de Administracion]", "textures/items/nether_star");
+    const curSeason = getActiveSeason();
+    const actions = [];
+    const addBtn = (label, icon, key) => {
+      form.button(label, icon);
+      actions.push(key);
+    };
+
+    if (isBoxingBettingOpen()) {
+      addBtn("§6[APUESTAS DE BOXEO!]", "textures/items/emerald", "bets");
     }
-    form.button("§c[Cerrar]§r", "textures/blocks/barrier");
+    addBtn("§e[Misiones y Contrato]", "textures/items/book_writable", "missions");
+    addBtn("§b[Mi Perfil y Logros]", "textures/items/paper", "profile");
+    addBtn("§6[Selector de Titulos]", "textures/items/name_tag", "titles");
+    addBtn("§a[Parcelas Protegidas]", "textures/items/soul_lantern", "claims");
+    addBtn("§e[Casa de Subastas]", "textures/items/gold_ingot", "auctions");
+    addBtn("§4[Tribunal y Juicios]", "textures/items/book_writable", "tribunal");
+    addBtn(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat", "afk");
+    addBtn("§c[Eventos Festivos]", "textures/items/fireworks", "festivos");
+    addBtn("§d[Bromas (Modo Prank)]", "textures/items/egg", "pranks");
+    addBtn("§b[Pasaporte del Explorador]", "textures/items/map_filled", "passport");
+    addBtn(`§b[Museo y ${curSeason.name.split(" ")[0]}]`, "textures/items/nether_star", "museum");
+    addBtn("§a[Reto Cooperativo Global]", "textures/items/emerald", "coop");
+    addBtn(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item", "airdrop");
+    addBtn(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword", "duel");
+    addBtn("§d[Rockola / Musica]", "textures/items/record_cat", "music");
+    if (isAdmin || isDiscoManager(player)) {
+      addBtn("§d[Discoteca (Gerente DJ)]", "textures/items/fireworks", "disco");
+    }
+    addBtn(isBossActive() ? "§4[ALTAR DE JEFES: ACTIVO!]" : "§5[Altar de Jefes (Trilogia)]", "textures/items/nether_star", "bosses");
+    addBtn(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable", "voting");
+    addBtn("§b[Novedades del Servidor]", "textures/items/paper", "changelog");
+    addBtn("§f[Reglas Rapidas]", "textures/items/book_normal", "rules");
+    if (isAdmin) {
+      addBtn("§6[Panel de Administracion]", "textures/items/nether_star", "admin");
+    }
+    addBtn("§c[Cerrar]§r", "textures/blocks/barrier", "close");
 
     const adminCallbacks = {
       openClockMainMenu,
@@ -3249,43 +3301,44 @@ function openClockMainMenu(player) {
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
+      const act = actions[res.selection];
 
-      if (res.selection === 0) {
-        openMissionsAndContractHub(player, ctx, back);
-      } else if (res.selection === 1) {
-        openProfileMenu(player, ctx, back);
-      } else if (res.selection === 2) {
-        openTitleMenu(player);
-      } else if (res.selection === 3) {
-        openMyClaimsMenu(player);
-      } else if (res.selection === 4) {
+      if (act === "bets") openBoxingBetMenu(player, back);
+      else if (act === "missions") openMissionsAndContractHub(player, ctx, back);
+      else if (act === "profile") openProfileMenu(player, ctx, back);
+      else if (act === "titles") openTitleMenu(player);
+      else if (act === "claims") openMyClaimsMenu(player);
+      else if (act === "auctions") openAuctionMenu(player, back);
+      else if (act === "tribunal") openTribunalPlayerMenu(player, back);
+      else if (act === "afk") {
         toggleAfkEscribano(player);
         openClockMainMenu(player);
-      } else if (res.selection === 5) {
-        openFestivosPlayerMenu(player, ctx, back);
-      } else if (res.selection === 6) {
-        openPranksMenu(player, ctx, back);
-      } else if (res.selection === 7) {
-        openPassportMenu(player, back);
-      } else if (res.selection === 8) {
-        openCoopGoalMenu(player, ctx, back);
-      } else if (res.selection === 9) {
-        openAirdropStatusMenu(player, back);
-      } else if (res.selection === 10) {
-        openDuelMenu(player, ctx, back);
-      } else if (res.selection === 11) {
-        openMusicMenu(player, isAdmin, back);
-      } else if (res.selection === 12) {
-        openBossesInfoMenu(player, back);
-      } else if (res.selection === 13) {
-        openVotingPlayerMenu(player, back);
-      } else if (res.selection === 14) {
-        openChangelogMenu(player, back);
-      } else if (res.selection === 15) {
-        openRulesMenu(player, ctx, back);
-      } else if (isAdmin && res.selection === 16) {
-        openAdminMasterMenu(player, adminCallbacks);
-      }
+      } else if (act === "festivos") openFestivosPlayerMenu(player, ctx, back);
+      else if (act === "pranks") openPranksMenu(player, ctx, back);
+      else if (act === "passport") openPassportMenu(player, back);
+      else if (act === "museum") {
+        const sub = new ActionFormData()
+          .title("§b[MUSEO Y ESTACION]§r")
+          .body(`§fEstacion actual: ${curSeason.color}${curSeason.name}`)
+          .button("§6[Museo de Primeros Logros]", "textures/items/nether_star")
+          .button("§b[Info de Estacion Actual]", "textures/items/wheat")
+          .button("§7[Volver]", "textures/items/arrow");
+        sub.show(player).then((sr) => {
+          if (sr.canceled || sr.selection === undefined) return;
+          if (sr.selection === 0) openMuseumMenu(player, back);
+          else if (sr.selection === 1) openSeasonInfoMenu(player, back);
+          else back();
+        }).catch(() => {});
+      } else if (act === "coop") openCoopGoalMenu(player, ctx, back);
+      else if (act === "airdrop") openAirdropStatusMenu(player, back);
+      else if (act === "duel") openDuelMenu(player, ctx, back);
+      else if (act === "music") openMusicMenu(player, isAdmin, back);
+      else if (act === "disco") openDiscotecaMenu(player, isAdmin, back);
+      else if (act === "bosses") openBossesInfoMenu(player, back);
+      else if (act === "voting") openVotingPlayerMenu(player, back);
+      else if (act === "changelog") openChangelogMenu(player, back);
+      else if (act === "rules") openRulesMenu(player, ctx, back);
+      else if (act === "admin" && isAdmin) openAdminMasterMenu(player, adminCallbacks);
     }).catch(() => {});
   } catch (e) {}
 }

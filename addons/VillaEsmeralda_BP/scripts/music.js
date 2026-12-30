@@ -1029,3 +1029,35 @@ function openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, trackIdx, isAdmin, 
     }
   });
 }
+
+// ============================================================
+// EXTERNAL HOOKS FOR DISCOTECA (NPC DJ & CLUB MANAGER)
+// ============================================================
+
+export function startJukeboxExternal(actorPlayer, dimId, x, y, z, trackIdx, mode = "order") {
+  startOrUpdateJukebox(actorPlayer, dimId, x, y, z, trackIdx, mode);
+}
+
+export function stopJukeboxExternal(actorPlayer, dimId, x, y, z) {
+  const key = makeJukeboxKey(dimId, x, y, z);
+  return stopJukeboxSession(
+    key,
+    `§7[DISCOTECA] ${actorPlayer?.name || "El DJ"} detuvo la musica.`
+  );
+}
+
+export function getJukeboxStateAt(dimId, x, y, z) {
+  const key = makeJukeboxKey(dimId, x, y, z);
+  const jb = jukeboxSessions.get(key);
+  if (!jb) return null;
+  return {
+    trackIdx: jb.trackIdx,
+    title: VILLA_TRACKS[jb.trackIdx]?.title || "Musica",
+    mode: jb.mode,
+    ownerName: jb.ownerName
+  };
+}
+
+export function stopRawPartyAudioForPlayer(player) {
+  stopRawPartyAudio(player);
+}

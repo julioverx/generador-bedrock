@@ -17,12 +17,55 @@ import { showFormSafely } from "./escribanoUi.js";
 const INVITE_TTL_MS = 60 * 1000;      // 60s to accept a challenge
 const DUEL_TTL_MS = 15 * 60 * 1000;   // 15 min duel validity
 const FRIENDLY_KO_HP = 4;             // 2 hearts (4 HP)
+const DUEL_SIDEBAR_OBJ_ID = "villa_duel_hud";
 
 let duelsCtx = null;
 const pendingInvites = new Map();     // targetId -> { challengerId, challengerName, targetName, mode, expiresAt }
 let activeDuels = [];                 // [{ p1Id, p1Name, p1StartLevel, p2Id, p2Name, p2StartLevel, mode, startedAt, expiresAt, warned1Min }]
 const lastDuelHit = new Map();        // victimId -> { byId, at }
 const pendingXpRestore = new Map();   // playerId -> savedLevel
+let lastDuelSidebarMode = "";
+
+function clearDuelSidebar() {
+  lastDuelSidebarMode = "";
+  try {
+    const existing = world.scoreboard.getObjective(DUEL_SIDEBAR_OBJ_ID);
+    if (existing) world.scoreboard.removeObjective(DUEL_SIDEBAR_OBJ_ID);
+  } catch (e) {}
+}
+
+function updateDuelSidebar(duel, msLeft) {
+  if (!duel) return;
+  try {
+    const modeKey = duel.mode === "friendly" ? "friendly" : "loot";
+    let obj = world.scoreboard.getObjective(DUEL_SIDEBAR_OBJ_ID);
+    if (!obj || lastDuelSidebarMode !== modeKey) {
+      if (obj) {
+        try { world.scoreboard.removeObjective(DUEL_SIDEBAR_OBJ_ID); } catch (e) {}
+      }
+      const title = modeKey === "friendly" ? "§b§l[DUELO AMISTOSO]" : "§c§l[DUELO PvP]";
+      obj = world.scoreboard.addObjective(DUEL_SIDEBAR_OBJ_ID, title);
+      world.getDimension("minecraft:overworld")
+        .runCommandAsync(`scoreboard objectives setdisplay sidebar ${DUEL_SIDEBAR_OBJ_ID}`)
+        .catch(() => {});
+      lastDuelSidebarMode = modeKey;
+    }
+    const totalSec = Math.max(0, Math.ceil(msLeft / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    obj.setScore("§eMinutos", mins);
+    obj.setScore("§eSegundos", secs);
+    for (const f of [{ id: duel.p1Id, name: duel.p1Name }, { id: duel.p2Id, name: duel.p2Name }]) {
+      let hearts = 0;
+      try {
+        const p = world.getEntity(f.id);
+        const hp = p?.getComponent("minecraft:health");
+        if (hp) hearts = Math.max(0, Math.ceil(hp.currentValue / 2));
+      } catch (e) {}
+      obj.setScore(`§f${f.name.slice(0, 11)} (H)`, hearts);
+    }
+  } catch (e) {}
+}
 
 function formatMmSs(ms) {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -175,6 +218,9 @@ function finishFriendlyDuelByKo(duel, winnerId, loserPlayer) {
 
 export function initDuels(ctx) {
   duelsCtx = ctx;
+  system.runTimeout(() => {
+    if (activeDuels.length === 0) clearDuelSidebar();
+  }, 50);
 
   world.afterEvents.playerLeave.subscribe((event) => {
     lastDuelHit.delete(event.playerId);
@@ -249,7 +295,7 @@ export function initDuels(ctx) {
     } catch (e) {}
   });
 
-  // 1-second loop: live 15-min countdown on ActionBar + 1-min warning + expiry
+  // 1-second loop: live 15-min countdown on ActionBar + Scoreboard Sidebar + 1-min warning + expiry
   system.runInterval(() => {
     try {
       if (pendingInvites.size === 0 && activeDuels.length === 0) return;
@@ -257,6 +303,16 @@ export function initDuels(ctx) {
       const now = Date.now();
       const boxingOn = Boolean(duelsCtx && typeof duelsCtx.isBoxingActive === "function" && duelsCtx.isBoxingActive());
       const bossOn = Boolean(duelsCtx && typeof duelsCtx.isBossActive === "function" && duelsCtx.isBossActive());
+
+      if (activeDuels.length === 0) {
+        clearDuelSidebar();
+        return;
+      }
+
+      if (!boxingOn) {
+        const first = activeDuels[0];
+        updateDuelSidebar(first, first.expiresAt - now);
+      }
 
       for (const d of activeDuels) {
         const msLeft = d.expiresAt - now;

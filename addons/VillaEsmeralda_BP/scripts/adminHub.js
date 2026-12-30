@@ -29,6 +29,9 @@ import { openAdminCoopMenu } from "./coopGoal.js";
 import { openAdminVotingMenu } from "./voting.js";
 import { publishChangelogNow } from "./changelog.js";
 import { openAdminBossesMenu, getSavedAltar } from "./bosses.js";
+import { openAdminTribunalMenu } from "./tribunal.js";
+import { openAdminDiscotecaMenu } from "./discoteca.js";
+import { openAdminSeasonsMenu } from "./seasons.js";
 
 const PRISON_CHESTS_TP_PROP = "villa_admin_prison_chests_tp";
 const VAULT_TP_PROP = "villa_admin_vault_tp";
@@ -192,58 +195,57 @@ export function openAdminMasterMenu(player, callbacks) {
       `§7Gestiona pagos, auditoria AAL, eventos, pre-generador y prision desde un solo lugar.`
     );
 
-    form.button("§a[Pagos y Limite 30m]", "textures/items/emerald");
-    form.button("§c[Auditoria y Seguridad (AAL)]", "textures/items/compass_item");
-    form.button("§e[Eventos: La Niebla / Doble XP]", "textures/items/clock_item");
-    form.button("§b[Pre-Generador de Chunks]", "textures/items/map_filled");
-    form.button("§4[Prision de la Isla]", "textures/items/iron_pickaxe");
-    form.button("§d[Ajustar Stats / XP / Mobs]", "textures/items/experience_bottle");
-    form.button("§e[Boveda del Ministro (Cofres)]", "textures/items/gold_ingot");
-    form.button("§c[Arena de Boxeo (1v1 / 2v2)]", "textures/items/leather_helmet");
-    form.button("§b[Eventos Festivos (Admin)]", "textures/items/fireworks");
-    form.button("§6[Airdrop / Cofre del Cielo]", "textures/items/compass_item");
-    form.button("§a[Reto Cooperativo (Admin)]", "textures/items/emerald");
-    form.button("§d[Votaciones (Admin)]", "textures/items/book_writable");
-    form.button("§4[Jefes Custom / Altar]", "textures/items/nether_star");
-    form.button("§b[TP Rapido (Boveda / Prision / Altar)]", "textures/items/ender_pearl");
-    form.button("§b[Publicar Changelog a Discord]", "textures/items/paper");
-    form.button("§7[Volver al Menu Principal]", "textures/items/arrow");
+    const actions = [];
+    const addBtn = (label, icon, key) => {
+      form.button(label, icon);
+      actions.push(key);
+    };
+
+    addBtn("§a[Pagos y Limite 30m]", "textures/items/emerald", "vip");
+    addBtn("§c[Auditoria y Seguridad (AAL)]", "textures/items/compass_item", "aal");
+    addBtn("§e[Eventos: La Niebla / Doble XP]", "textures/items/clock_item", "events");
+    addBtn("§b[Pre-Generador de Chunks]", "textures/items/map_filled", "pregen");
+    addBtn("§4[Prision de la Isla]", "textures/items/iron_pickaxe", "prison");
+    addBtn("§4[Tribunal y Juicios]", "textures/items/book_writable", "tribunal");
+    addBtn("§d[Ajustar Stats / XP / Mobs]", "textures/items/experience_bottle", "stats");
+    addBtn("§e[Boveda del Ministro (Cofres)]", "textures/items/gold_ingot", "vault");
+    addBtn("§c[Arena de Boxeo (1v1 / 2v2)]", "textures/items/leather_helmet", "boxing");
+    addBtn("§d[Discoteca (Admin / Gerente DJ)]", "textures/items/record_cat", "disco");
+    addBtn("§b[Estaciones del Ano]", "textures/items/wheat", "seasons");
+    addBtn("§b[Eventos Festivos (Admin)]", "textures/items/fireworks", "festivos");
+    addBtn("§6[Airdrop / Cofre del Cielo]", "textures/items/compass_item", "airdrop");
+    addBtn("§a[Reto Cooperativo (Admin)]", "textures/items/emerald", "coop");
+    addBtn("§d[Votaciones (Admin)]", "textures/items/book_writable", "voting");
+    addBtn("§4[Jefes Custom / Altar]", "textures/items/nether_star", "bosses");
+    addBtn("§b[TP Rapido (Boveda / Piedra / Altar)]", "textures/items/ender_pearl", "tp");
+    addBtn("§b[Publicar Changelog a Discord]", "textures/items/paper", "changelog");
+    addBtn("§7[Volver al Menu Principal]", "textures/items/arrow", "back");
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
+      const act = actions[res.selection];
       const goBack = () => openAdminMasterMenu(player, callbacks);
-      if (res.selection === 0) {
-        openAdminVipMenu(player, goBack);
-      } else if (res.selection === 1) {
-        openAALMenu(player, goBack);
-      } else if (res.selection === 2) {
-        openAdminEventsMenu(player, callbacks);
-      } else if (res.selection === 3) {
-        openAdminPregenMenu(player, callbacks);
-      } else if (res.selection === 4) {
-        openAdminPrisonMenu(player, callbacks);
-      } else if (res.selection === 5) {
-        openAdminStatsPlayerList(player, callbacks);
-      } else if (res.selection === 6) {
-        openAdminVaultMenu(player, callbacks);
-      } else if (res.selection === 7) {
-        openAdminBoxingMenu(player, callbacks, goBack);
-      } else if (res.selection === 8) {
-        openAdminFestivosMenu(player, callbacks, goBack);
-      } else if (res.selection === 9) {
-        openAdminAirdropMenu(player, callbacks, goBack);
-      } else if (res.selection === 10) {
-        openAdminCoopMenu(player, callbacks, goBack);
-      } else if (res.selection === 11) {
-        openAdminVotingMenu(player, callbacks, goBack);
-      } else if (res.selection === 12) {
-        openAdminBossesMenu(player, callbacks, goBack);
-      } else if (res.selection === 13) {
-        openAdminQuickTpMenu(player, callbacks);
-      } else if (res.selection === 14) {
+      if (act === "vip") openAdminVipMenu(player, goBack);
+      else if (act === "aal") openAALMenu(player, goBack);
+      else if (act === "events") openAdminEventsMenu(player, callbacks);
+      else if (act === "pregen") openAdminPregenMenu(player, callbacks);
+      else if (act === "prison") openAdminPrisonMenu(player, callbacks);
+      else if (act === "tribunal") openAdminTribunalMenu(player, callbacks, goBack);
+      else if (act === "stats") openAdminStatsPlayerList(player, callbacks);
+      else if (act === "vault") openAdminVaultMenu(player, callbacks);
+      else if (act === "boxing") openAdminBoxingMenu(player, callbacks, goBack);
+      else if (act === "disco") openAdminDiscotecaMenu(player, callbacks, goBack);
+      else if (act === "seasons") openAdminSeasonsMenu(player, goBack);
+      else if (act === "festivos") openAdminFestivosMenu(player, callbacks, goBack);
+      else if (act === "airdrop") openAdminAirdropMenu(player, callbacks, goBack);
+      else if (act === "coop") openAdminCoopMenu(player, callbacks, goBack);
+      else if (act === "voting") openAdminVotingMenu(player, callbacks, goBack);
+      else if (act === "bosses") openAdminBossesMenu(player, callbacks, goBack);
+      else if (act === "tp") openAdminQuickTpMenu(player, callbacks);
+      else if (act === "changelog") {
         publishChangelogNow(player, callbacks);
         openAdminMasterMenu(player, callbacks);
-      } else if (res.selection === 15) {
+      } else if (act === "back") {
         callbacks.openClockMainMenu(player);
       }
     }).catch(() => {});

@@ -61,6 +61,196 @@ export function isBoxingActive() {
   return Boolean(activeMatch);
 }
 
+const BET_PAYOUTS_KEY = "villa_bet_payouts";
+
+function loadBetPayouts() {
+  try {
+    const raw = world.getDynamicProperty(BET_PAYOUTS_KEY);
+    return raw && typeof raw === "string" ? JSON.parse(raw) : {};
+  } catch (e) { return {}; }
+}
+
+function saveBetPayouts(map) {
+  try { world.setDynamicProperty(BET_PAYOUTS_KEY, JSON.stringify(map)); } catch (e) {}
+}
+
+function giveEmeraldsSafe(player, amount) {
+  let rem = Math.max(0, Math.floor(amount));
+  if (rem <= 0) return;
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    while (rem > 0) {
+      const take = Math.min(64, rem);
+      const stack = new ItemStack("minecraft:emerald", take);
+      const left = inv ? inv.addItem(stack) : stack;
+      if (left) player.dimension.spawnItem(left, player.location);
+      rem -= take;
+    }
+  } catch (e) {}
+}
+
+function queueBetPayout(playerName, amount) {
+  const map = loadBetPayouts();
+  map[playerName] = (map[playerName] || 0) + amount;
+  saveBetPayouts(map);
+}
+
+function countPlainEmeraldsForBet(player) {
+  let total = 0;
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return 0;
+    for (let i = 0; i < inv.size; i++) {
+      const it = inv.getItem(i);
+      if (it && it.typeId === "minecraft:emerald" && !it.nameTag) total += it.amount;
+    }
+  } catch (e) {}
+  return total;
+}
+
+function removePlainEmeraldsForBet(player, amount) {
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv || countPlainEmeraldsForBet(player) < amount) return false;
+    let rem = amount;
+    for (let i = 0; i < inv.size && rem > 0; i++) {
+      const it = inv.getItem(i);
+      if (!it || it.typeId !== "minecraft:emerald" || it.nameTag) continue;
+      if (it.amount <= rem) { rem -= it.amount; inv.setItem(i, undefined); }
+      else { it.amount -= rem; inv.setItem(i, it); rem = 0; }
+    }
+    return rem === 0;
+  } catch (e) { return false; }
+}
+
+export function isBoxingBettingOpen() {
+  return Boolean(activeMatch && (activeMatch.phase === "countdown" || activeMatch.round === 1));
+}
+
+function settleMatchBets(match, winningTeam) {
+  if (!match || !match.bets || match.bets.size === 0) return;
+  let totalPot = 0;
+  let winPool = 0;
+  for (const b of match.bets.values()) {
+    totalPot += b.amount;
+    if (winningTeam && b.team === winningTeam) winPool += b.amount;
+  }
+  if (totalPot <= 0) return;
+
+  if (!winningTeam || winPool === 0) {
+    // Refund 100% if canceled or nobody bet on the winner
+    for (const [pid, b] of match.bets.entries()) {
+      const p = world.getEntity(pid);
+      if (p && p.isValid()) {
+        giveEmeraldsSafe(p, b.amount);
+        p.sendMessage(`§e[APUESTAS BOXEO] Se te reembolsaron §a${b.amount} Esmeraldas§e.`);
+      } else {
+        queueBetPayout(b.name, b.amount);
+      }
+    }
+    match.bets.clear();
+    return;
+  }
+
+  for (const [pid, b] of match.bets.entries()) {
+    if (b.team !== winningTeam) continue;
+    const payout = Math.max(b.amount, Math.floor((b.amount / winPool) * totalPot));
+    const p = world.getEntity(pid);
+    if (p && p.isValid()) {
+      giveEmeraldsSafe(p, payout);
+      p.sendMessage(`§a[APUESTAS BOXEO] Ganaste! Recibiste §e${payout} Esmeraldas§a.`);
+    } else {
+      queueBetPayout(b.name, payout);
+    }
+  }
+  world.sendMessage(`§6[APUESTAS BOXEO] §fPozo total repartido: §a${totalPot} Esmeraldas §7entre los ganadores de ${winningTeam === "red" ? "§cROJO" : "§9AZUL"}!`);
+  if (boxingCtx && typeof boxingCtx.sendDiscordEvent === "function") {
+    boxingCtx.sendDiscordEvent(
+      "avisos",
+      "Apuestas de Boxeo Liquidadas",
+      `**Equipo Ganador:** ${winningTeam === "red" ? "Rojo" : "Azul"}\n**Pozo repartido:** ${totalPot} Esmeraldas`,
+      15844367
+    );
+  }
+  match.bets.clear();
+}
+
+export function openBoxingBetMenu(player, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    if (!isBoxingBettingOpen()) {
+      player.sendMessage("§e[APUESTAS] Las apuestas solo estan abiertas durante el inicio o Round 1 de un combate.");
+      if (typeof goBack === "function") goBack();
+      return;
+    }
+    if (activeMatch.fighters.some((f) => f.id === player.id)) {
+      player.sendMessage("§c[APUESTAS] Los peleadores no pueden apostar en su propio combate.");
+      if (typeof goBack === "function") goBack();
+      return;
+    }
+
+    let redPot = 0;
+    let bluePot = 0;
+    for (const b of activeMatch.bets.values()) {
+      if (b.team === "red") redPot += b.amount;
+      else bluePot += b.amount;
+    }
+    const myBet = activeMatch.bets.get(player.id);
+    const redNames = activeMatch.fighters.filter((f) => f.team === "red").map((f) => f.name).join(" & ");
+    const blueNames = activeMatch.fighters.filter((f) => f.team === "blue").map((f) => f.name).join(" & ");
+
+    if (myBet) {
+      const form = new ActionFormData()
+        .title("§6[APUESTAS DE BOXEO]§r")
+        .body(
+          `§fYa apostaste §a${myBet.amount} Esmeraldas §fa ${myBet.team === "red" ? "§cROJO" : "§9AZUL"}§f.\n\n` +
+          `§cPozo Rojo (${redNames}): §e${redPot} Em\n` +
+          `§9Pozo Azul (${blueNames}): §e${bluePot} Em`
+        )
+        .button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+      showFormSafely(player, form).then(() => { if (typeof goBack === "function") goBack(); });
+      return;
+    }
+
+    const have = countPlainEmeraldsForBet(player);
+    const modal = new ModalFormData()
+      .title("§6[APUESTAS DE BOXEO]§r")
+      .dropdown(`Equipo a apostar (Pozo Rojo: ${redPot} | Azul: ${bluePot})`, [
+        `Rojo: ${redNames}`,
+        `Azul: ${blueNames}`
+      ], 0)
+      .textField(`Esmeraldas a apostar (1 a 64 | Tienes ${have})`, "Ej: 8", "4");
+
+    showFormSafely(player, modal).then((res) => {
+      if (!res || res.canceled || !res.formValues) {
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      if (!isBoxingBettingOpen()) {
+        player.sendMessage("§e[APUESTAS] Ya cerro la ventana de apuestas.");
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      const team = Number(res.formValues[0]) === 1 ? "blue" : "red";
+      const amount = parseInt(String(res.formValues[1] || "").trim(), 10);
+      if (isNaN(amount) || amount < 1 || amount > 64) {
+        player.sendMessage("§c[APUESTAS] Monto invalido (1 a 64 Esmeraldas).");
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      if (!removePlainEmeraldsForBet(player, amount)) {
+        player.sendMessage(`§c[APUESTAS] No tienes ${amount} Esmeraldas.`);
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      activeMatch.bets.set(player.id, { name: player.name, team, amount });
+      player.sendMessage(`§a[APUESTAS] Apostaste §e${amount} Esmeraldas §apor ${team === "red" ? "§cROJO" : "§9AZUL"}§a!`);
+      world.sendMessage(`§6[APUESTAS] §e${player.name} §faposto §a${amount} Em §fpor ${team === "red" ? "§cEQUIPO ROJO" : "§9EQUIPO AZUL"}!`);
+      if (typeof goBack === "function") goBack();
+    });
+  } catch (e) {}
+}
+
 export function getBoxingRing() {
   if (ringCache !== undefined && ringCache !== null) return ringCache;
   try {
@@ -587,6 +777,11 @@ function endMatch(winningTeam, reasonText) {
   const winnerNames = match.fighters.filter((f) => f.team === winningTeam).map((f) => f.name).join(" y ");
   const loserNames = match.fighters.filter((f) => f.team !== winningTeam).map((f) => f.name).join(" y ");
 
+  settleMatchBets(match, winningTeam);
+  if (match.withPrize && boxingCtx && typeof boxingCtx.recordServerFirst === "function") {
+    boxingCtx.recordServerFirst("first_boxing", winnerNames);
+  }
+
   for (const f of match.fighters) {
     restoreFighterEquipment(f);
     try {
@@ -775,6 +970,7 @@ function startMatch(admin, redPlayers, bluePlayers, mode, withPrize) {
     powerUp: null,
     redHits: 0,
     blueHits: 0,
+    bets: new Map(),
     fighters,
     signTicks: 0,
     _forceHud: true,
@@ -813,6 +1009,22 @@ export function initBoxing(ctx) {
     cleanupRoundSigns();
     clearBoxingSidebar();
   }, 40);
+  world.afterEvents.playerSpawn.subscribe((event) => {
+    system.runTimeout(() => {
+      try {
+        const p = event.player;
+        if (!p || !p.isValid()) return;
+        const map = loadBetPayouts();
+        const due = Math.floor(Number(map[p.name] || 0));
+        if (due > 0) {
+          delete map[p.name];
+          saveBetPayouts(map);
+          giveEmeraldsSafe(p, due);
+          p.sendMessage(`§a[APUESTAS BOXEO] Recibiste §e${due} Esmeraldas §ade tu apuesta!`);
+        }
+      } catch (e) {}
+    }, 60);
+  });
 
   world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
     if (event.target?.hasTag(SIGN_TAG)) {
@@ -1258,6 +1470,7 @@ export function openAdminBoxingMenu(admin, callbacks, goBack) {
       else if (activeMatch && res.selection === 3) {
         const match = activeMatch;
         activeMatch = null;
+        settleMatchBets(match, null);
         cleanupRoundSigns();
         clearBoxingSidebar();
         for (const f of match.fighters) {
