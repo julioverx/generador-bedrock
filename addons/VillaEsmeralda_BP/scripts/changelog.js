@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v9",
-  title: "Actualizacion Villa Esmeralda (Discoteca 4 NPCs + HORA LOCA y Brazaletes!)",
+  id: "2026.12.30-v10",
+  title: "Actualizacion Villa Esmeralda (NOMADIX 3D + Nueva Carta y Tequila Piche!)",
   lines: [
-    "Nuevo sistema completo de 4 NPCs: Portero de Entrada (10 Em con brazalete hasta que acabe la fiesta), Portero de Salida (gratis), DJ y Bartender (2 Em por trago). Ganancias divididas 90% Gerente / 10% Boveda.",
-    "6 efectos de fiesta: Bola de Discoteca giratoria, HORA LOCA (30s con Salto II + Vel I y llamas), botones de Fuego/Confeti/Niebla en vivo para el DJ, Invitar Ronda VIP a toda la pista y Lluvia de Esmeraldas (10 Em).",
-    "Pista Interactiva desbloqueable: solo brillas con notas y chispas al bailar despues de tomarte 2+ tragos en los ultimos 5 minutos!"
+    "Nueva carta oficial de NOMADIX: Anis Jumbera con Gatorade, Ron con Coca-Cola, Carta Roja, Buchannas 18 A y Old Parr 22 A (2 Em).",
+    "Nuevo Shot de Tequila piche (2 stacks / 128 Em): se reparte a TODOS en NOMADIX con ceguera, mareo extremo, veneno, lentitud, levitacion y glitches neon en pantalla.",
+    "Nueva Zona 3D de NOMADIX (Esquina A -> Esquina B) para los 2 pisos: al entrar te saluda automaticamente en pantalla 'Bienvenido a NOMADIX' y todos los efectos/rondas cubren ambos pisos."
   ]
 };
 
