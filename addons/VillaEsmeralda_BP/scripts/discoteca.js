@@ -43,6 +43,18 @@ const DISCO_ENTRY_FEE_KEY = "villa_disco_entry_fee";
 const DISCO_FREE_ENTRY_KEY = "villa_disco_free_entry";
 const DISCO_PAYOUTS_KEY = "villa_disco_payouts";
 const DISCO_BAR_TAX_ACC_KEY = "villa_disco_bar_tax_acc";
+const DISCO_FACADE_GLOW_KEY = "villa_disco_facade_glow";
+
+// Official NOMADIX 2-floor interior bounding box (Floor 1: Y=63, Floor 2: Y=67, Ceiling: Y=71)
+const NOMADIX_DEFAULT_ZONE = {
+  dimId: "minecraft:overworld",
+  minX: 1666,
+  maxX: 1683,
+  minY: 63,
+  maxY: 70,
+  minZ: -1219,
+  maxZ: -1205
+};
 
 const ANNOUNCE_COOLDOWN_MS = 15 * 60 * 1000;
 const HORA_LOCA_COOLDOWN_MS = 3 * 60 * 1000;
@@ -229,6 +241,11 @@ function isInsideDiscoZone(zone, dimId, loc) {
   );
 }
 
+function isFacadeGlowOn() {
+  const raw = world.getDynamicProperty(DISCO_FACADE_GLOW_KEY);
+  return raw === undefined ? true : Boolean(raw);
+}
+
 function getStageBounds(loc) {
   const zone = getDiscoZone();
   if (!zone) return null;
@@ -236,11 +253,11 @@ function getStageBounds(loc) {
   const rawCx = (zone.minX + zone.maxX + 1) / 2;
   const rawCz = (zone.minZ + zone.maxZ + 1) / 2;
 
-  // Regular particles: inset 2 blocks from all 4 walls of A -> B
-  let minX = zone.minX + 2.0;
-  let maxX = zone.maxX - 1.0;
-  let minZ = zone.minZ + 2.0;
-  let maxZ = zone.maxZ - 1.0;
+  // Regular particles: inset 1.5 blocks from walls of A -> B
+  let minX = zone.minX + 1.5;
+  let maxX = zone.maxX - 0.5;
+  let minZ = zone.minZ + 1.5;
+  let maxZ = zone.maxZ - 0.5;
   if (maxX < minX) { minX = rawCx; maxX = rawCx; }
   if (maxZ < minZ) { minZ = rawCz; maxZ = rawCz; }
 
@@ -254,14 +271,34 @@ function getStageBounds(loc) {
   const cx = (minX + maxX) / 2;
   const cz = (minZ + maxZ) / 2;
   const floorY = zone.minY + 0.3;
-  const ceilY = Math.max(zone.minY + 2.5, zone.maxY - 0.3);
+  const floor2Y = zone.minY + 4.3;
+  const ceilY = Math.max(zone.minY + 2.5, zone.maxY + 0.4);
 
   // Flame pillars: inset 2.5 blocks from all 4 walls
   const flameMinX = Math.min(cx, zone.minX + 2.5);
   const flameMaxX = Math.max(cx, zone.maxX - 1.5);
   const flameMinZ = Math.min(cz, zone.minZ + 2.5);
   const flameMaxZ = Math.max(cz, zone.maxZ - 1.5);
-  const ballY = Math.min(ceilY - 0.3, floorY + 5.0);
+  const ballY = Math.min(ceilY - 0.5, zone.minY + 6.4);
+
+  // DJ-forward unit vector (points from Jukebox toward interior dancefloor center)
+  let djX = null;
+  let djY = null;
+  let djZ = null;
+  let djDirX = 1;
+  let djDirZ = 0;
+  if (loc) {
+    djX = loc.x + 0.5;
+    djY = loc.y + 0.5;
+    djZ = loc.z + 0.5;
+    const vx = cx - djX;
+    const vz = cz - djZ;
+    const len = Math.hypot(vx, vz);
+    if (len > 0.1) {
+      djDirX = vx / len;
+      djDirZ = vz / len;
+    }
+  }
 
   return {
     dimId: zone.dimId,
@@ -277,12 +314,18 @@ function getStageBounds(loc) {
     cx,
     cz,
     floorY,
+    floor2Y,
     ceilY,
     flameMinX,
     flameMaxX,
     flameMinZ,
     flameMaxZ,
     ballY,
+    djX,
+    djY,
+    djZ,
+    djDirX,
+    djDirZ,
     hasTwoFloors: zone.maxY - zone.minY >= 5,
     zone
   };
@@ -980,6 +1023,17 @@ export function initDiscoteca(ctx) {
     }, 60);
   });
 
+  // Auto-repair missing or flat-wall zone on startup to official 2-floor NOMADIX interior
+  system.runTimeout(() => {
+    try {
+      const z = getDiscoZone();
+      if (!z || (z.maxX - z.minX < 4) || (z.maxZ - z.minZ < 4)) {
+        saveDiscoZone(NOMADIX_DEFAULT_ZONE);
+        console.warn("[NOMADIX] Zona 3D oficial auto-aplicada: 1666..1683, Y:63..70, Z:-1219..-1205.");
+      }
+    } catch (e) {}
+  }, 40);
+
   // Always-active entry detector for "Bienvenido a NOMADIX" (even when music is OFF)
   system.runInterval(() => {
     try {
@@ -1028,87 +1082,164 @@ export function initDiscoteca(ctx) {
       const dim = world.getDimension(b.dimId);
       const rayRadiusX = Math.max(0.5, Math.min(3.2, (b.maxX - b.minX) / 2));
       const rayRadiusZ = Math.max(0.5, Math.min(3.2, (b.maxZ - b.minZ) / 2));
+      const inHoraLoca = Date.now() < horaLocaUntilMs;
 
-      // 1. Double-Ring Rotating Disco Ball centered strictly inside A -> B
-      for (let i = 0; i < 8; i++) {
-        const a = discoBallAngle + (i * Math.PI * 2) / 8;
+      // 1. DJ Booth FORWARD Halo (fires toward dancefloor center, NEVER behind the DJ)
+      if (b.djX !== null) {
+        const perpX = -b.djDirZ;
+        const perpZ = b.djDirX;
+        for (let i = 0; i < 3; i++) {
+          const fwd = 1.5 + Math.random() * 2.2;
+          const side = (Math.random() - 0.5) * 2.6;
+          try {
+            dim.spawnParticle("minecraft:endrod", {
+              x: b.djX + b.djDirX * fwd + perpX * side,
+              y: b.djY + 0.4 + Math.random() * 1.6,
+              z: b.djZ + b.djDirZ * fwd + perpZ * side
+            });
+          } catch (e) {}
+        }
         try {
-          dim.spawnParticle("minecraft:endrod", {
-            x: b.cx + Math.cos(a) * Math.min(1.5, rayRadiusX),
-            y: b.ballY,
-            z: b.cz + Math.sin(a) * Math.min(1.5, rayRadiusZ)
+          dim.spawnParticle("minecraft:note_particle", {
+            x: b.djX + b.djDirX * 2.0 + perpX * (Math.random() - 0.5) * 2.0,
+            y: b.djY + 1.2 + Math.random() * 0.9,
+            z: b.djZ + b.djDirZ * 2.0 + perpZ * (Math.random() - 0.5) * 2.0
           });
         } catch (e) {}
       }
-      const ballCorePt = b.canUseTotem ? "minecraft:totem_particle" : "minecraft:villager_happy";
-      try {
-        dim.spawnParticle(ballCorePt, { x: b.cx, y: b.ballY - 0.15, z: b.cz });
-      } catch (e) {}
-      for (let i = 0; i < 4; i++) {
-        const a = -discoBallAngle * 1.3 + (i * Math.PI * 2) / 4;
+
+      // 2. Rotating Disco Ball overhead (visible from Floor 1 Y=63 and Floor 2 Y=67)
+      for (let i = 0; i < 6; i++) {
+        const a = discoBallAngle + (i * Math.PI * 2) / 6;
+        try {
+          dim.spawnParticle("minecraft:endrod", {
+            x: b.cx + Math.cos(a) * Math.min(1.4, rayRadiusX),
+            y: b.ballY,
+            z: b.cz + Math.sin(a) * Math.min(1.4, rayRadiusZ)
+          });
+        } catch (e) {}
+      }
+      for (let i = 0; i < 2; i++) {
+        const a = -discoBallAngle * 1.3 + i * Math.PI;
         try {
           dim.spawnParticle("minecraft:endrod", {
             x: b.cx + Math.cos(a) * rayRadiusX,
-            y: Math.max(b.floorY + 1.0, b.ballY - 1.8),
+            y: Math.max(b.floorY + 1.0, b.ballY - 2.0),
             z: b.cz + Math.sin(a) * rayRadiusZ
           });
         } catch (e) {}
       }
 
-      // 2. Constant rich shimmer across both floors (strictly inside A -> B)
-      for (let i = 0; i < 10; i++) {
-        try { dim.spawnParticle("minecraft:endrod", randInBounds(b, b.floorY + 0.4, b.ceilY)); } catch (e) {}
+      // 3. Subtle elegant white starlight on the exterior glass facade (optional toggle)
+      if (isFacadeGlowOn() && discoShowTick % 2 === 0 && b.zone) {
+        const fz = b.zone.maxZ + 1.2;
+        for (let i = 0; i < 4; i++) {
+          try {
+            dim.spawnParticle("minecraft:endrod", {
+              x: b.zone.minX + Math.random() * (b.zone.maxX - b.zone.minX + 1),
+              y: b.zone.minY + 1.0 + Math.random() * (b.zone.maxY - b.zone.minY + 0.5),
+              z: fz
+            });
+          } catch (e) {}
+        }
       }
-      for (let i = 0; i < 4; i++) {
-        try { dim.spawnParticle("minecraft:villager_happy", randInBounds(b, b.floorY + 0.5, b.ceilY)); } catch (e) {}
-      }
-
-      const inHoraLoca = Date.now() < horaLocaUntilMs;
 
       if (inHoraLoca) {
+        // --- HORA LOCA (30s MASSIVE CONTRAST: impossible to miss!) ---
+        const secsLeft = Math.max(0, Math.ceil((horaLocaUntilMs - Date.now()) / 1000));
+        const inPlayers = getPlayersInDisco(null, 18);
         if (discoShowTick % 2 === 0) {
-          triggerStageFlames(loc, false);
-          for (let i = 0; i < 12; i++) {
-            const pt = i % 3 === 0 ? "minecraft:note_particle" : (i % 3 === 1 ? "minecraft:heart_particle" : "minecraft:villager_happy");
-            try { dim.spawnParticle(pt, randInBounds(b, b.floorY + 0.8, b.ceilY)); } catch (e) {}
+          for (const p of inPlayers) {
+            try {
+              p.onScreenDisplay.setActionBar(`§6§l[ HORA LOCA! ] §eQuedan ${secsLeft}s §7| Salto II + Vel I`);
+            } catch (e) {}
           }
-          if (b.canUseTotem) {
-            for (let i = 0; i < 5; i++) {
-              try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 0.8, b.ceilY)); } catch (e) {}
+        }
+
+        // 4 double-height flame pillars (Floor 1 Y=63 ALL THE WAY to Floor 2 Y=69.8!)
+        const hlCorners = [
+          { x: b.flameMaxX, z: b.flameMaxZ },
+          { x: b.flameMinX, z: b.flameMaxZ },
+          { x: b.flameMaxX, z: b.flameMinZ },
+          { x: b.flameMinX, z: b.flameMinZ }
+        ];
+        for (const c of hlCorners) {
+          for (let y = b.floorY; y <= b.ceilY - 0.5; y += 0.7) {
+            try { dim.spawnParticle("minecraft:basic_flame_particle", { x: c.x, y, z: c.z }); } catch (e) {}
+          }
+        }
+        // 2 DJ-forward flame jets shooting toward dancefloor center
+        if (b.djX !== null) {
+          const perpX = -b.djDirZ;
+          const perpZ = b.djDirX;
+          for (const side of [-1.4, 1.4]) {
+            for (const step of [1.4, 2.2, 3.0]) {
+              try {
+                dim.spawnParticle("minecraft:basic_flame_particle", {
+                  x: b.djX + b.djDirX * step + perpX * side,
+                  y: b.djY + 0.6 + (step - 1.4) * 0.4,
+                  z: b.djZ + b.djDirZ * step + perpZ * side
+                });
+              } catch (e) {}
             }
+          }
+        }
+
+        // Wild particles across BOTH floors + core fireworks
+        for (let i = 0; i < 14; i++) {
+          const pt = i % 4 === 0
+            ? "minecraft:note_particle"
+            : (i % 4 === 1 ? "minecraft:heart_particle" : (i % 4 === 2 ? "minecraft:villager_happy" : "minecraft:endrod"));
+          try { dim.spawnParticle(pt, randInBounds(b, b.floorY + 0.6, b.ceilY)); } catch (e) {}
+        }
+        if (b.canUseTotem) {
+          for (let i = 0; i < 6; i++) {
+            try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
+          }
+        }
+        if (discoShowTick % 5 === 0) {
+          for (const p of inPlayers) {
+            try { p.playSound("firework.blast", { volume: 0.65, pitch: 1.05 + Math.random() * 0.25 }); } catch (e) {}
+          }
+          for (let i = 0; i < 12; i++) {
+            try { dim.spawnParticle("minecraft:campfire_smoke_particle", randInBounds(b, b.floorY + 0.1, b.floorY + 0.8)); } catch (e) {}
           }
         }
       } else {
-        if (discoShowTick % 5 === 0) {
-          for (let i = 0; i < 8; i++) {
+        // --- NORMAL MODE (Classy VIP club glow on both floors) ---
+        for (let i = 0; i < 6; i++) {
+          try { dim.spawnParticle("minecraft:endrod", randInBounds(b, b.floorY + 0.4, Math.min(b.ceilY, b.floorY + 3.4))); } catch (e) {}
+        }
+        if (b.hasTwoFloors) {
+          for (let i = 0; i < 4; i++) {
+            try { dim.spawnParticle("minecraft:endrod", randInBounds(b, b.floor2Y + 0.2, b.ceilY)); } catch (e) {}
+          }
+        }
+        if (discoShowTick % 8 === 0) {
+          for (let i = 0; i < 6; i++) {
             try { dim.spawnParticle("minecraft:note_particle", randInBounds(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
           }
-          if (b.canUseTotem) {
-            for (let i = 0; i < 5; i++) {
-              try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
-            }
-          } else {
-            for (let i = 0; i < 5; i++) {
-              try { dim.spawnParticle("minecraft:villager_happy", randInBounds(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
-            }
-          }
           for (let i = 0; i < 4; i++) {
-            try { dim.spawnParticle("minecraft:heart_particle", randInBounds(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
+            try { dim.spawnParticle("minecraft:villager_happy", randInBounds(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
           }
         }
-        if (discoShowTick % 10 === 4) {
-          for (let i = 0; i < 14; i++) {
-            const fogType = i % 2 === 0 ? "minecraft:campfire_smoke_particle" : "minecraft:basic_smoke_particle";
-            try { dim.spawnParticle(fogType, randInBounds(b, b.floorY + 0.1, b.floorY + 0.8)); } catch (e) {}
+        if (discoShowTick % 14 === 4) {
+          for (let i = 0; i < 8; i++) {
+            try { dim.spawnParticle("minecraft:basic_smoke_particle", randInBounds(b, b.floorY + 0.1, b.floorY + 0.8)); } catch (e) {}
           }
-          if (b.hasTwoFloors) {
-            for (let i = 0; i < 8; i++) {
-              try { dim.spawnParticle("minecraft:basic_smoke_particle", randInBounds(b, b.floorY + 4.1, b.floorY + 4.7)); } catch (e) {}
+        }
+        if (discoShowTick % 24 === 12) {
+          const nCorners = [
+            { x: b.flameMaxX, z: b.flameMaxZ },
+            { x: b.flameMinX, z: b.flameMaxZ },
+            { x: b.flameMaxX, z: b.flameMinZ },
+            { x: b.flameMinX, z: b.flameMinZ }
+          ];
+          for (const c of nCorners) {
+            for (const dy of [0.3, 1.0, 1.7, 2.4]) {
+              try { dim.spawnParticle("minecraft:basic_flame_particle", { x: c.x, y: b.floorY + dy, z: c.z }); } catch (e) {}
             }
           }
-        }
-        if (discoShowTick % 15 === 8) {
-          triggerStageFlames(loc, false);
         }
       }
 
@@ -1616,7 +1747,10 @@ function openPartyControlMenu(player, goBack) {
       `§fPunto Exterior: ${outLoc ? `§aX:${outLoc.x}, Y:${outLoc.y}, Z:${outLoc.z}` : "§cSin fijar"}\n` +
       `§fVIPs gratis: §b${vips.length}`
     )
+  const facadeOn = isFacadeGlowOn();
   const actions = [];
+  form.button("§a[Aplicar Medidas Oficiales NOMADIX]", "textures/items/emerald");
+  actions.push("applyPreset");
   form.button("§d[Zona Disco: 1. Fijar Esquina A (Aqui)]", "textures/items/compass_item");
   actions.push("setA");
   form.button("§d[Zona Disco: 2. Fijar Esquina B y Guardar]", "textures/items/nether_star");
@@ -1625,6 +1759,8 @@ function openPartyControlMenu(player, goBack) {
     form.button("§b[Ver Bordes de Zona A -> B]", "textures/items/glowstone_dust");
     actions.push("showZone");
   }
+  form.button(facadeOn ? "§b[Brillo Exterior Fachada: ON]" : "§7[Brillo Exterior Fachada: OFF]", "textures/items/glowstone_dust");
+  actions.push("facadeGlow");
   form.button("§c[Terminar Fiesta / Reiniciar Brazaletes]", "textures/blocks/barrier");
   actions.push("endParty");
   form.button(freeOn ? "§a[Entrada Libre: ON]" : "§7[Entrada Libre: OFF]", "textures/items/emerald");
@@ -1644,7 +1780,17 @@ function openPartyControlMenu(player, goBack) {
   showFormSafely(player, form).then((res) => {
     if (!res || res.canceled || res.selection === undefined) return;
     const act = actions[res.selection];
-    if (act === "setA") {
+    if (act === "applyPreset") {
+      saveDiscoZone(NOMADIX_DEFAULT_ZONE);
+      showZoneOutline(player, NOMADIX_DEFAULT_ZONE);
+      try { player.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+      player.sendMessage("§a[NOMADIX] Medidas oficiales aplicadas (X:1666..1683, Y:63..70, Z:-1219..-1205)!");
+      back();
+    } else if (act === "facadeGlow") {
+      try { world.setDynamicProperty(DISCO_FACADE_GLOW_KEY, !facadeOn); } catch (e) {}
+      player.sendMessage(`§b[NOMADIX] Brillo exterior en fachada ${!facadeOn ? "§aACTIVADO" : "§cDESACTIVADO"}§b.`);
+      back();
+    } else if (act === "setA") {
       const a = {
         dimId: player.dimension.id,
         x: Math.floor(player.location.x),
@@ -1679,6 +1825,11 @@ function openPartyControlMenu(player, goBack) {
       const sx = maxX - minX + 1;
       const sy = maxY - minY + 1;
       const sz = maxZ - minZ + 1;
+      if (sx < 4 || sz < 4) {
+        player.sendMessage(`§c[NOMADIX] Esquina A y Esquina B estan en la misma pared (${sx}x${sy}x${sz})! Marca esquinas diagonales opuestas.`);
+        back();
+        return;
+      }
       if (sx > MAX_DISCO_SPAN_XZ || sz > MAX_DISCO_SPAN_XZ || sy > MAX_DISCO_SPAN_Y) {
         player.sendMessage(`§c[NOMADIX] Zona demasiado grande (${sx}x${sy}x${sz}). Maximo: ${MAX_DISCO_SPAN_XZ}x${MAX_DISCO_SPAN_Y}x${MAX_DISCO_SPAN_XZ}.`);
         back();

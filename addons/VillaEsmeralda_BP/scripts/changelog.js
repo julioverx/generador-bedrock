@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v3",
-  title: "Actualizacion Villa Esmeralda (Fix Particulas Fuera de Paredes en NOMADIX!)",
+  id: "2026.12.31-v4",
+  title: "Actualizacion Villa Esmeralda (NOMADIX Interior 2 Pisos + Show DJ y HORA LOCA!)",
   lines: [
-    "Particulas de NOMADIX contenidas al 100% dentro de la disco: totem_particle ahora solo se lanza en el nucleo central (4+ bloques lejos de paredes/ventanas) y el resto de efectos 2+ bloques adentro.",
-    "Sin Zona A -> B marcada, el tocadiscos ya no dispara efectos anchos afuera (solo 1 nota encima).",
-    "Nuevo boton [Ver Bordes de Zona A -> B] en Control de Fiesta y Porteros para ver exactamente donde queda tu caja 3D."
+    "Zona 3D oficial de NOMADIX auto-aplicada a ambos pisos interiores (X:1666..1683, Y:63..70, Z:-1219..-1205) con validacion anti-pared plana.",
+    "Efectos del DJ ahora se disparan siempre HACIA ADELANTE hacia la pista, mas opcion [Brillo Exterior Fachada: ON/OFF] con destellos blancos elegantes en el cristal.",
+    "Gran contraste entre Modo Normal (ambiente VIP suave) y HORA LOCA (30s con contador en pantalla, pilares de fuego del piso 1 al 2, chorros desde el DJ y fuegos artificiales cada 2.5s)."
   ]
 };
 
