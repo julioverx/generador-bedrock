@@ -12,13 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v2",
-  title: "Actualizacion Villa Esmeralda (Fixes NOMADIX + Show Potenciado y 5 Niveles de Tragos!)",
+  id: "2026.12.31-v3",
+  title: "Actualizacion Villa Esmeralda (Fix Particulas Fuera de Paredes en NOMADIX!)",
   lines: [
-    "Nuevo boton directo [Quitar Gerente Actual] en Admin NOMADIX (arreglado el bug que volvía a guardar al gerente anterior).",
-    "Shot de Tequila piche y Rondas VIP ahora siempre incluyen al comprador (puedes probarlos incluso solo o junto a la barra).",
-    "Todos los efectos de NOMADIX ahora se disparan estrictamente dentro de la Zona A -> B (nunca detras del DJ), con doble anillo en la bola, mas destellos, fuego y niebla.",
-    "Intoxicacion progresiva de 5 niveles (ventana de 10 min) hasta ESTADO LEGENDARIO (5+ tragos) con flashes y tambaleos. Toma un cubo de leche para bajarla!"
+    "Particulas de NOMADIX contenidas al 100% dentro de la disco: totem_particle ahora solo se lanza en el nucleo central (4+ bloques lejos de paredes/ventanas) y el resto de efectos 2+ bloques adentro.",
+    "Sin Zona A -> B marcada, el tocadiscos ya no dispara efectos anchos afuera (solo 1 nota encima).",
+    "Nuevo boton [Ver Bordes de Zona A -> B] en Control de Fiesta y Porteros para ver exactamente donde queda tu caja 3D."
   ]
 };
 

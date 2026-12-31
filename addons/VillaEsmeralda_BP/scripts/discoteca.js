@@ -231,64 +231,60 @@ function isInsideDiscoZone(zone, dimId, loc) {
 
 function getStageBounds(loc) {
   const zone = getDiscoZone();
-  if (zone) {
-    const rawCx = (zone.minX + zone.maxX + 1) / 2;
-    const rawCz = (zone.minZ + zone.maxZ + 1) / 2;
-    let minX = zone.minX + 0.8;
-    let maxX = zone.maxX + 0.2;
-    let minZ = zone.minZ + 0.8;
-    let maxZ = zone.maxZ + 0.2;
-    if (maxX < minX) { minX = rawCx; maxX = rawCx; }
-    if (maxZ < minZ) { minZ = rawCz; maxZ = rawCz; }
-    const cx = (minX + maxX) / 2;
-    const cz = (minZ + maxZ) / 2;
-    const floorY = zone.minY + 0.3;
-    const ceilY = zone.maxY + 0.6;
-    const flameMinX = Math.min(cx, zone.minX + 1.8);
-    const flameMaxX = Math.max(cx, zone.maxX - 0.8);
-    const flameMinZ = Math.min(cz, zone.minZ + 1.8);
-    const flameMaxZ = Math.max(cz, zone.maxZ - 0.8);
-    const ballY = Math.min(ceilY - 0.3, floorY + 5.5);
-    return {
-      dimId: zone.dimId,
-      minX,
-      maxX,
-      minZ,
-      maxZ,
-      cx,
-      cz,
-      floorY,
-      ceilY,
-      flameMinX,
-      flameMaxX,
-      flameMinZ,
-      flameMaxZ,
-      ballY,
-      hasTwoFloors: zone.maxY - zone.minY >= 5,
-      zone
-    };
-  }
-  if (!loc) return null;
-  const cx = loc.x + 0.5;
-  const cz = loc.z + 0.5;
-  const r = 2.0;
+  if (!zone) return null;
+
+  const rawCx = (zone.minX + zone.maxX + 1) / 2;
+  const rawCz = (zone.minZ + zone.maxZ + 1) / 2;
+
+  // Regular particles: inset 2 blocks from all 4 walls of A -> B
+  let minX = zone.minX + 2.0;
+  let maxX = zone.maxX - 1.0;
+  let minZ = zone.minZ + 2.0;
+  let maxZ = zone.maxZ - 1.0;
+  if (maxX < minX) { minX = rawCx; maxX = rawCx; }
+  if (maxZ < minZ) { minZ = rawCz; maxZ = rawCz; }
+
+  // Explosive totem_particle core: inset 4 blocks so its ~4-block blast NEVER passes through walls/glass
+  const coreMinX = zone.minX + 4.0;
+  const coreMaxX = zone.maxX - 3.0;
+  const coreMinZ = zone.minZ + 4.0;
+  const coreMaxZ = zone.maxZ - 3.0;
+  const canUseTotem = coreMaxX >= coreMinX && coreMaxZ >= coreMinZ;
+
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const floorY = zone.minY + 0.3;
+  const ceilY = Math.max(zone.minY + 2.5, zone.maxY - 0.3);
+
+  // Flame pillars: inset 2.5 blocks from all 4 walls
+  const flameMinX = Math.min(cx, zone.minX + 2.5);
+  const flameMaxX = Math.max(cx, zone.maxX - 1.5);
+  const flameMinZ = Math.min(cz, zone.minZ + 2.5);
+  const flameMaxZ = Math.max(cz, zone.maxZ - 1.5);
+  const ballY = Math.min(ceilY - 0.3, floorY + 5.0);
+
   return {
-    dimId: loc.dimId,
-    minX: cx - r,
-    maxX: cx + r,
-    minZ: cz - r,
-    maxZ: cz + r,
+    dimId: zone.dimId,
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    coreMinX: canUseTotem ? coreMinX : cx,
+    coreMaxX: canUseTotem ? coreMaxX : cx,
+    coreMinZ: canUseTotem ? coreMinZ : cz,
+    coreMaxZ: canUseTotem ? coreMaxZ : cz,
+    canUseTotem,
     cx,
     cz,
-    floorY: loc.y + 0.3,
-    ceilY: loc.y + 4.0,
-    flameMinX: cx - r,
-    flameMaxX: cx + r,
-    flameMinZ: cz - r,
-    flameMaxZ: cz + r,
-    ballY: loc.y + 3.8,
-    hasTwoFloors: false,
-    zone: null
+    floorY,
+    ceilY,
+    flameMinX,
+    flameMaxX,
+    flameMinZ,
+    flameMaxZ,
+    ballY,
+    hasTwoFloors: zone.maxY - zone.minY >= 5,
+    zone
   };
 }
 
@@ -298,6 +294,44 @@ function randInBounds(b, yMin, yMax) {
     y: yMin + Math.random() * Math.max(0, yMax - yMin),
     z: b.minZ + Math.random() * Math.max(0, b.maxZ - b.minZ)
   };
+}
+
+function randInCore(b, yMin, yMax) {
+  return {
+    x: b.coreMinX + Math.random() * Math.max(0, b.coreMaxX - b.coreMinX),
+    y: yMin + Math.random() * Math.max(0, yMax - yMin),
+    z: b.coreMinZ + Math.random() * Math.max(0, b.coreMaxZ - b.coreMinZ)
+  };
+}
+
+function showZoneOutline(player, zone) {
+  if (!zone) return;
+  const dim = world.getDimension(zone.dimId);
+  const cx = ((zone.minX + zone.maxX + 1) / 2).toFixed(1);
+  const cz = ((zone.minZ + zone.maxZ + 1) / 2).toFixed(1);
+  if (player && player.isValid()) {
+    player.sendMessage(
+      `§b[BORDES NOMADIX] §f(${zone.minX},${zone.minY},${zone.minZ}) -> (${zone.maxX},${zone.maxY},${zone.maxZ})\n` +
+      `§7Centro: X:${cx}, Z:${cz} | Tamano: ${zone.maxX - zone.minX + 1}x${zone.maxY - zone.minY + 1}x${zone.maxZ - zone.minZ + 1}`
+    );
+  }
+  const ys = [zone.minY + 0.5, zone.maxY + 0.5];
+  for (let pulse = 0; pulse < 6; pulse++) {
+    system.runTimeout(() => {
+      try {
+        for (const y of ys) {
+          for (let x = zone.minX; x <= zone.maxX; x += 2) {
+            try { dim.spawnParticle("minecraft:endrod", { x: x + 0.5, y, z: zone.minZ + 0.5 }); } catch (e) {}
+            try { dim.spawnParticle("minecraft:endrod", { x: x + 0.5, y, z: zone.maxZ + 0.5 }); } catch (e) {}
+          }
+          for (let z = zone.minZ; z <= zone.maxZ; z += 2) {
+            try { dim.spawnParticle("minecraft:villager_happy", { x: zone.minX + 0.5, y, z: z + 0.5 }); } catch (e) {}
+            try { dim.spawnParticle("minecraft:villager_happy", { x: zone.maxX + 0.5, y, z: z + 0.5 }); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }, pulse * 10);
+  }
 }
 
 function saveLocProp(key, dimId, x, y, z) {
@@ -741,9 +775,14 @@ function getPlayersInDisco(fallbackPlayer = null, fallbackRadius = 16, includeBu
   return [...byId.values()];
 }
 
-function triggerStageFlames(loc, withSound = true) {
+const MISSING_ZONE_MSG = "§c[NOMADIX] Primero marca la Zona 3D (Esquina A -> Esquina B) en [Control de Fiesta y Porteros] para que los efectos salgan dentro de la pista!";
+
+function triggerStageFlames(loc, withSound = true, actor = null) {
   const b = getStageBounds(loc);
-  if (!b) return;
+  if (!b) {
+    if (actor && actor.isValid()) actor.sendMessage(MISSING_ZONE_MSG);
+    return;
+  }
   const dim = world.getDimension(b.dimId);
   const corners = [
     { x: b.flameMaxX, z: b.flameMaxZ },
@@ -765,13 +804,10 @@ function triggerStageFlames(loc, withSound = true) {
       } catch (e) {}
     }
   }
+  const centerPt = b.canUseTotem ? "minecraft:totem_particle" : "minecraft:villager_happy";
   for (let i = 0; i < 6; i++) {
     try {
-      dim.spawnParticle("minecraft:totem_particle", {
-        x: b.cx + (Math.random() - 0.5) * 1.4,
-        y: b.floorY + 0.6 + Math.random() * 2.2,
-        z: b.cz + (Math.random() - 0.5) * 1.4
-      });
+      dim.spawnParticle(centerPt, randInCore(b, b.floorY + 0.6, Math.min(b.ceilY, b.floorY + 2.8)));
     } catch (e) {}
   }
   if (withSound) {
@@ -781,28 +817,39 @@ function triggerStageFlames(loc, withSound = true) {
   }
 }
 
-function triggerStageConfetti(loc) {
+function triggerStageConfetti(loc, actor = null) {
   const b = getStageBounds(loc);
-  if (!b) return;
+  if (!b) {
+    if (actor && actor.isValid()) actor.sendMessage(MISSING_ZONE_MSG);
+    return;
+  }
   const dim = world.getDimension(b.dimId);
   const types = [
-    "minecraft:totem_particle",
     "minecraft:note_particle",
     "minecraft:villager_happy",
-    "minecraft:heart_particle"
+    "minecraft:heart_particle",
+    "minecraft:endrod"
   ];
   const minY = b.floorY + 0.8;
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 30; i++) {
     try { dim.spawnParticle(types[i % types.length], randInBounds(b, minY, b.ceilY)); } catch (e) {}
+  }
+  if (b.canUseTotem) {
+    for (let i = 0; i < 10; i++) {
+      try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, minY, b.ceilY)); } catch (e) {}
+    }
   }
   for (const p of getPlayersInDisco(null, 18)) {
     try { p.playSound("firework.blast", { volume: 0.9, pitch: 1.1 }); } catch (e) {}
   }
 }
 
-function triggerStageFog(loc) {
+function triggerStageFog(loc, actor = null) {
   const b = getStageBounds(loc);
-  if (!b) return;
+  if (!b) {
+    if (actor && actor.isValid()) actor.sendMessage(MISSING_ZONE_MSG);
+    return;
+  }
   const dim = world.getDimension(b.dimId);
   for (let i = 0; i < 30; i++) {
     const pt = i % 2 === 0 ? "minecraft:campfire_smoke_particle" : "minecraft:basic_smoke_particle";
@@ -821,7 +868,7 @@ function triggerStageFog(loc) {
 function triggerHoraLoca(actor, loc) {
   const b = getStageBounds(loc);
   if (!b) {
-    actor.sendMessage("§c[HORA LOCA] Primero fija el Tocadiscos oficial o la Zona 3D de NOMADIX.");
+    actor.sendMessage(MISSING_ZONE_MSG);
     return;
   }
   const now = Date.now();
@@ -961,15 +1008,28 @@ export function initDiscoteca(ctx) {
       if (!st) return;
 
       const b = getStageBounds(loc);
-      if (!b) return;
+      if (!b) {
+        // Without a saved A -> B zone, show only 1 tiny note right on the Jukebox (zero bleed outside)
+        discoShowTick = (discoShowTick + 1) % 240;
+        if (discoShowTick % 2 === 0) {
+          try {
+            world.getDimension(loc.dimId).spawnParticle("minecraft:note_particle", {
+              x: loc.x + 0.5,
+              y: loc.y + 1.2,
+              z: loc.z + 0.5
+            });
+          } catch (e) {}
+        }
+        return;
+      }
 
       discoShowTick = (discoShowTick + 1) % 240;
       discoBallAngle = (discoBallAngle + 0.55) % (Math.PI * 2);
       const dim = world.getDimension(b.dimId);
-      const rayRadiusX = Math.max(0.5, Math.min(3.5, (b.maxX - b.minX) / 2 - 0.3));
-      const rayRadiusZ = Math.max(0.5, Math.min(3.5, (b.maxZ - b.minZ) / 2 - 0.3));
+      const rayRadiusX = Math.max(0.5, Math.min(3.2, (b.maxX - b.minX) / 2));
+      const rayRadiusZ = Math.max(0.5, Math.min(3.2, (b.maxZ - b.minZ) / 2));
 
-      // 1. Double-Ring Rotating Disco Ball strictly inside A -> B
+      // 1. Double-Ring Rotating Disco Ball centered strictly inside A -> B
       for (let i = 0; i < 8; i++) {
         const a = discoBallAngle + (i * Math.PI * 2) / 8;
         try {
@@ -980,14 +1040,13 @@ export function initDiscoteca(ctx) {
           });
         } catch (e) {}
       }
+      const ballCorePt = b.canUseTotem ? "minecraft:totem_particle" : "minecraft:villager_happy";
+      try {
+        dim.spawnParticle(ballCorePt, { x: b.cx, y: b.ballY - 0.15, z: b.cz });
+      } catch (e) {}
       for (let i = 0; i < 4; i++) {
         const a = -discoBallAngle * 1.3 + (i * Math.PI * 2) / 4;
         try {
-          dim.spawnParticle("minecraft:totem_particle", {
-            x: b.cx + Math.cos(a) * Math.min(1.0, rayRadiusX),
-            y: b.ballY - 0.15,
-            z: b.cz + Math.sin(a) * Math.min(1.0, rayRadiusZ)
-          });
           dim.spawnParticle("minecraft:endrod", {
             x: b.cx + Math.cos(a) * rayRadiusX,
             y: Math.max(b.floorY + 1.0, b.ballY - 1.8),
@@ -1009,11 +1068,14 @@ export function initDiscoteca(ctx) {
       if (inHoraLoca) {
         if (discoShowTick % 2 === 0) {
           triggerStageFlames(loc, false);
-          for (let i = 0; i < 16; i++) {
-            const pt = i % 4 === 0
-              ? "minecraft:totem_particle"
-              : (i % 4 === 1 ? "minecraft:note_particle" : (i % 4 === 2 ? "minecraft:heart_particle" : "minecraft:villager_happy"));
+          for (let i = 0; i < 12; i++) {
+            const pt = i % 3 === 0 ? "minecraft:note_particle" : (i % 3 === 1 ? "minecraft:heart_particle" : "minecraft:villager_happy");
             try { dim.spawnParticle(pt, randInBounds(b, b.floorY + 0.8, b.ceilY)); } catch (e) {}
+          }
+          if (b.canUseTotem) {
+            for (let i = 0; i < 5; i++) {
+              try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 0.8, b.ceilY)); } catch (e) {}
+            }
           }
         }
       } else {
@@ -1021,8 +1083,14 @@ export function initDiscoteca(ctx) {
           for (let i = 0; i < 8; i++) {
             try { dim.spawnParticle("minecraft:note_particle", randInBounds(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
           }
-          for (let i = 0; i < 6; i++) {
-            try { dim.spawnParticle("minecraft:totem_particle", randInBounds(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
+          if (b.canUseTotem) {
+            for (let i = 0; i < 5; i++) {
+              try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
+            }
+          } else {
+            for (let i = 0; i < 5; i++) {
+              try { dim.spawnParticle("minecraft:villager_happy", randInBounds(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
+            }
           }
           for (let i = 0; i < 4; i++) {
             try { dim.spawnParticle("minecraft:heart_particle", randInBounds(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
@@ -1515,9 +1583,9 @@ function openLiveFxMenu(player, loc, goBack) {
   showFormSafely(player, form).then((res) => {
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection === 0) { triggerHoraLoca(player, loc); back(); }
-    else if (res.selection === 1) { triggerStageFlames(loc, true); back(); }
-    else if (res.selection === 2) { triggerStageConfetti(loc); back(); }
-    else if (res.selection === 3) { triggerStageFog(loc); back(); }
+    else if (res.selection === 1) { triggerStageFlames(loc, true, player); back(); }
+    else if (res.selection === 2) { triggerStageConfetti(loc, player); back(); }
+    else if (res.selection === 3) { triggerStageFog(loc, player); back(); }
     else if (res.selection === 4) { triggerMakeItRain(player); back(); }
     else goBack();
   });
@@ -1548,20 +1616,35 @@ function openPartyControlMenu(player, goBack) {
       `§fPunto Exterior: ${outLoc ? `§aX:${outLoc.x}, Y:${outLoc.y}, Z:${outLoc.z}` : "§cSin fijar"}\n` +
       `§fVIPs gratis: §b${vips.length}`
     )
-    .button("§d[Zona Disco: 1. Fijar Esquina A (Aqui)]", "textures/items/compass_item")
-    .button("§d[Zona Disco: 2. Fijar Esquina B y Guardar]", "textures/items/nether_star")
-    .button("§c[Terminar Fiesta / Reiniciar Brazaletes]", "textures/blocks/barrier")
-    .button(freeOn ? "§a[Entrada Libre: ON]" : "§7[Entrada Libre: OFF]", "textures/items/emerald")
-    .button(`§e[Cambiar Precio Entrada (${fee} Em)]`, "textures/items/gold_ingot")
-    .button(`§b[Lista VIP (${vips.length})]`, "textures/items/name_tag")
-    .button("§a[Fijar Punto Interior (Aqui)]", "textures/items/compass_item")
-    .button("§7[Fijar Punto Exterior (Aqui)]", "textures/items/compass_item")
-    .button("§7[Volver]", "textures/items/arrow");
+  const actions = [];
+  form.button("§d[Zona Disco: 1. Fijar Esquina A (Aqui)]", "textures/items/compass_item");
+  actions.push("setA");
+  form.button("§d[Zona Disco: 2. Fijar Esquina B y Guardar]", "textures/items/nether_star");
+  actions.push("setB");
+  if (zone) {
+    form.button("§b[Ver Bordes de Zona A -> B]", "textures/items/glowstone_dust");
+    actions.push("showZone");
+  }
+  form.button("§c[Terminar Fiesta / Reiniciar Brazaletes]", "textures/blocks/barrier");
+  actions.push("endParty");
+  form.button(freeOn ? "§a[Entrada Libre: ON]" : "§7[Entrada Libre: OFF]", "textures/items/emerald");
+  actions.push("freeEntry");
+  form.button(`§e[Cambiar Precio Entrada (${fee} Em)]`, "textures/items/gold_ingot");
+  actions.push("fee");
+  form.button(`§b[Lista VIP (${vips.length})]`, "textures/items/name_tag");
+  actions.push("vips");
+  form.button("§a[Fijar Punto Interior (Aqui)]", "textures/items/compass_item");
+  actions.push("setIn");
+  form.button("§7[Fijar Punto Exterior (Aqui)]", "textures/items/compass_item");
+  actions.push("setOut");
+  form.button("§7[Volver]", "textures/items/arrow");
+  actions.push("back");
 
   const back = () => openPartyControlMenu(player, goBack);
   showFormSafely(player, form).then((res) => {
     if (!res || res.canceled || res.selection === undefined) return;
-    if (res.selection === 0) {
+    const act = actions[res.selection];
+    if (act === "setA") {
       const a = {
         dimId: player.dimension.id,
         x: Math.floor(player.location.x),
@@ -1572,7 +1655,7 @@ function openPartyControlMenu(player, goBack) {
       player.sendMessage(`§d[NOMADIX] Esquina A fijada en X:${a.x}, Y:${a.y}, Z:${a.z}. Ahora sube al techo de la esquina opuesta y pulsa [2. Fijar Esquina B y Guardar].`);
       try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
       back();
-    } else if (res.selection === 1) {
+    } else if (act === "setB") {
       const a = discoDraftCornerA.get(player.id);
       if (!a) {
         player.sendMessage("§c[NOMADIX] Primero fija la Esquina A.");
@@ -1605,6 +1688,7 @@ function openPartyControlMenu(player, goBack) {
       saveDiscoZone(newZone);
       discoDraftCornerA.delete(player.id);
       spawnZoneCornersVfx(player.dimension, newZone);
+      showZoneOutline(player, newZone);
       try { player.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
       player.sendMessage(
         `§a[NOMADIX] Zona 3D guardada (${sx}x${sy}x${sz})!\n` +
@@ -1612,7 +1696,10 @@ function openPartyControlMenu(player, goBack) {
         `§7Todos los que entren recibiran "Bienvenido a NOMADIX" y los efectos cubrirán ambos pisos.`
       );
       back();
-    } else if (res.selection === 2) {
+    } else if (act === "showZone" && zone) {
+      showZoneOutline(player, zone);
+      back();
+    } else if (act === "endParty") {
       const nextId = pid + 1;
       try {
         world.setDynamicProperty(DISCO_PARTY_ID_KEY, nextId);
@@ -1620,11 +1707,11 @@ function openPartyControlMenu(player, goBack) {
       } catch (e) {}
       world.sendMessage(`§d[NOMADIX] §e${player.name} §fcerro la Fiesta #${pid}. Los brazaletes fueron reiniciados para la §dFiesta #${nextId}§f!`);
       back();
-    } else if (res.selection === 3) {
+    } else if (act === "freeEntry") {
       try { world.setDynamicProperty(DISCO_FREE_ENTRY_KEY, !freeOn); } catch (e) {}
       player.sendMessage(`§d[NOMADIX] Entrada Libre ${!freeOn ? "§aACTIVADA" : "§cDESACTIVADA"}§d.`);
       back();
-    } else if (res.selection === 4) {
+    } else if (act === "fee") {
       const modal = new ModalFormData()
         .title("§e[PRECIO DE ENTRADA]§r")
         .textField("Esmeraldas por entrada (1 a 64)", "Ej: 10", String(fee));
@@ -1636,14 +1723,14 @@ function openPartyControlMenu(player, goBack) {
         }
         back();
       });
-    } else if (res.selection === 5) {
+    } else if (act === "vips") {
       openVipListMenu(player, back);
-    } else if (res.selection === 6) {
+    } else if (act === "setIn") {
       const p = saveLocProp(DISCO_IN_LOC_KEY, player.dimension.id, player.location.x, player.location.y, player.location.z);
       player.sendMessage(`§a[NOMADIX] Punto Interior fijado en X:${p.x}, Y:${p.y}, Z:${p.z}!`);
       try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
       back();
-    } else if (res.selection === 7) {
+    } else if (act === "setOut") {
       const p = saveLocProp(DISCO_OUT_LOC_KEY, player.dimension.id, player.location.x, player.location.y, player.location.z);
       player.sendMessage(`§a[NOMADIX] Punto Exterior fijado en X:${p.x}, Y:${p.y}, Z:${p.z}!`);
       try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
@@ -1903,7 +1990,7 @@ function openTequilaPicheConfirmMenu(player, goBack) {
       } catch (e) {}
     }
     world.sendMessage(
-      `§4§l[TEQUILA PICHE EN NOMADIX!]§r §e${player.name} §fgasto 2 stacks de Esmeraldas y reparto un §4Shot de Tequila piche §fa TODOS en la disco (${freshTargets.length} jugadores)! Beban bajo su propio riesgo!`
+      `§4§l[TEQUILA PICHE EN NOMADIX!]§r §e${player.name} §fgasto 2 stacks de Esmeraldas y repartio un §4Shot de Tequila piche §fa TODOS en la disco (${freshTargets.length} jugadores)! Beban bajo su propio riesgo!`
     );
     goBack();
   });
