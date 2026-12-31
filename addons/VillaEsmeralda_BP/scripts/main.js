@@ -57,7 +57,8 @@ import {
   openDiscoPorteroEntradaMenu,
   openDiscoPorteroSalidaMenu,
   openDiscoDjNpcMenu,
-  openDiscoBarNpcMenu
+  openDiscoBarNpcMenu,
+  rehabilitateBorrachoPlayer
 } from "./discoteca.js";
 import {
   initShops,
@@ -937,6 +938,7 @@ function getEscribanoContext() {
     openCoopGoalMenu: (p, back) => openCoopGoalMenu(p, getEscribanoContext(), back),
     openMuseumMenu,
     openTribunalBailMenu,
+    rehabilitateBorrachoPlayer,
     sendDiscordEvent,
     DISCORD_RULES_LINK,
     getTopPlayer

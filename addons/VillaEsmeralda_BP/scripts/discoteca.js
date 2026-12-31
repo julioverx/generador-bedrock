@@ -85,6 +85,7 @@ const BORRACHO_SPENT_EM = 200;
 const BORRACHO_DRINKS = 40;
 const BORRACHO_POISON_INTERVAL_DAYS = 2;
 const BORRACHO_SOBER_CURE_DAYS = 7;
+const BORRACHO_SOBER_CURE_MS = BORRACHO_SOBER_CURE_DAYS * 24 * 60 * 60 * 1000; // 7 REAL days
 const MAX_DISCO_SPAN_XZ = 40;
 const MAX_DISCO_SPAN_Y = 24;
 const MAX_LED_SPAN = 10;
@@ -882,6 +883,7 @@ function getOrInitDrinkRec(stats, name) {
       drinksSinceCure: 0,
       spentSinceCure: 0,
       lastAlcoholDay: 0,
+      lastAlcoholAtMs: 0,
       lastPoisonDay: 0,
       pendingCure: false,
       isBebedorPro: false,
@@ -895,6 +897,7 @@ function getOrInitDrinkRec(stats, name) {
   rec.drinksSinceCure = Math.floor(Number(rec.drinksSinceCure || 0));
   rec.spentSinceCure = Math.floor(Number(rec.spentSinceCure || 0));
   rec.lastAlcoholDay = Math.floor(Number(rec.lastAlcoholDay || 0));
+  rec.lastAlcoholAtMs = Math.floor(Number(rec.lastAlcoholAtMs || 0));
   rec.lastPoisonDay = Math.floor(Number(rec.lastPoisonDay || 0));
   rec.pendingCure = Boolean(rec.pendingCure);
   rec.isBebedorPro = Boolean(rec.isBebedorPro);
@@ -925,17 +928,18 @@ function evaluateAlcoholAchievements(player, stats, rec) {
     } catch (e) {}
     rec.isBorracho = true;
     rec.lastPoisonDay = world.getDay();
+    rec.lastAlcoholAtMs = Date.now();
     rec.pendingCure = false;
     world.sendMessage(
       `§4§l[ESTIGMA: BORRACHO!]§r §e${player.name} §fgasto demasiado en alcohol (${rec.spent} Em) y ahora es §4[Borracho]§f! ` +
-      `§cSufrira ataques de veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias si no se rehabilita.`
+      `§cSufrira ataques de veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias hasta rehabilitarse.`
     );
     try { player.playSound("mob.wither.spawn", { volume: 0.45, pitch: 0.85 }); } catch (e) {}
     if (discoCtx && typeof discoCtx.sendDiscordEvent === "function") {
       discoCtx.sendDiscordEvent(
         "avisos",
         "Nuevo [Borracho] en Villa Esmeralda",
-        `**Jugador:** ${player.name}\n**Gastado en alcohol:** ${rec.spent} Esmeraldas\n**Tragos tomados:** ${rec.drinks}\nSufrira ataques de veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias hasta rehabilitarse (7 dias sobrio o Admin).`,
+        `**Jugador:** ${player.name}\n**Gastado en alcohol:** ${rec.spent} Esmeraldas\n**Tragos tomados:** ${rec.drinks}\nSufrira ataques de veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias hasta rehabilitarse (7 dias reales sobrio o Pocion de Rehabilitacion en el Ministro).`,
         10038562
       );
     }
@@ -954,6 +958,7 @@ function recordAlcoholSpend(player, amountEm) {
   rec.spent += amt;
   rec.spentSinceCure += amt;
   rec.lastAlcoholDay = world.getDay();
+  rec.lastAlcoholAtMs = Date.now();
   evaluateAlcoholAchievements(player, stats, rec);
 }
 
@@ -964,7 +969,29 @@ function recordAlcoholDrink(player) {
   rec.drinks += 1;
   rec.drinksSinceCure += 1;
   rec.lastAlcoholDay = world.getDay();
+  rec.lastAlcoholAtMs = Date.now();
   evaluateAlcoholAchievements(player, stats, rec);
+}
+
+export function rehabilitateBorrachoPlayer(player) {
+  if (!player || !player.isValid()) return false;
+  const stats = getDrinkStats();
+  const rec = getOrInitDrinkRec(stats, player.name);
+  const hadTag = player.hasTag("tag_borracho") || rec.isBorracho;
+  try { player.removeTag("tag_borracho"); } catch (e) {}
+  rec.isBorracho = false;
+  rec.pendingCure = false;
+  rec.drinksSinceCure = 0;
+  rec.spentSinceCure = 0;
+  rec.lastAlcoholAtMs = 0;
+  saveDrinkStats(stats);
+  try {
+    player.removeEffect("poison");
+    player.removeEffect("wither");
+    player.removeEffect("nausea");
+    player.removeEffect("weakness");
+  } catch (e) {}
+  return hadTag;
 }
 
 // ============================================================
@@ -1738,10 +1765,11 @@ export function initDiscoteca(ctx) {
     } catch (e) {}
   }, 4);
 
-  // [Borracho] 2-MC-day lethal hangover/poison attack & 7-MC-day sobriety cure (every 5s)
+  // [Borracho] 2-MC-day lethal hangover/poison attack & 7-REAL-day sobriety cure (every 5s)
   system.runInterval(() => {
     try {
       const today = world.getDay();
+      const nowMs = Date.now();
       const stats = getDrinkStats();
       let dirty = false;
 
@@ -1756,6 +1784,7 @@ export function initDiscoteca(ctx) {
           rec.isBorracho = false;
           rec.drinksSinceCure = 0;
           rec.spentSinceCure = 0;
+          rec.lastAlcoholAtMs = 0;
           dirty = true;
           p.sendMessage("§a§l[REHABILITADO!]§r §fUn Administrador te curo el estigma de §4[Borracho]§f. Cuida tu salud!");
           try { p.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
@@ -1768,15 +1797,20 @@ export function initDiscoteca(ctx) {
 
         const r = getOrInitDrinkRec(stats, p.name);
         if (!r.isBorracho) { r.isBorracho = true; dirty = true; }
+        if (!r.lastAlcoholAtMs || r.lastAlcoholAtMs <= 0) {
+          r.lastAlcoholAtMs = nowMs;
+          dirty = true;
+        }
 
-        if (today - (r.lastAlcoholDay || 0) >= BORRACHO_SOBER_CURE_DAYS) {
+        if (nowMs - r.lastAlcoholAtMs >= BORRACHO_SOBER_CURE_MS) {
           try { p.removeTag("tag_borracho"); } catch (e) {}
           r.isBorracho = false;
           r.drinksSinceCure = 0;
           r.spentSinceCure = 0;
+          r.lastAlcoholAtMs = 0;
           dirty = true;
           p.sendMessage(
-            `§a§l[REHABILITADO!]§r §fPasaste ${BORRACHO_SOBER_CURE_DAYS} dias sin alcohol fuerte y te curaste de §4[Borracho]§f!`
+            `§a§l[REHABILITADO!]§r §fPasaste ${BORRACHO_SOBER_CURE_DAYS} dias reales sin alcohol fuerte y te curaste de §4[Borracho]§f!`
           );
           try { p.playSound("random.levelup", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
           continue;
@@ -1801,7 +1835,7 @@ export function initDiscoteca(ctx) {
             p.playSound("mob.wither.hurt", { volume: 0.8, pitch: 0.8 });
             p.sendMessage(
               `§4[BORRACHO] §cSufriste un ataque grave de intoxicacion por alcohol (Veneno + Wither)! ` +
-              `§7Bebe leche para sobrevivir o mantente ${BORRACHO_SOBER_CURE_DAYS} dias sobrio (o pide rehabilitacion a un Admin).`
+              `§7La leche solo calma el ataque actual. Para curarte: ${BORRACHO_SOBER_CURE_DAYS} dias reales sobrio o compra la Pocion de Rehabilitacion en el Ministro.`
             );
           } catch (e) {}
         }
@@ -2110,9 +2144,14 @@ export function initDiscoteca(ctx) {
       const player = event.source;
       if (!player || !player.isValid() || player.typeId !== "minecraft:player") return;
 
-      if (event.itemStack?.typeId === "minecraft:milk_bucket" && playerDrinkHistory.has(player.id)) {
-        playerDrinkHistory.delete(player.id);
-        player.sendMessage("§a[NOMADIX] §fTe tomaste un cubo de leche y se te bajo la borrachera!");
+      if (event.itemStack?.typeId === "minecraft:milk_bucket") {
+        if (playerDrinkHistory.has(player.id)) {
+          playerDrinkHistory.delete(player.id);
+          player.sendMessage("§a[NOMADIX] §fTe tomaste un cubo de leche y se te bajo la borrachera del momento!");
+        }
+        if (player.hasTag("tag_borracho")) {
+          player.sendMessage("§7[BORRACHO] La leche solo calma el ataque actual; el estigma se cura con §e7 dias reales sobrio §7o la §aPocion de Rehabilitacion §7en el Ministro.");
+        }
         return;
       }
 

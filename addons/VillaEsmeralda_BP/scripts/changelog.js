@@ -12,14 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v6",
-  title: "Actualizacion Villa Esmeralda (NOMADIX: Laseres, Cohetes de Techo, Pista LED y Propina!)",
+  id: "2026.12.31-v7",
+  title: "Actualizacion Villa Esmeralda (Rebalanceo del Ministro + Pocion de Rehabilitacion!)",
   lines: [
-    "Laseres de colores en movimiento dentro de NOMADIX + Faro laser en el techo (visible desde lejos mientras suena musica).",
-    "Cohetes BOOM! desde el techo del club con selector [Techo / Adentro / Ambos] y esferas gigantes de colores (sin dano a jugadores ni bloques).",
-    "Nueva Pista LED que cambia de color (hasta 10x10 o auto 6x6 en piso 1) con respaldo y restauracion automatica de los bloques originales.",
-    "Propina al DJ por 1 stack (64 Esmeraldas) con dedicatoria, laseres arcoiris y 3 cohetes desde el techo.",
-    "Nuevo reparto universal (precios desde 2 Em): jugador normal ~2/3 Gerente / resto Boveda (2->1/1, 3->2/1); Gerente o Admin siempre 50/50."
+    "Recompensas de Encargos Urgentes del Ministro rebalanceadas en Bloques de Esmeralda, Diamantes/Bl. Diamante, Lingotes de Netherita y mas XP.",
+    "Obsidiana y Oro ahora piden 32 bloques con premios de alto nivel (4 Lingotes de Netherita incluidos). Cuarzo tambien suma 4 Lingotes de Netherita.",
+    "Nueva [Pocion de Rehabilitacion] en el Ministro del Reino: cuesta 2 stacks de Bl. Diamante + 5 Bl. Netherita (directo a la Boveda), cura [Borracho] al instante y reinicia el contador.",
+    "Cura natural de [Borracho] ahora requiere 7 dias REALES sin alcohol fuerte. El cubo de leche solo calma el ataque actual."
   ]
 };
 

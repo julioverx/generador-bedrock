@@ -35,17 +35,48 @@ export async function showFormSafely(player, form, maxAttempts = 30) {
 }
 
 const URGENT_REQUEST_POOL = [
-  { typeId: "minecraft:iron_block", label: "Bloques de Hierro", qty: 32, em: 48, xp: 35 },
-  { typeId: "minecraft:copper_block", label: "Bloques de Cobre", qty: 64, em: 40, xp: 30 },
-  { typeId: "minecraft:gold_block", label: "Bloques de Oro", qty: 16, em: 56, xp: 40 },
-  { typeId: "minecraft:coal_block", label: "Bloques de Carbon", qty: 32, em: 36, xp: 25 },
-  { typeId: "minecraft:lapis_block", label: "Bloques de Lapislazuli", qty: 32, em: 44, xp: 30 },
-  { typeId: "minecraft:redstone_block", label: "Bloques de Redstone", qty: 32, em: 44, xp: 30 },
-  { typeId: "minecraft:hay_block", label: "Bloques de Heno", qty: 64, em: 36, xp: 25 },
-  { typeId: "minecraft:quartz_block", label: "Bloques de Cuarzo", qty: 48, em: 48, xp: 35 },
-  { typeId: "minecraft:obsidian", label: "Obsidiana", qty: 16, em: 40, xp: 30 },
-  { typeId: "minecraft:oak_log", label: "Troncos de Roble", qty: 64, em: 32, xp: 25 }
+  { typeId: "minecraft:iron_block", label: "Bloques de Hierro", qty: 32, emBlocks: 128, diamonds: 64, xp: 85 },
+  { typeId: "minecraft:copper_block", label: "Bloques de Cobre", qty: 64, emBlocks: 96, diamonds: 32, xp: 65 },
+  { typeId: "minecraft:gold_block", label: "Bloques de Oro", qty: 32, emBlocks: 192, diamondBlocks: 16, netherite: 4, xp: 100 },
+  { typeId: "minecraft:coal_block", label: "Bloques de Carbon", qty: 32, emBlocks: 64, diamonds: 24, xp: 55 },
+  { typeId: "minecraft:lapis_block", label: "Bloques de Lapislazuli", qty: 32, emBlocks: 128, diamonds: 64, xp: 80 },
+  { typeId: "minecraft:redstone_block", label: "Bloques de Redstone", qty: 32, emBlocks: 128, diamonds: 48, xp: 75 },
+  { typeId: "minecraft:hay_block", label: "Bloques de Heno", qty: 64, emBlocks: 48, diamonds: 16, xp: 45 },
+  { typeId: "minecraft:quartz_block", label: "Bloques de Cuarzo", qty: 48, emBlocks: 128, diamonds: 64, netherite: 4, xp: 85 },
+  { typeId: "minecraft:obsidian", label: "Obsidiana", qty: 32, emBlocks: 64, netherite: 4, xp: 60 },
+  { typeId: "minecraft:oak_log", label: "Troncos de Roble", qty: 64, emBlocks: 48, xp: 45 }
 ];
+
+const REHAB_DIAMOND_BLOCKS = 128; // 2 stacks
+const REHAB_NETHERITE_BLOCKS = 5;
+
+function formatUrgentRewardText(req, mult = 1) {
+  const parts = [];
+  if (req.emBlocks) parts.push(`${req.emBlocks * mult} Bl. Esmeralda`);
+  if (req.em) parts.push(`${req.em * mult} Esmeraldas`);
+  if (req.diamondBlocks) parts.push(`${req.diamondBlocks * mult} Bl. Diamante`);
+  if (req.diamonds) parts.push(`${req.diamonds * mult} Diamantes`);
+  if (req.netherite) parts.push(`${req.netherite * mult} Lingotes Netherita`);
+  if (req.xp) parts.push(`${req.xp * mult}L XP`);
+  return parts.join(" + ");
+}
+
+function giveItemCountSafe(player, typeId, amount) {
+  let rem = Math.max(0, Math.floor(amount));
+  if (rem <= 0) return;
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    while (rem > 0) {
+      const take = Math.min(64, rem);
+      const stack = new ItemStack(typeId, take);
+      const left = inv ? inv.addItem(stack) : stack;
+      if (left) {
+        try { player.dimension.spawnItem(left, player.location); } catch (e) {}
+      }
+      rem -= take;
+    }
+  } catch (e) {}
+}
 
 const HALL_CATEGORIES = [
   { objId: "BloquesPicados", label: "Mineria (Bloques)", icon: "textures/items/iron_pickaxe" },
@@ -778,11 +809,12 @@ export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
     // Avoid spamming on first-ever initialization if world already has history?
     // Announce once per real 2-hour cycle.
     const { req, timeLeftText } = state;
+    const rewardText = formatUrgentRewardText(req, 1);
     world.sendMessage(
       `\n§6§l===========================================§r\n` +
       `§e§l[ENCARGO URGENTE DEL REINO]§r\n` +
       `§fEl Ministro solicita: §a${req.qty} ${req.label}§r\n` +
-      `§fRecompensa: §e${req.em} Esmeraldas + ${req.xp}L XP §7(Plazo: ${timeLeftText} reales)§r\n` +
+      `§fRecompensa: §e${rewardText} §7(Plazo: ${timeLeftText} reales)§r\n` +
       `§7Entrega en el §dMinistro del Reino §7del Spawn. ¡El primero se lo lleva!§r\n` +
       `§6===========================================§r\n`
     );
@@ -790,7 +822,7 @@ export function checkAndAnnounceUrgentRequest(sendDiscordEvent) {
       sendDiscordEvent(
         "public",
         "Encargo Urgente del Reino",
-        `El Ministro solicita **${req.qty} ${req.label}**.\nRecompensa: **${req.em} Esmeraldas + ${req.xp}L XP** (Plazo: ${timeLeftText} reales).\nEl primero en entregarlo al **Ministro del Reino** en el Spawn gana el premio!`,
+        `El Ministro solicita **${req.qty} ${req.label}**.\nRecompensa: **${rewardText}** (Plazo: ${timeLeftText} reales).\nEl primero en entregarlo al **Ministro del Reino** en el Spawn gana el premio!`,
         15844367
       );
     }
@@ -826,7 +858,7 @@ export function buildWeeklySummaryDescription(ctx) {
     if (reqState.claimed) {
       lines.push(`**Encargo Urgente:** Completado por **${reqState.winner}**`);
     } else {
-      lines.push(`**Encargo Urgente Activo:** ${reqState.req.qty} ${reqState.req.label} (${reqState.req.em} Esmeraldas + ${reqState.req.xp}L XP)`);
+      lines.push(`**Encargo Urgente Activo:** ${reqState.req.qty} ${reqState.req.label} (${formatUrgentRewardText(reqState.req, 1)})`);
     }
     return lines.join("\n");
   } catch (e) {
@@ -933,6 +965,12 @@ export function openMinistroMenu(player, ctx) {
     form.button("§d[Estado del Reino y Eventos]", "textures/items/clock_item");
     form.button("§6[Entregar Pago / Multa al Estado]", "textures/items/gold_ingot");
     form.button("§c[Pagar Fianza / Multa de Tribunal]", "textures/items/iron_sword");
+    form.button(
+      player.hasTag("tag_borracho")
+        ? "§a[Pocion de Rehabilitacion (Curar Borracho)]"
+        : "§7[Pocion de Rehabilitacion (No la necesitas)]",
+      "textures/items/potion_bottle_drinkable"
+    );
     form.button("§c[Cerrar]", "textures/blocks/barrier");
 
     const back = () => openMinistroMenu(player, ctx);
@@ -952,7 +990,108 @@ export function openMinistroMenu(player, ctx) {
         openStateTreasuryPaymentMenu(player, ctx, back);
       } else if (res.selection === 6 && typeof ctx.openTribunalBailMenu === "function") {
         ctx.openTribunalBailMenu(player, back);
+      } else if (res.selection === 7) {
+        openRehabPotionMenu(player, ctx, back);
       }
+    });
+  } catch (e) {}
+}
+
+function openRehabPotionMenu(player, ctx, goBack) {
+  try {
+    if (!player || !player.isValid()) return;
+    const isBorracho = player.hasTag("tag_borracho");
+    const haveDia = countPlainItem(player, "minecraft:diamond_block");
+    const haveNeth = countPlainItem(player, "minecraft:netherite_block");
+
+    if (!isBorracho) {
+      const cleanForm = new ActionFormData()
+        .title("§a[POCION DE REHABILITACION]§r")
+        .body(
+          "§fActualmente §ano tienes §fel estigma §4[Borracho]§f.\n\n" +
+          `§7Costo en caso de necesitarla: §b${REHAB_DIAMOND_BLOCKS} Bl. Diamante (2 stacks) §7+ §5${REHAB_NETHERITE_BLOCKS} Bl. Netherita§7.\n` +
+          "§8(Los materiales van directo a la Boveda del Estado.)"
+        )
+        .button("§7[Volver]", "textures/items/arrow");
+      showFormSafely(player, cleanForm).then(() => {
+        if (typeof goBack === "function") goBack();
+      });
+      return;
+    }
+
+    const canPay = haveDia >= REHAB_DIAMOND_BLOCKS && haveNeth >= REHAB_NETHERITE_BLOCKS;
+    const form = new ActionFormData()
+      .title("§a[POCION DE REHABILITACION]§r")
+      .body(
+        "§fEsta pocion cura al instante tu estigma §4[Borracho]§f, detiene los ataques de Veneno+Wither y reinicia tu contador de alcohol.\n\n" +
+        "§eCosto oficial (va directo a la Boveda del Estado):\n" +
+        `§f- Bloques de Diamante: ${haveDia >= REHAB_DIAMOND_BLOCKS ? "§a" : "§c"}${haveDia}/${REHAB_DIAMOND_BLOCKS} §7(2 stacks)\n` +
+        `§f- Bloques de Netherita: ${haveNeth >= REHAB_NETHERITE_BLOCKS ? "§a" : "§c"}${haveNeth}/${REHAB_NETHERITE_BLOCKS}\n\n` +
+        "§8Alternativa: pasar 7 dias reales sin alcohol fuerte."
+      );
+    if (canPay) {
+      form.button("§a[Pagar y Tomar Pocion Ahora]", "textures/items/potion_bottle_drinkable");
+    } else {
+      form.button("§8[Te faltan materiales]", "textures/items/paper");
+    }
+    form.button("§7[Volver]", "textures/items/arrow");
+
+    showFormSafely(player, form).then((res) => {
+      if (!res || res.canceled || res.selection !== 0) {
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      if (!canPay) {
+        player.sendMessage(
+          `§c[MINISTRO] Necesitas ${REHAB_DIAMOND_BLOCKS} Bloques de Diamante (2 stacks) y ${REHAB_NETHERITE_BLOCKS} Bloques de Netherita.`
+        );
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      if (!removePlainItem(player, "minecraft:diamond_block", REHAB_DIAMOND_BLOCKS)) {
+        player.sendMessage("§c[MINISTRO] No tienes suficientes Bloques de Diamante sin renombrar.");
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+      if (!removePlainItem(player, "minecraft:netherite_block", REHAB_NETHERITE_BLOCKS)) {
+        giveItemCountSafe(player, "minecraft:diamond_block", REHAB_DIAMOND_BLOCKS);
+        player.sendMessage("§c[MINISTRO] No tienes suficientes Bloques de Netherita sin renombrar.");
+        if (typeof goBack === "function") goBack();
+        return;
+      }
+
+      depositToVaultAsync("minecraft:diamond_block", REHAB_DIAMOND_BLOCKS).catch(() => {});
+      depositToVaultAsync("minecraft:netherite_block", REHAB_NETHERITE_BLOCKS).catch(() => {});
+
+      if (typeof ctx.rehabilitateBorrachoPlayer === "function") {
+        ctx.rehabilitateBorrachoPlayer(player);
+      } else {
+        try { player.removeTag("tag_borracho"); } catch (e) {}
+      }
+
+      try {
+        player.playSound("ui.toast.challenge_complete", { volume: 1.0, pitch: 1.15 });
+        for (let i = 0; i < 16; i++) {
+          player.dimension.spawnParticle(i % 2 === 0 ? "minecraft:villager_happy" : "minecraft:totem_particle", {
+            x: player.location.x + (Math.random() - 0.5) * 1.8,
+            y: player.location.y + 0.8 + Math.random() * 1.4,
+            z: player.location.z + (Math.random() - 0.5) * 1.8
+          });
+        }
+      } catch (e) {}
+
+      world.sendMessage(
+        `§a§l[REHABILITACION OFICIAL!]§r §e${player.name} §fpago la §aPocion de Rehabilitacion §f(2 stacks Bl. Diamante + 5 Bl. Netherita a la Boveda) y se curo de §4[Borracho]§f!`
+      );
+      if (ctx && typeof ctx.sendDiscordEvent === "function") {
+        ctx.sendDiscordEvent(
+          "avisos",
+          "Pocion de Rehabilitacion Comprada",
+          `**Jugador:** ${player.name}\n**Pago enviado a la Boveda:** 128 Bl. Diamante + 5 Bl. Netherita\nEl estigma **[Borracho]** fue eliminado y su contador de alcohol reiniciado.`,
+          3066993
+        );
+      }
+      if (typeof goBack === "function") goBack();
     });
   } catch (e) {}
 }
@@ -1420,8 +1559,7 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
     if (!player || !player.isValid()) return;
     const state = getUrgentRequestState();
     const mult = ctx.isDoubleEventActive() ? 2 : 1;
-    const rewardEm = state.req.em * mult;
-    const rewardXp = state.req.xp * mult;
+    const rewardText = formatUrgentRewardText(state.req, mult);
     const owned = countPlainItem(player, state.req.typeId);
 
     const form = new ActionFormData();
@@ -1455,7 +1593,7 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
     form.body(
       `§fEl Ministro solicita: §e${state.req.qty} ${state.req.label}\n` +
       `§fPlazo restante: §c${state.timeLeftText}§f reales\n` +
-      `§fRecompensa: §a+${rewardEm} Esmeraldas §7| §b+${rewardXp}L XP${mult === 2 ? " §6(x2 Festival)" : ""}\n\n` +
+      `§fRecompensa: §a+${rewardText}${mult === 2 ? " §6(x2 Festival)" : ""}\n\n` +
       `§fTienes en inventario: ${canDeliver ? "§a" : "§c"}${owned}/${state.req.qty}\n` +
       `§7(Solo toma bloques sin nombre ni lore para proteger reliquias.)`
     );
@@ -1490,16 +1628,19 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
         world.setDynamicProperty("urgent_req_winner", player.name);
 
         const freshMult = ctx.isDoubleEventActive() ? 2 : 1;
-        const payEm = state.req.em * freshMult;
-        const payXp = state.req.xp * freshMult;
-        player.runCommandAsync(`give @s emerald ${payEm}`).catch(() => {});
-        player.runCommandAsync(`xp ${payXp}L @s`).catch(() => {});
+        const payText = formatUrgentRewardText(state.req, freshMult);
+        if (state.req.emBlocks) giveItemCountSafe(player, "minecraft:emerald_block", state.req.emBlocks * freshMult);
+        if (state.req.em) giveItemCountSafe(player, "minecraft:emerald", state.req.em * freshMult);
+        if (state.req.diamondBlocks) giveItemCountSafe(player, "minecraft:diamond_block", state.req.diamondBlocks * freshMult);
+        if (state.req.diamonds) giveItemCountSafe(player, "minecraft:diamond", state.req.diamonds * freshMult);
+        if (state.req.netherite) giveItemCountSafe(player, "minecraft:netherite_ingot", state.req.netherite * freshMult);
+        if (state.req.xp) player.runCommandAsync(`xp ${state.req.xp * freshMult}L @s`).catch(() => {});
 
         world.sendMessage(
           `\n§6§l===========================================§r\n` +
           `§a§l[ENCARGO URGENTE ENTREGADO]§r\n` +
           `§f${player.name} §7ha sido el primero en entregar §e${state.req.qty} ${state.req.label} §7al Ministro!\n` +
-          `§7Premio cobrado: §a${payEm} Esmeraldas §7+ §b${payXp}L XP!\n` +
+          `§7Premio cobrado: §a${payText}!\n` +
           `§6===========================================§r\n`
         );
         depositToVaultAsync(state.req.typeId, state.req.qty).then((vaultRes) => {
@@ -1533,7 +1674,7 @@ export function openUrgentRequestMenu(player, ctx, goBack) {
           ctx.sendDiscordEvent(
             "avisos",
             "Encargo Urgente Entregado",
-            `**${player.name}** entrego primero **${state.req.qty} ${state.req.label}** al Ministro del Reino y cobro **${payEm} Esmeraldas + ${payXp}L XP**!`,
+            `**${player.name}** entrego primero **${state.req.qty} ${state.req.label}** al Ministro del Reino y cobro **${payText}**!`,
             3066993
           );
         }
