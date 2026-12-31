@@ -29,6 +29,11 @@ Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propu
   - Un jugador publica un pedido (ej. "necesito 3 stacks de cuarzo") dejando una recompensa en Esmeraldas retenida en el sistema hasta que otro jugador lo entregue.
 - **Olimpiadas Cronometradas (Carrera de Botes en Hielo + Torneo de Pesca)**
   - Pista de hielo con récords históricos y torneo cronometrado de pesca.
+- **Moneda Propia de Villa Esmeralda + Banco (`VillaPay`)** *(en pausa — Temporada 2)*
+  - Ítem personalizado (`villa:moneda_esmeralda` o similar) diseñado por Julio en Illustrator/Photoshop (PNG transparente `16x16` o `32x32`), respaldado con valor fijo en Esmeraldas/Diamantes dentro del Banco (versión física + saldo digital en el Reloj).
+  - Requiere actualizar tanto el BP como el RP una sola vez cuando se decida implementar.
+- **Enfermería / NPC Curandero** *(en pausa — para etapa más enfocada en rol)*
+  - Mover/duplicar la `[Poción de Rehabilitación]` a un NPC Curandero propio cuando la enfermería esté construida. *(Hoy ya funciona directamente desde el Ministro del Reino.)*
 
 ---
 
@@ -45,7 +50,6 @@ Lista oficial de sistemas aprobados, pendientes de discutir, descartados y propu
   - Arena sobre bloques de nieve: todos con pala, el objetivo es romper el suelo bajo los pies de los demás hasta ser el último en pie. Cero pérdida de ítems.
 - **Fondo de Obras Públicas** *(en espera)*
 - **Red de Viaje Rápido (solo lugares públicos)** *(en espera)*
-- **Banco Personal (`VillaPay`)** *(en espera)*
 
 ---
 
