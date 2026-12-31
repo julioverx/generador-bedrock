@@ -77,7 +77,7 @@ initMuseum({ sendDiscordEvent });
 initSeasons();
 initAuctions({ depositToVaultAsync, sendDiscordEvent });
 initTribunal({ depositToVaultAsync, releasePlayer: releasePlayerFromHub, sendDiscordEvent });
-initDiscoteca({ depositToVaultAsync, sendDiscordEvent });
+initDiscoteca({ depositToVaultAsync, sendDiscordEvent, isBoxingActive, isPlayerInActiveDuel });
 initShops({ sendDiscordEvent, isClaimAdmin });
 initServices({ sendDiscordEvent });
 initBoxing({
@@ -2604,6 +2604,8 @@ system.runInterval(() => {
           rankingTitle = "§5[Verdugo del Abismo]§r ";
         } else if (equippedTitle === "verdugo_imperial" && player.hasTag("tag_verdugo_imperial")) {
           rankingTitle = "§a[Verdugo Imperial]§r ";
+        } else if (equippedTitle === "bebedor_pro" && (player.hasTag("tag_bebedor_pro") || player.getDynamicProperty("custom_ach_bebedor_pro"))) {
+          rankingTitle = "§e[Bebedor Profesional]§r ";
         } else if (!equippedTitle) {
           // Fallback to highest unlocked title hierarchy
           if (player.hasTag("tag_asesino_serie") && mobs >= 1000) rankingTitle = "§6[Asesino en Serie]§r ";
@@ -2621,6 +2623,7 @@ system.runInterval(() => {
           else if (player.hasTag("tag_campeon_boxeo")) rankingTitle = "§6[Campeon de Boxeo]§r ";
           else if (player.hasTag("tag_cazador_pascua")) rankingTitle = "§a[Cazador de Pascua]§r ";
           else if (player.hasTag("tag_explorador_real")) rankingTitle = "§b[Explorador Real]§r ";
+          else if (player.hasTag("tag_bebedor_pro")) rankingTitle = "§e[Bebedor Profesional]§r ";
           else if (player.hasTag("leyenda_500")) rankingTitle = "§b[Leyenda]§r ";
         }
 
@@ -2629,6 +2632,9 @@ system.runInterval(() => {
           tempTitle = "§a[Lechero]§r ";
         } else if (player.hasTag("tag_pajizo")) {
           tempTitle = "§e[Pajizo]§r ";
+        }
+        if (player.hasTag("tag_borracho")) {
+          tempTitle = "§4[Borracho]§r " + tempTitle;
         }
 
         const newTag = `${citizenRank}${tempTitle}${rankingTitle}${player.name}`;
@@ -3165,6 +3171,9 @@ function openTitleMenu(player) {
     }
     if (player.hasTag("tag_verdugo_imperial")) {
       availableTitles.push({ id: "verdugo_imperial", name: "§a[Verdugo Imperial]§r" });
+    }
+    if (player.hasTag("tag_bebedor_pro") || player.getDynamicProperty("custom_ach_bebedor_pro")) {
+      availableTitles.push({ id: "bebedor_pro", name: "§e[Bebedor Profesional]§r" });
     }
 
     const form = new ActionFormData();

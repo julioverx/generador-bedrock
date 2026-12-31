@@ -12,12 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v4",
-  title: "Actualizacion Villa Esmeralda (NOMADIX Interior 2 Pisos + Show DJ y HORA LOCA!)",
+  id: "2026.12.31-v5",
+  title: "Actualizacion Villa Esmeralda (NOMADIX: Beacon, Cohetes BOOM!, Champan Volador y Logros!)",
   lines: [
-    "Zona 3D oficial de NOMADIX auto-aplicada a ambos pisos interiores (X:1666..1683, Y:63..70, Z:-1219..-1205) con validacion anti-pared plana.",
-    "Efectos del DJ ahora se disparan siempre HACIA ADELANTE hacia la pista, mas opcion [Brillo Exterior Fachada: ON/OFF] con destellos blancos elegantes en el cristal.",
-    "Gran contraste entre Modo Normal (ambiente VIP suave) y HORA LOCA (30s con contador en pantalla, pilares de fuego del piso 1 al 2, chorros desde el DJ y fuegos artificiales cada 2.5s)."
+    "Tragos ajustados a 3 Esmeraldas (1 Boveda / 2 Gerente) con proteccion anti-autopago: si el Gerente compra, 100% va a la Boveda del Estado.",
+    "Nuevos tragos: Vino de la Villa (3 Em, mareo suave + regen) y Champan VIP (9 Em, vuelo real por 10 min dentro de NOMADIX). Ninguno cuenta para logros de alcoholismo.",
+    "Nuevos efectos visuales en NOMADIX: Rayos de Beacon verticales y Cohetes de Colores (BOOM!) en modo normal, HORA LOCA y panel de Efectos en Vivo.",
+    "Logros de barra: [Bebedor Profesional] (15 tragos), estigma [Borracho] (>=200 Em en alcohol o 40 tragos, con ataque grave de veneno+wither cada 2 dias) y [Registro de Bebedores] para Gerente y Admins."
   ]
 };
 

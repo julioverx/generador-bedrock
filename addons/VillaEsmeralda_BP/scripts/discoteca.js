@@ -22,9 +22,12 @@ import {
 // - 3D NOMADIX Club Zone (Esquina A -> Esquina B) covering
 //   both floors for automatic "Bienvenido a NOMADIX" title,
 //   full-club FX, Hora Loca, Rounds & Shot de Tequila piche.
-// - 6 official drinks: 5 regular (2 Em each) + Shot de Tequila
-//   piche (128 Em / 2 stacks, served to everyone inside with
-//   blindness, nausea, poison & glitched neon screen madness!).
+// - 8 official drinks: 5 hard (3 Em each: 1 Boveda / 2 Gerente),
+//   Vino (3 Em, sin alcoholismo), Champan VIP (9 Em, vuelo 10 min
+//   en NOMADIX, sin alcoholismo), y Shot de Tequila piche (128 Em).
+// - Anti-autopago: si el Gerente compra, 100% va a la Boveda.
+// - Rayos de Beacon, Cohetes BOOM!, logros [Bebedor Profesional]
+//   y [Borracho] (ataque letal de veneno+wither cada 2 dias).
 // Zero emojis, plain Mojang text, vanilla Bedrock icons.
 // ============================================================
 
@@ -42,8 +45,9 @@ const DISCO_VIPS_KEY = "villa_disco_vips";
 const DISCO_ENTRY_FEE_KEY = "villa_disco_entry_fee";
 const DISCO_FREE_ENTRY_KEY = "villa_disco_free_entry";
 const DISCO_PAYOUTS_KEY = "villa_disco_payouts";
-const DISCO_BAR_TAX_ACC_KEY = "villa_disco_bar_tax_acc";
 const DISCO_FACADE_GLOW_KEY = "villa_disco_facade_glow";
+const DISCO_DRINK_STATS_KEY = "villa_disco_drink_stats";
+const CHAMPAGNE_MAYFLY_PROP = "villa_champagne_mayfly";
 
 // Official NOMADIX 2-floor interior bounding box (Floor 1: Y=63, Floor 2: Y=67, Ceiling: Y=71)
 const NOMADIX_DEFAULT_ZONE = {
@@ -61,8 +65,15 @@ const HORA_LOCA_COOLDOWN_MS = 3 * 60 * 1000;
 const RAIN_COOLDOWN_MS = 20 * 1000;
 const WELCOME_COOLDOWN_MS = 30 * 1000;
 const DRINK_WINDOW_MS = 10 * 60 * 1000;
-const DRINK_PRICE = 2;
+const DRINK_PRICE = 3;
+const CHAMPAGNE_PRICE = 9;
+const CHAMPAGNE_FLIGHT_MS = 10 * 60 * 1000; // 10 real minutes
 const TEQUILA_PICHE_PRICE = 128; // 2 stacks of Emeralds
+const BEBEDOR_PRO_DRINKS = 15;
+const BORRACHO_SPENT_EM = 200;
+const BORRACHO_DRINKS = 40;
+const BORRACHO_POISON_INTERVAL_DAYS = 2;
+const BORRACHO_SOBER_CURE_DAYS = 7;
 const MAX_DISCO_SPAN_XZ = 40;
 const MAX_DISCO_SPAN_Y = 24;
 
@@ -72,6 +83,8 @@ const DISCO_DRINK_LORE_TAG = "Trago Oficial NOMADIX";
 const DISCO_DRINKS = [
   {
     id: "anis",
+    price: DRINK_PRICE,
+    countsForAlcoholic: true,
     itemName: "§aAnis Jumbera con Gatorade",
     label: "Anis Jumbera con Gatorade",
     effectDesc: "Vel I + Salto I (2m) + Mareo (12s)",
@@ -84,6 +97,8 @@ const DISCO_DRINKS = [
   },
   {
     id: "ron_cola",
+    price: DRINK_PRICE,
+    countsForAlcoholic: true,
     itemName: "§6Ron con Coca-Cola",
     label: "Ron con Coca-Cola",
     effectDesc: "Res. Fuego (3m) + Fuerza I (90s) + Mareo (15s)",
@@ -96,6 +111,8 @@ const DISCO_DRINKS = [
   },
   {
     id: "carta_roja",
+    price: DRINK_PRICE,
+    countsForAlcoholic: true,
     itemName: "§cCarta Roja",
     label: "Carta Roja",
     effectDesc: "Mareo Fuerte (30s) + Regen II (30s) + Vel II (60s)",
@@ -108,6 +125,8 @@ const DISCO_DRINKS = [
   },
   {
     id: "buchannas",
+    price: DRINK_PRICE,
+    countsForAlcoholic: true,
     itemName: "§bBuchannas 18 A",
     label: "Buchannas 18 A",
     effectDesc: "Caida Lenta (2m) + Vision Noct. (3m) + Mareo (18s)",
@@ -120,6 +139,8 @@ const DISCO_DRINKS = [
   },
   {
     id: "old_parr",
+    price: DRINK_PRICE,
+    countsForAlcoholic: true,
     itemName: "§eOld Parr 22 A",
     label: "Old Parr 22 A",
     effectDesc: "Mareo Intenso (45s) + Lentitud (20s) + Res I + Fuerza I (90s)",
@@ -132,8 +153,35 @@ const DISCO_DRINKS = [
     ]
   },
   {
+    id: "vino",
+    price: DRINK_PRICE,
+    countsForAlcoholic: false,
+    itemName: "§5Vino de la Villa",
+    label: "Vino de la Villa",
+    effectDesc: "Mareo suave (20s) + Regen I (15s)",
+    particle: "minecraft:heart_particle",
+    effects: [
+      { id: "nausea", dur: 400, amp: 0 },
+      { id: "regeneration", dur: 300, amp: 0 }
+    ]
+  },
+  {
+    id: "champan",
+    price: CHAMPAGNE_PRICE,
+    countsForAlcoholic: false,
+    isChampagne: true,
+    itemName: "§eChampan VIP",
+    label: "Champan VIP",
+    effectDesc: "Vuelo en NOMADIX (10 min reales!)",
+    particle: "minecraft:endrod",
+    effects: [
+      { id: "slow_falling", dur: 200, amp: 0 }
+    ]
+  },
+  {
     id: "tequila_piche",
     isSpecialGroup: true,
+    countsForAlcoholic: true,
     price: TEQUILA_PICHE_PRICE,
     itemName: "§4Shot de Tequila piche",
     label: "Shot de Tequila piche",
@@ -155,6 +203,7 @@ const TEQUILA_PICHE = DISCO_DRINKS.find((d) => d.id === "tequila_piche");
 
 let discoCtx = null;
 const playerDrinkHistory = new Map();
+const champagneFlightMap = new Map();
 const discoDraftCornerA = new Map();
 const playersInsideNomadix = new Set();
 const nomadixWelcomeCooldown = new Map();
@@ -593,20 +642,27 @@ function creditManagerOrVault(amount, sourceLabel = "") {
   }
 }
 
-function splitClubRevenue(totalEm, useAccumulator = false, sourceLabel = "") {
+function splitClubRevenue(totalEm, mode = "cover", sourceLabel = "", buyerPlayer = null) {
   const total = Math.max(0, Math.floor(totalEm));
-  if (total <= 0) return { tax: 0, net: 0 };
-  let tax = 0;
-  if (useAccumulator && total < 10) {
-    let acc = Number(world.getDynamicProperty(DISCO_BAR_TAX_ACC_KEY) || 0);
-    if (isNaN(acc) || acc < 0) acc = 0;
-    acc += total * 0.1;
-    if (acc >= 0.9999) {
-      tax = Math.floor(acc + 0.0001);
-      acc = Math.max(0, acc - tax);
+  if (total <= 0) return { tax: 0, net: 0, selfPay: false };
+
+  // Anti-self-pay: if the Club Manager buys, 100% goes straight to the State Vault!
+  if (buyerPlayer && isDiscoManager(buyerPlayer)) {
+    if (discoCtx && typeof discoCtx.depositToVaultAsync === "function") {
+      discoCtx.depositToVaultAsync("minecraft:emerald", total).catch(() => {});
     }
-    try { world.setDynamicProperty(DISCO_BAR_TAX_ACC_KEY, acc); } catch (e) {}
+    if (buyerPlayer.isValid()) {
+      buyerPlayer.sendMessage(`§7[NOMADIX] Como eres el Gerente, tus §a${total} Em §7fueron directo a la Boveda del Estado.`);
+    }
+    return { tax: total, net: 0, selfPay: true };
+  }
+
+  let tax = 0;
+  if (mode === "drink") {
+    // 1 of 3 Em -> Vault (2 Manager); 3 of 9 Em -> Vault (6 Manager); 42 of 128 -> Vault (86 Manager)
+    tax = Math.max(1, Math.floor(total / 3));
   } else {
+    // Cover (10 Em -> 1 Vault / 9 Manager)
     tax = Math.max(1, Math.floor(total * 0.1));
   }
   const net = Math.max(0, total - tax);
@@ -616,7 +672,196 @@ function splitClubRevenue(totalEm, useAccumulator = false, sourceLabel = "") {
   if (net > 0) {
     creditManagerOrVault(net, sourceLabel);
   }
-  return { tax, net };
+  return { tax, net, selfPay: false };
+}
+
+// ============================================================
+// ALCOHOL STATS, BEBEDOR PRO & BORRACHO SYSTEM
+// ============================================================
+
+function getDrinkStats() {
+  const obj = loadJson(DISCO_DRINK_STATS_KEY, {});
+  return obj && typeof obj === "object" ? obj : {};
+}
+
+function saveDrinkStats(stats) {
+  saveJson(DISCO_DRINK_STATS_KEY, stats);
+}
+
+function getOrInitDrinkRec(stats, name) {
+  const key = String(name || "").toLowerCase();
+  if (!stats[key] || typeof stats[key] !== "object") {
+    stats[key] = {
+      name: String(name || key),
+      drinks: 0,
+      spent: 0,
+      drinksSinceCure: 0,
+      spentSinceCure: 0,
+      lastAlcoholDay: 0,
+      lastPoisonDay: 0,
+      pendingCure: false,
+      isBebedorPro: false,
+      isBorracho: false
+    };
+  }
+  const rec = stats[key];
+  if (name) rec.name = name;
+  rec.drinks = Math.floor(Number(rec.drinks || 0));
+  rec.spent = Math.floor(Number(rec.spent || 0));
+  rec.drinksSinceCure = Math.floor(Number(rec.drinksSinceCure || 0));
+  rec.spentSinceCure = Math.floor(Number(rec.spentSinceCure || 0));
+  rec.lastAlcoholDay = Math.floor(Number(rec.lastAlcoholDay || 0));
+  rec.lastPoisonDay = Math.floor(Number(rec.lastPoisonDay || 0));
+  rec.pendingCure = Boolean(rec.pendingCure);
+  rec.isBebedorPro = Boolean(rec.isBebedorPro);
+  rec.isBorracho = Boolean(rec.isBorracho);
+  return rec;
+}
+
+function evaluateAlcoholAchievements(player, stats, rec) {
+  if (!player || !player.isValid()) return;
+  if (rec.drinks >= BEBEDOR_PRO_DRINKS && !player.hasTag("tag_bebedor_pro")) {
+    try {
+      player.addTag("tag_bebedor_pro");
+      player.setDynamicProperty("custom_ach_bebedor_pro", true);
+    } catch (e) {}
+    rec.isBebedorPro = true;
+    world.sendMessage(
+      `§e§l[LOGRO DESBLOQUEADO!]§r §b${player.name} §fahora es §e[Bebedor Profesional] §7(${rec.drinks} tragos en NOMADIX)!`
+    );
+    try { player.playSound("random.levelup", { volume: 1.0, pitch: 1.15 }); } catch (e) {}
+  } else if (player.hasTag("tag_bebedor_pro")) {
+    rec.isBebedorPro = true;
+  }
+
+  if ((rec.spentSinceCure >= BORRACHO_SPENT_EM || rec.drinksSinceCure >= BORRACHO_DRINKS) && !player.hasTag("tag_borracho")) {
+    try {
+      player.addTag("tag_borracho");
+      player.setDynamicProperty("custom_ach_borracho", true);
+    } catch (e) {}
+    rec.isBorracho = true;
+    rec.lastPoisonDay = world.getDay();
+    rec.pendingCure = false;
+    world.sendMessage(
+      `§4§l[ESTIGMA: BORRACHO!]§r §e${player.name} §fgasto demasiado en alcohol (${rec.spent} Em) y ahora es §4[Borracho]§f! ` +
+      `§cSufrira ataques de veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias si no se rehabilita.`
+    );
+    try { player.playSound("mob.wither.spawn", { volume: 0.45, pitch: 0.85 }); } catch (e) {}
+    if (discoCtx && typeof discoCtx.sendDiscordEvent === "function") {
+      discoCtx.sendDiscordEvent(
+        "avisos",
+        "Nuevo [Borracho] en Villa Esmeralda",
+        `**Jugador:** ${player.name}\n**Gastado en alcohol:** ${rec.spent} Esmeraldas\n**Tragos tomados:** ${rec.drinks}\nSufrira ataques de veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias hasta rehabilitarse (7 dias sobrio o Admin).`,
+        10038562
+      );
+    }
+  } else if (player.hasTag("tag_borracho")) {
+    rec.isBorracho = true;
+  }
+  saveDrinkStats(stats);
+}
+
+function recordAlcoholSpend(player, amountEm) {
+  if (!player || !player.isValid()) return;
+  const amt = Math.max(0, Math.floor(amountEm));
+  if (amt <= 0) return;
+  const stats = getDrinkStats();
+  const rec = getOrInitDrinkRec(stats, player.name);
+  rec.spent += amt;
+  rec.spentSinceCure += amt;
+  rec.lastAlcoholDay = world.getDay();
+  evaluateAlcoholAchievements(player, stats, rec);
+}
+
+function recordAlcoholDrink(player) {
+  if (!player || !player.isValid()) return;
+  const stats = getDrinkStats();
+  const rec = getOrInitDrinkRec(stats, player.name);
+  rec.drinks += 1;
+  rec.drinksSinceCure += 1;
+  rec.lastAlcoholDay = world.getDay();
+  evaluateAlcoholAchievements(player, stats, rec);
+}
+
+// ============================================================
+// CHAMPAGNE 10-MIN IN-CLUB FLIGHT
+// ============================================================
+
+function isInsideDiscoZoneWithTolerance(zone, dimId, loc) {
+  if (!zone || !loc || zone.dimId !== dimId) return false;
+  const x = Math.floor(loc.x);
+  const y = Math.floor(loc.y);
+  const z = Math.floor(loc.z);
+  return (
+    x >= zone.minX && x <= zone.maxX &&
+    y >= zone.minY - 1 && y <= zone.maxY + 1 &&
+    z >= zone.minZ && z <= zone.maxZ
+  );
+}
+
+function disableChampagneFlightForPlayer(player, state, notifyMsg = "") {
+  if (!player || !player.isValid()) return;
+  if (state && state.mode === "mayfly") {
+    player.runCommandAsync("ability @s mayfly false").catch(() => {});
+  }
+  try { player.setDynamicProperty(CHAMPAGNE_MAYFLY_PROP, false); } catch (e) {}
+  try { player.removeEffect("levitation"); } catch (e) {}
+  try { player.addEffect("slow_falling", 80, { amplifier: 0, showParticles: false }); } catch (e) {}
+  if (notifyMsg) {
+    try { player.onScreenDisplay.setActionBar(notifyMsg); } catch (e) {}
+  }
+}
+
+function activateChampagneFlight(player) {
+  if (!player || !player.isValid()) return;
+  const expiresAt = Date.now() + CHAMPAGNE_FLIGHT_MS;
+  const zone = getDiscoZone();
+  const inside = zone ? isInsideDiscoZoneWithTolerance(zone, player.dimension.id, player.location) : true;
+  const state = {
+    expiresAt,
+    mode: "glide",
+    activeInside: inside,
+    lastHudMs: 0
+  };
+  champagneFlightMap.set(player.id, state);
+
+  player.runCommandAsync("ability @s mayfly true").then((res) => {
+    try {
+      if (res && res.successCount > 0) {
+        const cur = champagneFlightMap.get(player.id);
+        if (!cur || cur.expiresAt !== expiresAt) {
+          if (player.isValid()) player.runCommandAsync("ability @s mayfly false").catch(() => {});
+          return;
+        }
+        cur.mode = "mayfly";
+        player.setDynamicProperty(CHAMPAGNE_MAYFLY_PROP, true);
+        if (!cur.activeInside) {
+          player.runCommandAsync("ability @s mayfly false").catch(() => {});
+          player.setDynamicProperty(CHAMPAGNE_MAYFLY_PROP, false);
+        }
+      }
+    } catch (e) {}
+  }).catch(() => {});
+
+  try {
+    player.onScreenDisplay.setTitle("§e§lCHAMPAN VIP!§r", {
+      subtitle: "§fPuedes VOLAR dentro de NOMADIX por 10 min!",
+      fadeInDuration: 4,
+      stayDuration: 55,
+      fadeOutDuration: 15
+    });
+    player.playSound("random.levelup", { volume: 0.9, pitch: 1.35 });
+    const dim = player.dimension;
+    const loc = player.location;
+    for (let i = 0; i < 16; i++) {
+      dim.spawnParticle("minecraft:endrod", {
+        x: loc.x + (Math.random() - 0.5) * 1.8,
+        y: loc.y + 0.5 + Math.random() * 1.6,
+        z: loc.z + (Math.random() - 0.5) * 1.8
+      });
+    }
+  } catch (e) {}
+  player.sendMessage("§e[Champan VIP] §fEfecto activado: vuelo disponible durante §b10 minutos reales §fdentro de NOMADIX! (No cuenta para logros de alcoholismo.)");
 }
 
 // ============================================================
@@ -908,6 +1153,100 @@ function triggerStageFog(loc, actor = null) {
   }
 }
 
+function triggerBeaconBeams(loc, actor = null, beamCount = 3) {
+  const b = getStageBounds(loc);
+  if (!b) {
+    if (actor && actor.isValid()) actor.sendMessage(MISSING_ZONE_MSG);
+    return;
+  }
+  const dim = world.getDimension(b.dimId);
+  const points = [];
+  for (let i = 0; i < beamCount; i++) {
+    points.push(randInBounds(b, b.floorY, b.floorY));
+  }
+  for (let pulse = 0; pulse < 3; pulse++) {
+    system.runTimeout(() => {
+      try {
+        for (const pt of points) {
+          let stepIdx = 0;
+          for (let y = b.floorY; y <= b.ceilY - 0.3; y += 0.35) {
+            const pType = stepIdx % 3 === 0 ? "minecraft:villager_happy" : "minecraft:endrod";
+            try { dim.spawnParticle(pType, { x: pt.x, y, z: pt.z }); } catch (e) {}
+            stepIdx++;
+          }
+        }
+      } catch (e) {}
+    }, pulse * 6);
+  }
+  for (const p of getPlayersInDisco(null, 18)) {
+    try { p.playSound("beacon.activate", { volume: 0.5, pitch: 1.25 }); } catch (e) {}
+  }
+}
+
+function triggerDiscoFireworks(loc, actor = null, rocketCount = 2) {
+  const b = getStageBounds(loc);
+  if (!b) {
+    if (actor && actor.isValid()) actor.sendMessage(MISSING_ZONE_MSG);
+    return;
+  }
+  const dim = world.getDimension(b.dimId);
+  const burstTypes = [
+    "minecraft:note_particle",
+    "minecraft:heart_particle",
+    "minecraft:villager_happy",
+    "minecraft:basic_flame_particle",
+    "minecraft:endrod"
+  ];
+  const apexY = Math.min(b.ceilY - 0.6, b.floorY + 5.8);
+
+  for (let r = 0; r < rocketCount; r++) {
+    const launchDelay = r * 6;
+    system.runTimeout(() => {
+      try {
+        const pt = randInCore(b, b.floorY + 0.5, b.floorY + 0.5);
+        try { dim.spawnEntity("minecraft:fireworks_rocket", pt); } catch (e) {}
+        for (const p of getPlayersInDisco(null, 18)) {
+          try { p.playSound("firework.launch", { volume: 0.75, pitch: 1.0 + Math.random() * 0.25 }); } catch (e) {}
+        }
+
+        // Giant colorful 3D sphere burst at apex (zero player or block damage!)
+        system.runTimeout(() => {
+          try {
+            const pA = burstTypes[(r + Math.floor(Math.random() * burstTypes.length)) % burstTypes.length];
+            const pB = burstTypes[(r + 2 + Math.floor(Math.random() * burstTypes.length)) % burstTypes.length];
+            for (let i = 0; i < 18; i++) {
+              const theta = Math.acos(1 - (2 * (i + 0.5)) / 18);
+              const phi = Math.PI * (1 + Math.sqrt(5)) * i;
+              const rad = 1.6;
+              const bx = pt.x + Math.sin(theta) * Math.cos(phi) * rad;
+              const by = apexY + Math.cos(theta) * rad * 0.7;
+              const bz = pt.z + Math.sin(theta) * Math.sin(phi) * rad;
+              try {
+                dim.spawnParticle(i % 2 === 0 ? pA : pB, {
+                  x: Math.max(b.minX, Math.min(b.maxX, bx)),
+                  y: Math.max(b.floorY + 1.0, Math.min(b.ceilY - 0.2, by)),
+                  z: Math.max(b.minZ, Math.min(b.maxZ, bz))
+                });
+              } catch (e) {}
+            }
+            if (b.canUseTotem) {
+              for (let c = 0; c < 6; c++) {
+                try { dim.spawnParticle("minecraft:totem_particle", { x: pt.x, y: apexY, z: pt.z }); } catch (e) {}
+              }
+            }
+            for (const p of getPlayersInDisco(null, 18)) {
+              try {
+                p.playSound("firework.large_blast", { volume: 0.85, pitch: 0.95 + Math.random() * 0.2 });
+                p.playSound("firework.twinkle", { volume: 0.7, pitch: 1.1 });
+              } catch (e) {}
+            }
+          } catch (e) {}
+        }, 16);
+      } catch (e) {}
+    }, launchDelay);
+  }
+}
+
 function triggerHoraLoca(actor, loc) {
   const b = getStageBounds(loc);
   if (!b) {
@@ -939,6 +1278,8 @@ function triggerHoraLoca(actor, loc) {
     triggerStageFlames(loc, true);
     triggerStageConfetti(loc);
     triggerStageFog(loc);
+    triggerBeaconBeams(loc, null, 3);
+    triggerDiscoFireworks(loc, null, 3);
     world.sendMessage(`§6§l[HORA LOCA EN NOMADIX!]§r §e${actor.name} §factivo 30 segundos de locura en ambos pisos!`);
     for (const p of getPlayersInDisco(null, 18)) {
       try {
@@ -1012,6 +1353,7 @@ export function initDiscoteca(ctx) {
 
   world.afterEvents.playerLeave.subscribe((event) => {
     playerDrinkHistory.delete(event.playerId);
+    champagneFlightMap.delete(event.playerId);
     discoDraftCornerA.delete(event.playerId);
     playersInsideNomadix.delete(event.playerId);
     nomadixWelcomeCooldown.delete(event.playerId);
@@ -1020,8 +1362,159 @@ export function initDiscoteca(ctx) {
   world.afterEvents.playerSpawn.subscribe((event) => {
     system.runTimeout(() => {
       try { deliverPendingDiscoPayout(event.player, false); } catch (e) {}
+      try {
+        const p = event.player;
+        if (p && p.isValid() && p.getDynamicProperty(CHAMPAGNE_MAYFLY_PROP) && !champagneFlightMap.has(p.id)) {
+          p.runCommandAsync("ability @s mayfly false").catch(() => {});
+          p.setDynamicProperty(CHAMPAGNE_MAYFLY_PROP, false);
+        }
+      } catch (e) {}
     }, 60);
   });
+
+  // Champagne 10-min in-club flight enforcer (4 ticks / 0.2s, independent of music)
+  system.runInterval(() => {
+    try {
+      if (champagneFlightMap.size === 0) return;
+      const now = Date.now();
+      const zone = getDiscoZone();
+      const inHoraLoca = now < horaLocaUntilMs;
+
+      for (const p of world.getAllPlayers()) {
+        if (!p || !p.isValid()) continue;
+        const st = champagneFlightMap.get(p.id);
+        if (!st) continue;
+
+        if (now >= st.expiresAt) {
+          disableChampagneFlightForPlayer(p, st, "§e[Champan VIP] §7Se acabo el efecto de vuelo.");
+          p.sendMessage("§e[Champan VIP] §7Tus 10 minutos de vuelo en NOMADIX han terminado.");
+          champagneFlightMap.delete(p.id);
+          continue;
+        }
+
+        const inside = zone ? isInsideDiscoZoneWithTolerance(zone, p.dimension.id, p.location) : true;
+        if (!inside && st.activeInside) {
+          st.activeInside = false;
+          if (st.mode === "mayfly") {
+            p.runCommandAsync("ability @s mayfly false").catch(() => {});
+            try { p.setDynamicProperty(CHAMPAGNE_MAYFLY_PROP, false); } catch (e) {}
+          }
+          try { p.removeEffect("levitation"); } catch (e) {}
+          try { p.addEffect("slow_falling", 80, { amplifier: 0, showParticles: false }); } catch (e) {}
+          try { p.onScreenDisplay.setActionBar("§e[Champan VIP] §7Saliste de NOMADIX (vuelo en pausa hasta volver)."); } catch (e) {}
+          continue;
+        }
+
+        if (inside && !st.activeInside) {
+          st.activeInside = true;
+          if (st.mode === "mayfly") {
+            p.runCommandAsync("ability @s mayfly true").catch(() => {});
+            try { p.setDynamicProperty(CHAMPAGNE_MAYFLY_PROP, true); } catch (e) {}
+          }
+          try { p.onScreenDisplay.setActionBar("§e[Champan VIP] §aVolviste a NOMADIX! Vuelo reactivado."); } catch (e) {}
+        }
+
+        if (!inside) continue;
+
+        if (st.mode === "glide") {
+          try { p.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false }); } catch (e) {}
+          if (p.isSneaking) {
+            try { p.removeEffect("levitation"); } catch (e) {}
+          } else if (p.isJumping) {
+            try { p.addEffect("levitation", 10, { amplifier: 1, showParticles: false }); } catch (e) {}
+            try {
+              p.dimension.spawnParticle("minecraft:endrod", {
+                x: p.location.x + (Math.random() - 0.5) * 0.5,
+                y: p.location.y + 0.1,
+                z: p.location.z + (Math.random() - 0.5) * 0.5
+              });
+            } catch (e) {}
+          }
+        }
+
+        if (!inHoraLoca && now - st.lastHudMs >= 5000) {
+          st.lastHudMs = now;
+          const remSec = Math.max(0, Math.ceil((st.expiresAt - now) / 1000));
+          const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+          const ss = String(remSec % 60).padStart(2, "0");
+          try { p.onScreenDisplay.setActionBar(`§e[Champan VIP] §fVuelo en NOMADIX: §b${mm}:${ss}`); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }, 4);
+
+  // [Borracho] 2-MC-day lethal hangover/poison attack & 7-MC-day sobriety cure (every 5s)
+  system.runInterval(() => {
+    try {
+      const today = world.getDay();
+      const stats = getDrinkStats();
+      let dirty = false;
+
+      for (const p of world.getAllPlayers()) {
+        if (!p || !p.isValid()) continue;
+        const key = p.name.toLowerCase();
+        const rec = stats[key];
+
+        if (rec && rec.pendingCure) {
+          try { p.removeTag("tag_borracho"); } catch (e) {}
+          rec.pendingCure = false;
+          rec.isBorracho = false;
+          rec.drinksSinceCure = 0;
+          rec.spentSinceCure = 0;
+          dirty = true;
+          p.sendMessage("§a§l[REHABILITADO!]§r §fUn Administrador te curo el estigma de §4[Borracho]§f. Cuida tu salud!");
+          try { p.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+          continue;
+        }
+
+        if (!p.hasTag("tag_borracho")) continue;
+        if (discoCtx?.isBoxingActive?.()) continue;
+        if (discoCtx?.isPlayerInActiveDuel?.(p.name)) continue;
+
+        const r = getOrInitDrinkRec(stats, p.name);
+        if (!r.isBorracho) { r.isBorracho = true; dirty = true; }
+
+        if (today - (r.lastAlcoholDay || 0) >= BORRACHO_SOBER_CURE_DAYS) {
+          try { p.removeTag("tag_borracho"); } catch (e) {}
+          r.isBorracho = false;
+          r.drinksSinceCure = 0;
+          r.spentSinceCure = 0;
+          dirty = true;
+          p.sendMessage(
+            `§a§l[REHABILITADO!]§r §fPasaste ${BORRACHO_SOBER_CURE_DAYS} dias sin alcohol fuerte y te curaste de §4[Borracho]§f!`
+          );
+          try { p.playSound("random.levelup", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
+          continue;
+        }
+
+        const lastP = r.lastPoisonDay || 0;
+        if (today - lastP >= BORRACHO_POISON_INTERVAL_DAYS) {
+          r.lastPoisonDay = today;
+          saveDrinkStats(stats);
+          dirty = false;
+          try {
+            p.addEffect("poison", 300, { amplifier: 1, showParticles: true });
+            p.addEffect("wither", 200, { amplifier: 0, showParticles: true });
+            p.addEffect("nausea", 360, { amplifier: 1, showParticles: false });
+            p.addEffect("weakness", 400, { amplifier: 0, showParticles: false });
+            p.onScreenDisplay.setTitle("§4§lATAQUE DE RESACA!§r", {
+              subtitle: "§cEl alcohol te envenena! Toma leche o curalo!",
+              fadeInDuration: 4,
+              stayDuration: 60,
+              fadeOutDuration: 15
+            });
+            p.playSound("mob.wither.hurt", { volume: 0.8, pitch: 0.8 });
+            p.sendMessage(
+              `§4[BORRACHO] §cSufriste un ataque grave de intoxicacion por alcohol (Veneno + Wither)! ` +
+              `§7Bebe leche para sobrevivir o mantente ${BORRACHO_SOBER_CURE_DAYS} dias sobrio (o pide rehabilitacion a un Admin).`
+            );
+          } catch (e) {}
+        }
+      }
+
+      if (dirty) saveDrinkStats(stats);
+    } catch (e) {}
+  }, 100);
 
   // Auto-repair missing or flat-wall zone on startup to official 2-floor NOMADIX interior
   system.runTimeout(() => {
@@ -1197,6 +1690,12 @@ export function initDiscoteca(ctx) {
             try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
           }
         }
+        if (discoShowTick % 4 === 0) {
+          triggerBeaconBeams(loc, null, 3);
+        }
+        if (discoShowTick % 6 === 2) {
+          triggerDiscoFireworks(loc, null, 2);
+        }
         if (discoShowTick % 5 === 0) {
           for (const p of inPlayers) {
             try { p.playSound("firework.blast", { volume: 0.65, pitch: 1.05 + Math.random() * 0.25 }); } catch (e) {}
@@ -1207,6 +1706,12 @@ export function initDiscoteca(ctx) {
         }
       } else {
         // --- NORMAL MODE (Classy VIP club glow on both floors) ---
+        if (discoShowTick % 18 === 6) {
+          triggerBeaconBeams(loc, null, 2);
+        }
+        if (discoShowTick % 36 === 18) {
+          triggerDiscoFireworks(loc, null, 1);
+        }
         for (let i = 0; i < 6; i++) {
           try { dim.spawnParticle("minecraft:endrod", randInBounds(b, b.floorY + 0.4, Math.min(b.ceilY, b.floorY + 3.4))); } catch (e) {}
         }
@@ -1295,6 +1800,59 @@ export function initDiscoteca(ctx) {
 
       const drink = identifyDiscoDrink(event.itemStack);
       if (!drink) return;
+
+      // Champan VIP: 10 real min flight inside NOMADIX, NO alcohol tracking or drunk escalation!
+      if (drink.isChampagne) {
+        activateChampagneFlight(player);
+        const dimC = player.dimension;
+        const locC = player.location;
+        const maxDistSqC = 16 * 16;
+        const rpC = `§e* §f${player.name} §7brindo con ${drink.itemName}§7! (Vuelo VIP en NOMADIX!) *`;
+        for (const p of world.getAllPlayers()) {
+          if (!p || !p.isValid() || p.dimension.id !== dimC.id) continue;
+          const dx = p.location.x - locC.x;
+          const dy = p.location.y - locC.y;
+          const dz = p.location.z - locC.z;
+          if (dx * dx + dy * dy + dz * dz <= maxDistSqC) {
+            try { p.sendMessage(rpC); } catch (e) {}
+          }
+        }
+        return;
+      }
+
+      // Vino de la Villa: mild buzz only, NO alcohol tracking or progressive drunkenness!
+      if (drink.countsForAlcoholic === false) {
+        for (const eff of drink.effects) {
+          try { player.addEffect(eff.id, eff.dur, { amplifier: eff.amp, showParticles: false }); } catch (e) {}
+        }
+        try { player.playSound("random.orb", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
+        const dimV = player.dimension;
+        const locV = player.location;
+        for (let i = 0; i < 6; i++) {
+          try {
+            dimV.spawnParticle(drink.particle, {
+              x: locV.x + (Math.random() - 0.5) * 1.2,
+              y: locV.y + 1.1 + Math.random() * 0.6,
+              z: locV.z + (Math.random() - 0.5) * 1.2
+            });
+          } catch (e) {}
+        }
+        const rpV = `§5* §e${player.name} §7se tomo una copa de ${drink.itemName}§7! (Suave y elegante.) *`;
+        const maxDistSqV = 16 * 16;
+        for (const p of world.getAllPlayers()) {
+          if (!p || !p.isValid() || p.dimension.id !== dimV.id) continue;
+          const dx = p.location.x - locV.x;
+          const dy = p.location.y - locV.y;
+          const dz = p.location.z - locV.z;
+          if (dx * dx + dy * dy + dz * dz <= maxDistSqV) {
+            try { p.sendMessage(rpV); } catch (e) {}
+          }
+        }
+        return;
+      }
+
+      // Hard alcoholic drink: track persistent count & achievements
+      recordAlcoholDrink(player);
 
       const now = Date.now();
       const recent = (playerDrinkHistory.get(player.id) || []).filter((ts) => now - ts <= DRINK_WINDOW_MS);
@@ -1453,7 +2011,7 @@ export function openDiscoPorteroEntradaMenu(player, isAdmin) {
         player.sendMessage(`§c[PORTERO] Necesitas §a${fee} Esmeraldas §cpara entrar.`);
         return;
       }
-      splitClubRevenue(fee, false, `Entrada de ${player.name} (${fee} Em)`);
+      splitClubRevenue(fee, "cover", `Entrada de ${player.name} (${fee} Em)`, player);
       grantPass(player.name);
       playersInsideNomadix.add(player.id);
       try {
@@ -1612,6 +2170,8 @@ export function openDiscotecaMenu(player, isAdmin, goBack) {
     if (canManage) {
       form.button("§e[Control de Fiesta y Porteros]", "textures/items/name_tag");
       actions.push("party");
+      form.button("§e[Registro de Bebedores]", "textures/items/book_writable");
+      actions.push("drink_stats");
     }
 
     form.button("§b[Barra de Tragos NOMADIX]", "textures/items/potion_bottle_drinkable");
@@ -1685,6 +2245,8 @@ export function openDiscotecaMenu(player, isAdmin, goBack) {
         back();
       } else if (act === "party") {
         openPartyControlMenu(player, back);
+      } else if (act === "drink_stats") {
+        openDrinkStatsMenu(player, isAdmin, back);
       } else if (act === "request_song" && loc) {
         openSongPickerMenu(player, loc, true, back);
       } else if (act === "drinks") {
@@ -1704,6 +2266,8 @@ function openLiveFxMenu(player, loc, goBack) {
     .title("§6[EFECTOS EN VIVO Y HORA LOCA]§r")
     .body("§fDispara efectos en ambos pisos de NOMADIX en el drop de la cancion!")
     .button("§6[ACTIVAR HORA LOCA (30s)]", "textures/items/nether_star")
+    .button("§b[Rayos de Beacon]", "textures/items/glowstone_dust")
+    .button("§c[Lanzar Cohetes BOOM!]", "textures/items/fireworks")
     .button("§c[Fuego del Escenario]", "textures/items/fireworks")
     .button("§e[Explosion de Confeti]", "textures/items/glowstone_dust")
     .button("§b[Bomba de Niebla]", "textures/items/paper")
@@ -1714,11 +2278,90 @@ function openLiveFxMenu(player, loc, goBack) {
   showFormSafely(player, form).then((res) => {
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection === 0) { triggerHoraLoca(player, loc); back(); }
-    else if (res.selection === 1) { triggerStageFlames(loc, true, player); back(); }
-    else if (res.selection === 2) { triggerStageConfetti(loc, player); back(); }
-    else if (res.selection === 3) { triggerStageFog(loc, player); back(); }
-    else if (res.selection === 4) { triggerMakeItRain(player); back(); }
+    else if (res.selection === 1) { triggerBeaconBeams(loc, player, 3); back(); }
+    else if (res.selection === 2) { triggerDiscoFireworks(loc, player, 3); back(); }
+    else if (res.selection === 3) { triggerStageFlames(loc, true, player); back(); }
+    else if (res.selection === 4) { triggerStageConfetti(loc, player); back(); }
+    else if (res.selection === 5) { triggerStageFog(loc, player); back(); }
+    else if (res.selection === 6) { triggerMakeItRain(player); back(); }
     else goBack();
+  });
+}
+
+function openDrinkStatsMenu(player, isAdmin, goBack) {
+  const stats = getDrinkStats();
+  const onlineByLower = new Map();
+  for (const p of world.getAllPlayers()) {
+    if (p && p.isValid()) onlineByLower.set(p.name.toLowerCase(), p);
+  }
+  const rows = Object.entries(stats)
+    .map(([k, v]) => {
+      const online = onlineByLower.get(k);
+      const isBorracho = online ? online.hasTag("tag_borracho") : Boolean(v.isBorracho);
+      const isPro = online ? online.hasTag("tag_bebedor_pro") : Boolean(v.isBebedorPro);
+      return {
+        key: k,
+        name: online ? online.name : String(v.name || k),
+        drinks: Math.floor(Number(v.drinks || 0)),
+        spent: Math.floor(Number(v.spent || 0)),
+        isBorracho,
+        isPro,
+        online
+      };
+    })
+    .filter((r) => r.drinks > 0 || r.spent > 0 || r.isBorracho || r.isPro)
+    .sort((a, b) => (b.spent - a.spent) || (b.drinks - a.drinks));
+
+  let body = `§fLogros de alcohol fuerte §7(Vino y Champan NO cuentan):\n`;
+  body += `§e[Bebedor Profesional]§7: ${BEBEDOR_PRO_DRINKS} tragos\n`;
+  body += `§4[Borracho]§7: ${BORRACHO_SPENT_EM} Em en alcohol o ${BORRACHO_DRINKS} tragos (veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias).\n\n`;
+
+  if (rows.length === 0) {
+    body += "§7Todavia nadie ha tomado alcohol fuerte en NOMADIX.";
+  } else {
+    for (const r of rows.slice(0, 20)) {
+      const badge = r.isBorracho ? "§4[Borracho]" : (r.isPro ? "§e[Bebedor Pro]" : "§7Normal");
+      body += `§f- ${r.name}: ${badge} §7| §b${r.drinks} tragos §7| §a${r.spent} Em\n`;
+    }
+  }
+
+  const form = new ActionFormData()
+    .title("§e[REGISTRO DE BEBEDORES]§r")
+    .body(body);
+
+  const cureTargets = isAdmin ? rows.filter((r) => r.isBorracho) : [];
+  for (const r of cureTargets) {
+    form.button(`§a[Rehabilitar a ${r.name} (Quitar Borracho)]`, "textures/items/milk_bucket");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const back = () => openDrinkStatsMenu(player, isAdmin, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) {
+      if (typeof goBack === "function") goBack();
+      return;
+    }
+    if (res.selection < cureTargets.length) {
+      const target = cureTargets[res.selection];
+      const freshStats = getDrinkStats();
+      const rec = getOrInitDrinkRec(freshStats, target.name);
+      rec.drinksSinceCure = 0;
+      rec.spentSinceCure = 0;
+      rec.isBorracho = false;
+      if (target.online && target.online.isValid()) {
+        try { target.online.removeTag("tag_borracho"); } catch (e) {}
+        rec.pendingCure = false;
+        target.online.sendMessage("§a§l[REHABILITADO!]§r §fUn Administrador te quito el estigma de §4[Borracho]§f!");
+        try { target.online.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+      } else {
+        rec.pendingCure = true;
+      }
+      saveDrinkStats(freshStats);
+      player.sendMessage(`§a[NOMADIX] Rehabilitaste a §e${target.name}§a (estigma [Borracho] retirado).`);
+      back();
+    } else if (typeof goBack === "function") {
+      goBack();
+    }
   });
 }
 
@@ -2004,7 +2647,14 @@ function openMixRequestMenu(player, loc, goBack) {
       goBack();
       return;
     }
-    creditManagerOrVault(1, `Peticion de mix de ${player.name}`);
+    if (isDiscoManager(player)) {
+      if (discoCtx && typeof discoCtx.depositToVaultAsync === "function") {
+        discoCtx.depositToVaultAsync("minecraft:emerald", 1).catch(() => {});
+      }
+      player.sendMessage("§7[NOMADIX] Como eres el Gerente, tu 1 Em fue directo a la Boveda del Estado.");
+    } else {
+      creditManagerOrVault(1, `Peticion de mix de ${player.name}`);
+    }
     world.sendMessage(`§d[DJ NOMADIX] §e${player.name} §fpidio el mix: §a${VILLA_DISCO_MIXES[idx].title}§f!`);
     startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, idx, "single", "mixes");
     goBack();
@@ -2033,7 +2683,14 @@ function openSongPickerMenu(player, loc, isPaidRequest, goBack) {
         goBack();
         return;
       }
-      creditManagerOrVault(1, `Peticion de cancion de ${player.name}`);
+      if (isDiscoManager(player)) {
+        if (discoCtx && typeof discoCtx.depositToVaultAsync === "function") {
+          discoCtx.depositToVaultAsync("minecraft:emerald", 1).catch(() => {});
+        }
+        player.sendMessage("§7[NOMADIX] Como eres el Gerente, tu 1 Em fue directo a la Boveda del Estado.");
+      } else {
+        creditManagerOrVault(1, `Peticion de cancion de ${player.name}`);
+      }
       world.sendMessage(`§d[DJ NOMADIX] §e${player.name} §fpidio: §a${VILLA_TRACKS[idx].title}§f!`);
     }
     startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, idx, "order");
@@ -2045,12 +2702,14 @@ function openDrinksMenu(player, canManage, goBack) {
   const form = new ActionFormData()
     .title("§b[BARRA DE TRAGOS - NOMADIX]§r")
     .body(
-      `§fTragos de la casa: §a${DRINK_PRICE} Esmeraldas §7(90% Gerente / 10% Boveda).\n` +
-      `§7El efecto y el roleo se activan al beber la botella!\n` +
-      `§8Tip: con 2+ tragos en 5 min tu baile suelta chispas y notas en la pista.`
+      `§fTragos de la casa: §a${DRINK_PRICE} Esmeraldas §7(1 Boveda / 2 Gerente).\n` +
+      `§eChampan VIP: §a${CHAMPAGNE_PRICE} Esmeraldas §7(3 Boveda / 6 Gerente) - Vuelo 10m!\n` +
+      `§7Vino y Champan NO cuentan para logros de alcoholismo.\n` +
+      `§8El efecto y el roleo se activan al beber la botella!`
     );
   for (const d of REGULAR_DRINKS) {
-    form.button(`${d.itemName} §7(${d.effectDesc})`, "textures/items/potion_bottle_drinkable");
+    const p = d.price || DRINK_PRICE;
+    form.button(`${d.itemName} §a(${p} Em)\n§7${d.effectDesc}`, "textures/items/potion_bottle_drinkable");
   }
   form.button(`§4[Shot de Tequila piche - TODOS (128 Em)]`, "textures/items/nether_star");
   form.button("§6[Invitar Ronda a Toda la Pista]", "textures/items/gold_ingot");
@@ -2072,12 +2731,16 @@ function openDrinksMenu(player, canManage, goBack) {
     const sel = res.selection;
     if (sel < REGULAR_DRINKS.length) {
       const drink = REGULAR_DRINKS[sel];
-      if (!consumePlainEmeralds(player, DRINK_PRICE)) {
-        player.sendMessage(`§c[BARRA] Necesitas ${DRINK_PRICE} Esmeraldas.`);
+      const price = drink.price || DRINK_PRICE;
+      if (!consumePlainEmeralds(player, price)) {
+        player.sendMessage(`§c[BARRA] Necesitas ${price} Esmeraldas.`);
         backDrinks();
         return;
       }
-      splitClubRevenue(DRINK_PRICE, true, `Trago vendido a ${player.name}`);
+      splitClubRevenue(price, "drink", `${drink.label} vendido a ${player.name}`, player);
+      if (drink.countsForAlcoholic) {
+        recordAlcoholSpend(player, price);
+      }
       giveItemSafe(player, createDiscoDrinkItem(drink));
       player.sendMessage(`§b[BARRA] §fServido! Recibiste ${drink.itemName}§f. Bebelo cuando quieras!`);
       try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
@@ -2107,7 +2770,7 @@ function openTequilaPicheConfirmMenu(player, goBack) {
       `§c- Mareo extremo + Lentitud II\n` +
       `§c- Veneno + Flotacion breve\n` +
       `§c- Flashes neon y textos glitcheados!\n\n` +
-      `§7(90% Gerente / 10% Boveda: 116 Em Gerente, 12 Em Boveda)`
+      `§7(Reparto: 42 Em Boveda / 86 Em Gerente. Si compra el Gerente: 100% Boveda)`
     )
     .button("§4[PAGAR 2 STACKS Y REPARTIR A TODOS]", "textures/items/nether_star")
     .button("§7[Cancelar]", "textures/items/arrow");
@@ -2128,7 +2791,8 @@ function openTequilaPicheConfirmMenu(player, goBack) {
       goBack();
       return;
     }
-    splitClubRevenue(TEQUILA_PICHE_PRICE, false, `Shot de Tequila piche de ${player.name} (${TEQUILA_PICHE_PRICE} Em)`);
+    splitClubRevenue(TEQUILA_PICHE_PRICE, "drink", `Shot de Tequila piche de ${player.name} (${TEQUILA_PICHE_PRICE} Em)`, player);
+    recordAlcoholSpend(player, TEQUILA_PICHE_PRICE);
     for (const t of freshTargets) {
       giveItemSafe(t, createDiscoDrinkItem(TEQUILA_PICHE));
       try { t.playSound("ambient.weather.thunder", { volume: 0.65, pitch: 1.4 }); } catch (e) {}
@@ -2149,16 +2813,16 @@ function openTequilaPicheConfirmMenu(player, goBack) {
 
 function openRoundMenu(player, goBack) {
   const targets = getPlayersInDisco(player, 16, true);
-  const cost = targets.length * DRINK_PRICE;
   const form = new ActionFormData()
     .title("§6[INVITAR RONDA VIP]§r")
     .body(
       `§fJugadores en NOMADIX: §a${targets.length}\n` +
-      `§fCosto total: §e${cost} Esmeraldas §7(${DRINK_PRICE} Em x ${targets.length})\n` +
-      `§fElige el trago para repartir a TODOS:`
+      `§fElige el trago para repartir a TODOS (1/3 Boveda / 2/3 Gerente):`
     );
   for (const d of REGULAR_DRINKS) {
-    form.button(`${d.itemName} §7(${cost} Em)`, "textures/items/potion_bottle_drinkable");
+    const unit = d.price || DRINK_PRICE;
+    const cost = targets.length * unit;
+    form.button(`${d.itemName} §7(${cost} Em total)`, "textures/items/potion_bottle_drinkable");
   }
   form.button("§7[Volver]", "textures/items/arrow");
 
@@ -2168,7 +2832,9 @@ function openRoundMenu(player, goBack) {
       return;
     }
     const freshTargets = getPlayersInDisco(player, 16, true);
-    const freshCost = freshTargets.length * DRINK_PRICE;
+    const drink = REGULAR_DRINKS[res.selection];
+    const unit = drink.price || DRINK_PRICE;
+    const freshCost = freshTargets.length * unit;
     if (freshTargets.length === 0) {
       player.sendMessage("§c[BARRA] No se encontro ningun jugador.");
       goBack();
@@ -2179,8 +2845,10 @@ function openRoundMenu(player, goBack) {
       goBack();
       return;
     }
-    const drink = REGULAR_DRINKS[res.selection];
-    splitClubRevenue(freshCost, freshCost < 10, `Ronda VIP de ${player.name} (${freshTargets.length}x)`);
+    splitClubRevenue(freshCost, "drink", `Ronda VIP de ${player.name} (${freshTargets.length}x ${drink.label})`, player);
+    if (drink.countsForAlcoholic) {
+      recordAlcoholSpend(player, freshCost);
+    }
     for (const t of freshTargets) {
       giveItemSafe(t, createDiscoDrinkItem(drink));
       try { t.playSound("random.levelup", { volume: 0.7, pitch: 1.3 }); } catch (e) {}
