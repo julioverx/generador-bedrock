@@ -48,7 +48,7 @@ const ANNOUNCE_COOLDOWN_MS = 15 * 60 * 1000;
 const HORA_LOCA_COOLDOWN_MS = 3 * 60 * 1000;
 const RAIN_COOLDOWN_MS = 20 * 1000;
 const WELCOME_COOLDOWN_MS = 30 * 1000;
-const DRINK_WINDOW_MS = 5 * 60 * 1000;
+const DRINK_WINDOW_MS = 10 * 60 * 1000;
 const DRINK_PRICE = 2;
 const TEQUILA_PICHE_PRICE = 128; // 2 stacks of Emeralds
 const MAX_DISCO_SPAN_XZ = 40;
@@ -232,38 +232,71 @@ function isInsideDiscoZone(zone, dimId, loc) {
 function getStageBounds(loc) {
   const zone = getDiscoZone();
   if (zone) {
-    const cx = (zone.minX + zone.maxX + 1) / 2;
-    const cz = (zone.minZ + zone.maxZ + 1) / 2;
-    const floorY = zone.minY + 0.5;
-    const ceilY = zone.maxY - 0.5;
-    const halfX = Math.max(2, (zone.maxX - zone.minX + 1) / 2 - 2);
-    const halfZ = Math.max(2, (zone.maxZ - zone.minZ + 1) / 2 - 2);
-    const ballY = Math.min(ceilY, floorY + 5.5);
+    const rawCx = (zone.minX + zone.maxX + 1) / 2;
+    const rawCz = (zone.minZ + zone.maxZ + 1) / 2;
+    let minX = zone.minX + 0.8;
+    let maxX = zone.maxX + 0.2;
+    let minZ = zone.minZ + 0.8;
+    let maxZ = zone.maxZ + 0.2;
+    if (maxX < minX) { minX = rawCx; maxX = rawCx; }
+    if (maxZ < minZ) { minZ = rawCz; maxZ = rawCz; }
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const floorY = zone.minY + 0.3;
+    const ceilY = zone.maxY + 0.6;
+    const flameMinX = Math.min(cx, zone.minX + 1.8);
+    const flameMaxX = Math.max(cx, zone.maxX - 0.8);
+    const flameMinZ = Math.min(cz, zone.minZ + 1.8);
+    const flameMaxZ = Math.max(cz, zone.maxZ - 0.8);
+    const ballY = Math.min(ceilY - 0.3, floorY + 5.5);
     return {
       dimId: zone.dimId,
+      minX,
+      maxX,
+      minZ,
+      maxZ,
       cx,
       cz,
       floorY,
       ceilY,
-      halfX,
-      halfZ,
+      flameMinX,
+      flameMaxX,
+      flameMinZ,
+      flameMaxZ,
       ballY,
       hasTwoFloors: zone.maxY - zone.minY >= 5,
       zone
     };
   }
   if (!loc) return null;
+  const cx = loc.x + 0.5;
+  const cz = loc.z + 0.5;
+  const r = 2.0;
   return {
     dimId: loc.dimId,
-    cx: loc.x + 0.5,
-    cz: loc.z + 0.5,
-    floorY: loc.y + 0.5,
+    minX: cx - r,
+    maxX: cx + r,
+    minZ: cz - r,
+    maxZ: cz + r,
+    cx,
+    cz,
+    floorY: loc.y + 0.3,
     ceilY: loc.y + 4.0,
-    halfX: 3.2,
-    halfZ: 3.2,
-    ballY: loc.y + 4.1,
+    flameMinX: cx - r,
+    flameMaxX: cx + r,
+    flameMinZ: cz - r,
+    flameMaxZ: cz + r,
+    ballY: loc.y + 3.8,
     hasTwoFloors: false,
     zone: null
+  };
+}
+
+function randInBounds(b, yMin, yMax) {
+  return {
+    x: b.minX + Math.random() * Math.max(0, b.maxX - b.minX),
+    y: yMin + Math.random() * Math.max(0, yMax - yMin),
+    z: b.minZ + Math.random() * Math.max(0, b.maxZ - b.minZ)
   };
 }
 
@@ -650,26 +683,62 @@ function getPlayersNearDisco(loc, radius = 16) {
   return out;
 }
 
-function getPlayersInDisco(fallbackPlayer = null, fallbackRadius = 16) {
+function getPlayersInDisco(fallbackPlayer = null, fallbackRadius = 16, includeBuyer = false) {
+  const byId = new Map();
   const zone = getDiscoZone();
+  let zoneMatchedCount = 0;
+
   if (zone) {
-    return world.getAllPlayers().filter((p) => p && p.isValid() && isInsideDiscoZone(zone, p.dimension.id, p.location));
+    for (const p of world.getAllPlayers()) {
+      if (!p || !p.isValid() || p.dimension.id !== zone.dimId) continue;
+      const x = Math.floor(p.location.x);
+      const y = Math.floor(p.location.y);
+      const z = Math.floor(p.location.z);
+      if (
+        x >= zone.minX && x <= zone.maxX &&
+        y >= zone.minY - 1 && y <= zone.maxY + 1 &&
+        z >= zone.minZ && z <= zone.maxZ
+      ) {
+        byId.set(p.id, p);
+        zoneMatchedCount++;
+      }
+    }
+  } else {
+    const loc = getDiscoLoc();
+    if (loc) {
+      for (const p of getPlayersNearDisco(loc, fallbackRadius)) {
+        byId.set(p.id, p);
+        zoneMatchedCount++;
+      }
+    }
   }
-  const loc = getDiscoLoc();
-  if (loc) return getPlayersNearDisco(loc, fallbackRadius);
-  if (fallbackPlayer && fallbackPlayer.isValid()) {
-    const out = [];
+
+  if (includeBuyer && fallbackPlayer && fallbackPlayer.isValid()) {
+    byId.set(fallbackPlayer.id, fallbackPlayer);
+    if (zoneMatchedCount === 0) {
+      const rSq = 12 * 12;
+      for (const p of world.getAllPlayers()) {
+        if (!p || !p.isValid() || p.dimension.id !== fallbackPlayer.dimension.id) continue;
+        const dx = p.location.x - fallbackPlayer.location.x;
+        const dy = p.location.y - fallbackPlayer.location.y;
+        const dz = p.location.z - fallbackPlayer.location.z;
+        if (dx * dx + dy * dy + dz * dz <= rSq) {
+          byId.set(p.id, p);
+        }
+      }
+    }
+  } else if (!zone && !getDiscoLoc() && fallbackPlayer && fallbackPlayer.isValid()) {
     const rSq = 14 * 14;
     for (const p of world.getAllPlayers()) {
       if (!p || !p.isValid() || p.dimension.id !== fallbackPlayer.dimension.id) continue;
       const dx = p.location.x - fallbackPlayer.location.x;
       const dy = p.location.y - fallbackPlayer.location.y;
       const dz = p.location.z - fallbackPlayer.location.z;
-      if (dx * dx + dy * dy + dz * dz <= rSq) out.push(p);
+      if (dx * dx + dy * dy + dz * dz <= rSq) byId.set(p.id, p);
     }
-    return out;
   }
-  return [];
+
+  return [...byId.values()];
 }
 
 function triggerStageFlames(loc, withSound = true) {
@@ -677,24 +746,33 @@ function triggerStageFlames(loc, withSound = true) {
   if (!b) return;
   const dim = world.getDimension(b.dimId);
   const corners = [
-    { x: b.cx + b.halfX, z: b.cz + b.halfZ },
-    { x: b.cx - b.halfX, z: b.cz + b.halfZ },
-    { x: b.cx + b.halfX, z: b.cz - b.halfZ },
-    { x: b.cx - b.halfX, z: b.cz - b.halfZ }
+    { x: b.flameMaxX, z: b.flameMaxZ },
+    { x: b.flameMinX, z: b.flameMaxZ },
+    { x: b.flameMaxX, z: b.flameMinZ },
+    { x: b.flameMinX, z: b.flameMinZ }
   ];
   for (const c of corners) {
-    for (const dy of [0.4, 1.0, 1.6, 2.2, 2.8]) {
+    for (const dy of [0.3, 0.9, 1.5, 2.1, 2.7, 3.3]) {
       try { dim.spawnParticle("minecraft:basic_flame_particle", { x: c.x, y: b.floorY + dy, z: c.z }); } catch (e) {}
     }
-    for (let s = 0; s < 2; s++) {
+    for (let s = 0; s < 3; s++) {
       try {
         dim.spawnParticle("minecraft:villager_happy", {
-          x: c.x + (Math.random() - 0.5) * 0.8,
-          y: b.floorY + 2.2 + Math.random() * 0.8,
-          z: c.z + (Math.random() - 0.5) * 0.8
+          x: Math.max(b.minX, Math.min(b.maxX, c.x + (Math.random() - 0.5) * 0.8)),
+          y: b.floorY + 2.2 + Math.random() * 0.9,
+          z: Math.max(b.minZ, Math.min(b.maxZ, c.z + (Math.random() - 0.5) * 0.8))
         });
       } catch (e) {}
     }
+  }
+  for (let i = 0; i < 6; i++) {
+    try {
+      dim.spawnParticle("minecraft:totem_particle", {
+        x: b.cx + (Math.random() - 0.5) * 1.4,
+        y: b.floorY + 0.6 + Math.random() * 2.2,
+        z: b.cz + (Math.random() - 0.5) * 1.4
+      });
+    } catch (e) {}
   }
   if (withSound) {
     for (const p of getPlayersInDisco(null, 18)) {
@@ -713,13 +791,9 @@ function triggerStageConfetti(loc) {
     "minecraft:villager_happy",
     "minecraft:heart_particle"
   ];
-  const minY = b.floorY + 1.2;
-  const spanY = Math.max(2.0, b.ceilY - minY);
-  for (let i = 0; i < 22; i++) {
-    const px = b.cx + (Math.random() * 2 - 1) * b.halfX;
-    const pz = b.cz + (Math.random() * 2 - 1) * b.halfZ;
-    const py = minY + Math.random() * spanY;
-    try { dim.spawnParticle(types[i % types.length], { x: px, y: py, z: pz }); } catch (e) {}
+  const minY = b.floorY + 0.8;
+  for (let i = 0; i < 36; i++) {
+    try { dim.spawnParticle(types[i % types.length], randInBounds(b, minY, b.ceilY)); } catch (e) {}
   }
   for (const p of getPlayersInDisco(null, 18)) {
     try { p.playSound("firework.blast", { volume: 0.9, pitch: 1.1 }); } catch (e) {}
@@ -730,17 +804,13 @@ function triggerStageFog(loc) {
   const b = getStageBounds(loc);
   if (!b) return;
   const dim = world.getDimension(b.dimId);
-  for (let i = 0; i < 20; i++) {
-    const px = b.cx + (Math.random() * 2 - 1) * b.halfX;
-    const pz = b.cz + (Math.random() * 2 - 1) * b.halfZ;
+  for (let i = 0; i < 30; i++) {
     const pt = i % 2 === 0 ? "minecraft:campfire_smoke_particle" : "minecraft:basic_smoke_particle";
-    try { dim.spawnParticle(pt, { x: px, y: b.floorY + 0.1 + Math.random() * 0.7, z: pz }); } catch (e) {}
+    try { dim.spawnParticle(pt, randInBounds(b, b.floorY + 0.1, b.floorY + 0.8)); } catch (e) {}
   }
   if (b.hasTwoFloors) {
-    for (let i = 0; i < 10; i++) {
-      const px = b.cx + (Math.random() * 2 - 1) * b.halfX;
-      const pz = b.cz + (Math.random() * 2 - 1) * b.halfZ;
-      try { dim.spawnParticle("minecraft:basic_smoke_particle", { x: px, y: b.floorY + 4.1 + Math.random() * 0.6, z: pz }); } catch (e) {}
+    for (let i = 0; i < 14; i++) {
+      try { dim.spawnParticle("minecraft:basic_smoke_particle", randInBounds(b, b.floorY + 4.1, b.floorY + 4.7)); } catch (e) {}
     }
   }
   for (const p of getPlayersInDisco(null, 18)) {
@@ -806,21 +876,18 @@ function triggerMakeItRain(player) {
   const loc = getDiscoLoc();
   const b = getStageBounds(loc);
   const dim = b ? world.getDimension(b.dimId) : player.dimension;
-  const baseX = b ? b.cx : player.location.x;
   const baseY = b ? Math.min(b.ceilY - 0.3, b.floorY + 3.8) : player.location.y + 3.5;
-  const baseZ = b ? b.cz : player.location.z;
-  const spreadX = b ? b.halfX * 1.3 : 4.5;
-  const spreadZ = b ? b.halfZ * 1.3 : 4.5;
 
   world.sendMessage(`§a§l[LLUVIA DE ESMERALDAS!]§r §e${player.name} §flanzo 10 Esmeraldas desde el techo de NOMADIX!`);
 
   for (let i = 0; i < 10; i++) {
     system.runTimeout(() => {
       try {
-        const px = baseX + (Math.random() - 0.5) * spreadX;
-        const pz = baseZ + (Math.random() - 0.5) * spreadZ;
-        dim.spawnItem(new ItemStack("minecraft:emerald", 1), { x: px, y: baseY, z: pz });
-        dim.spawnParticle("minecraft:totem_particle", { x: px, y: baseY - 0.4, z: pz });
+        const pt = b
+          ? randInBounds(b, baseY, baseY)
+          : { x: player.location.x + (Math.random() - 0.5) * 4.5, y: baseY, z: player.location.z + (Math.random() - 0.5) * 4.5 };
+        dim.spawnItem(new ItemStack("minecraft:emerald", 1), pt);
+        dim.spawnParticle("minecraft:totem_particle", { x: pt.x, y: pt.y - 0.4, z: pt.z });
         const near = b ? getPlayersInDisco(null, 18) : [player];
         for (const p of near) {
           try { p.playSound("random.orb", { volume: 0.7, pitch: 1.1 + (i % 5) * 0.1 }); } catch (e) {}
@@ -899,112 +966,85 @@ export function initDiscoteca(ctx) {
       discoShowTick = (discoShowTick + 1) % 240;
       discoBallAngle = (discoBallAngle + 0.55) % (Math.PI * 2);
       const dim = world.getDimension(b.dimId);
-      const heightSpan = Math.max(2.6, b.ceilY - b.floorY);
+      const rayRadiusX = Math.max(0.5, Math.min(3.5, (b.maxX - b.minX) / 2 - 0.3));
+      const rayRadiusZ = Math.max(0.5, Math.min(3.5, (b.maxZ - b.minZ) / 2 - 0.3));
 
-      // 1. Rotating Disco Ball overhead (visible from both floors!)
-      for (let i = 0; i < 6; i++) {
-        const a = discoBallAngle + (i * Math.PI * 2) / 6;
+      // 1. Double-Ring Rotating Disco Ball strictly inside A -> B
+      for (let i = 0; i < 8; i++) {
+        const a = discoBallAngle + (i * Math.PI * 2) / 8;
         try {
           dim.spawnParticle("minecraft:endrod", {
-            x: b.cx + Math.cos(a) * 1.4,
+            x: b.cx + Math.cos(a) * Math.min(1.5, rayRadiusX),
             y: b.ballY,
-            z: b.cz + Math.sin(a) * 1.4
+            z: b.cz + Math.sin(a) * Math.min(1.5, rayRadiusZ)
           });
         } catch (e) {}
       }
-      for (let i = 0; i < 2; i++) {
-        const a = -discoBallAngle * 1.3 + i * Math.PI;
+      for (let i = 0; i < 4; i++) {
+        const a = -discoBallAngle * 1.3 + (i * Math.PI * 2) / 4;
         try {
           dim.spawnParticle("minecraft:totem_particle", {
-            x: b.cx + Math.cos(a) * 1.0,
-            y: b.ballY - 0.1,
-            z: b.cz + Math.sin(a) * 1.0
+            x: b.cx + Math.cos(a) * Math.min(1.0, rayRadiusX),
+            y: b.ballY - 0.15,
+            z: b.cz + Math.sin(a) * Math.min(1.0, rayRadiusZ)
           });
           dim.spawnParticle("minecraft:endrod", {
-            x: b.cx + Math.cos(a) * Math.min(3.5, b.halfX),
-            y: b.ballY - 1.8,
-            z: b.cz + Math.sin(a) * Math.min(3.5, b.halfZ)
+            x: b.cx + Math.cos(a) * rayRadiusX,
+            y: Math.max(b.floorY + 1.0, b.ballY - 1.8),
+            z: b.cz + Math.sin(a) * rayRadiusZ
           });
         } catch (e) {}
       }
 
-      // 2. Ambient sparkles across both floors (every 0.5s)
-      for (let i = 0; i < 5; i++) {
-        try {
-          dim.spawnParticle("minecraft:endrod", {
-            x: b.cx + (Math.random() * 2 - 1) * b.halfX,
-            y: b.floorY + 0.4 + Math.random() * heightSpan,
-            z: b.cz + (Math.random() * 2 - 1) * b.halfZ
-          });
-        } catch (e) {}
+      // 2. Constant rich shimmer across both floors (strictly inside A -> B)
+      for (let i = 0; i < 10; i++) {
+        try { dim.spawnParticle("minecraft:endrod", randInBounds(b, b.floorY + 0.4, b.ceilY)); } catch (e) {}
+      }
+      for (let i = 0; i < 4; i++) {
+        try { dim.spawnParticle("minecraft:villager_happy", randInBounds(b, b.floorY + 0.5, b.ceilY)); } catch (e) {}
       }
 
       const inHoraLoca = Date.now() < horaLocaUntilMs;
 
       if (inHoraLoca) {
-        if (discoShowTick % 3 === 0) {
+        if (discoShowTick % 2 === 0) {
           triggerStageFlames(loc, false);
-          for (let i = 0; i < 10; i++) {
-            const pt = i % 3 === 0 ? "minecraft:totem_particle" : (i % 3 === 1 ? "minecraft:note_particle" : "minecraft:heart_particle");
-            try {
-              dim.spawnParticle(pt, {
-                x: b.cx + (Math.random() * 2 - 1) * b.halfX,
-                y: b.floorY + 1.2 + Math.random() * heightSpan,
-                z: b.cz + (Math.random() * 2 - 1) * b.halfZ
-              });
-            } catch (e) {}
+          for (let i = 0; i < 16; i++) {
+            const pt = i % 4 === 0
+              ? "minecraft:totem_particle"
+              : (i % 4 === 1 ? "minecraft:note_particle" : (i % 4 === 2 ? "minecraft:heart_particle" : "minecraft:villager_happy"));
+            try { dim.spawnParticle(pt, randInBounds(b, b.floorY + 0.8, b.ceilY)); } catch (e) {}
           }
         }
       } else {
-        if (discoShowTick % 8 === 0) {
-          for (let i = 0; i < 5; i++) {
-            try {
-              dim.spawnParticle("minecraft:note_particle", {
-                x: b.cx + (Math.random() * 2 - 1) * b.halfX,
-                y: b.floorY + 1.2 + Math.random() * heightSpan,
-                z: b.cz + (Math.random() * 2 - 1) * b.halfZ
-              });
-            } catch (e) {}
+        if (discoShowTick % 5 === 0) {
+          for (let i = 0; i < 8; i++) {
+            try { dim.spawnParticle("minecraft:note_particle", randInBounds(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
+          }
+          for (let i = 0; i < 6; i++) {
+            try { dim.spawnParticle("minecraft:totem_particle", randInBounds(b, b.floorY + 1.2, b.ceilY)); } catch (e) {}
           }
           for (let i = 0; i < 4; i++) {
-            try {
-              dim.spawnParticle("minecraft:totem_particle", {
-                x: b.cx + (Math.random() * 2 - 1) * b.halfX,
-                y: b.floorY + 1.5 + Math.random() * heightSpan,
-                z: b.cz + (Math.random() * 2 - 1) * b.halfZ
-              });
-            } catch (e) {}
+            try { dim.spawnParticle("minecraft:heart_particle", randInBounds(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
           }
         }
-        if (discoShowTick % 12 === 4) {
-          for (let i = 0; i < 8; i++) {
+        if (discoShowTick % 10 === 4) {
+          for (let i = 0; i < 14; i++) {
             const fogType = i % 2 === 0 ? "minecraft:campfire_smoke_particle" : "minecraft:basic_smoke_particle";
-            try {
-              dim.spawnParticle(fogType, {
-                x: b.cx + (Math.random() * 2 - 1) * b.halfX,
-                y: b.floorY + 0.1 + Math.random() * 0.7,
-                z: b.cz + (Math.random() * 2 - 1) * b.halfZ
-              });
-            } catch (e) {}
+            try { dim.spawnParticle(fogType, randInBounds(b, b.floorY + 0.1, b.floorY + 0.8)); } catch (e) {}
           }
           if (b.hasTwoFloors) {
-            for (let i = 0; i < 5; i++) {
-              try {
-                dim.spawnParticle("minecraft:basic_smoke_particle", {
-                  x: b.cx + (Math.random() * 2 - 1) * b.halfX,
-                  y: b.floorY + 4.1 + Math.random() * 0.6,
-                  z: b.cz + (Math.random() * 2 - 1) * b.halfZ
-                });
-              } catch (e) {}
+            for (let i = 0; i < 8; i++) {
+              try { dim.spawnParticle("minecraft:basic_smoke_particle", randInBounds(b, b.floorY + 4.1, b.floorY + 4.7)); } catch (e) {}
             }
           }
         }
-        if (discoShowTick % 20 === 10) {
+        if (discoShowTick % 15 === 8) {
           triggerStageFlames(loc, false);
         }
       }
 
-      // 3. Interactive Dancefloor (ONLY for players with 2+ drinks in last 5 min!)
+      // 3. Interactive Dancefloor & Progressive Drunk Aura (strictly inside NOMADIX)
       const dancers = getPlayersInDisco(null, 16);
       for (const p of dancers) {
         const drinkCnt = getRecentDrinkCount(p.id);
@@ -1014,29 +1054,48 @@ export function initDiscoteca(ctx) {
           const vel = p.getVelocity();
           isDancing = Boolean(p.isSneaking || p.isJumping || (vel && Math.abs(vel.y) > 0.12));
         } catch (e) {}
-        if (!isDancing) continue;
+        if (drinkCnt < 4 && !isDancing) continue;
         try {
           dim.spawnParticle("minecraft:note_particle", { x: p.location.x, y: p.location.y + 0.4, z: p.location.z });
           dim.spawnParticle("minecraft:villager_happy", {
-            x: p.location.x + (Math.random() - 0.5) * 0.8,
+            x: p.location.x + (Math.random() - 0.5) * 0.9,
             y: p.location.y + 0.25,
-            z: p.location.z + (Math.random() - 0.5) * 0.8
+            z: p.location.z + (Math.random() - 0.5) * 0.9
           });
           if (drinkCnt >= 3) {
             dim.spawnParticle("minecraft:totem_particle", { x: p.location.x, y: p.location.y + 0.8, z: p.location.z });
+            dim.spawnParticle("minecraft:heart_particle", {
+              x: p.location.x + (Math.random() - 0.5) * 0.7,
+              y: p.location.y + 1.1,
+              z: p.location.z + (Math.random() - 0.5) * 0.7
+            });
+          }
+          if (drinkCnt >= 5) {
+            dim.spawnParticle("minecraft:basic_flame_particle", { x: p.location.x, y: p.location.y + 0.3, z: p.location.z });
+            if (discoShowTick % 10 === 0) {
+              const ang = Math.random() * Math.PI * 2;
+              try { p.applyKnockback(Math.cos(ang), Math.sin(ang), 0.28, 0.08); } catch (e) {}
+            }
           }
         } catch (e) {}
       }
     } catch (e) {}
   }, 10);
 
-  // Roleplay drink effects + progressive intoxication + Tequila piche glitch chaos
+  // Roleplay drink effects + 5-tier progressive intoxication + milk sober-up + Tequila piche glitch
   world.afterEvents.itemCompleteUse.subscribe((event) => {
     try {
-      const drink = identifyDiscoDrink(event.itemStack);
-      if (!drink) return;
       const player = event.source;
       if (!player || !player.isValid() || player.typeId !== "minecraft:player") return;
+
+      if (event.itemStack?.typeId === "minecraft:milk_bucket" && playerDrinkHistory.has(player.id)) {
+        playerDrinkHistory.delete(player.id);
+        player.sendMessage("§a[NOMADIX] §fTe tomaste un cubo de leche y se te bajo la borrachera!");
+        return;
+      }
+
+      const drink = identifyDiscoDrink(event.itemStack);
+      if (!drink) return;
 
       const now = Date.now();
       const recent = (playerDrinkHistory.get(player.id) || []).filter((ts) => now - ts <= DRINK_WINDOW_MS);
@@ -1053,12 +1112,53 @@ export function initDiscoteca(ctx) {
       if (drink.id === "tequila_piche") {
         triggerTequilaPicheGlitch(player);
       } else if (recentCount === 2) {
-        try { player.addEffect("nausea", 400, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("nausea", 500, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.onScreenDisplay.setActionBar("§d[Tragos: 2] §eEntonado! Tu baile ahora suelta notas y chispas."); } catch (e) {}
         player.sendMessage("§d[NOMADIX] §fYa llevas 2 tragos: se activo tu aura de baile al saltar o agacharte en la pista!");
-      } else if (recentCount >= 3) {
-        try { player.addEffect("nausea", 700, { amplifier: 1, showParticles: false }); } catch (e) {}
-        try { player.addEffect("slowness", 260, { amplifier: 0, showParticles: false }); } catch (e) {}
-        try { player.addEffect("darkness", 60, { amplifier: 0, showParticles: false }); } catch (e) {}
+      } else if (recentCount === 3) {
+        try { player.addEffect("nausea", 800, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("slowness", 360, { amplifier: 0, showParticles: false }); } catch (e) {}
+        try { player.addEffect("darkness", 80, { amplifier: 0, showParticles: false }); } catch (e) {}
+        player.runCommandAsync("camera @s fade time 0.1 0.05 0.3 color 160 40 220").catch(() => {});
+        try { player.playSound("random.burp", { volume: 0.75, pitch: 0.85 }); } catch (e) {}
+        try { player.onScreenDisplay.setActionBar("§d[Tragos: 3] §cPrendidisimo! Aura dorada activada."); } catch (e) {}
+      } else if (recentCount === 4) {
+        try { player.addEffect("nausea", 1100, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("slowness", 560, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("blindness", 120, { amplifier: 0, showParticles: false }); } catch (e) {}
+        try { player.addEffect("darkness", 240, { amplifier: 0, showParticles: false }); } catch (e) {}
+        player.runCommandAsync("camera @s fade time 0.1 0.08 0.35 color 210 0 255").catch(() => {});
+        system.runTimeout(() => {
+          try { if (player.isValid()) player.runCommandAsync("camera @s fade time 0.1 0.06 0.3 color 255 200 30").catch(() => {}); } catch (e) {}
+        }, 45);
+        const ang = Math.random() * Math.PI * 2;
+        try { player.applyKnockback(Math.cos(ang), Math.sin(ang), 0.3, 0.1); } catch (e) {}
+        try { player.playSound("random.burp", { volume: 0.85, pitch: 0.7 }); } catch (e) {}
+        try { player.onScreenDisplay.setActionBar("§4[Tragos: 4] §cBorrachera fuerte! Ya ves doble en NOMADIX."); } catch (e) {}
+      } else if (recentCount >= 5) {
+        try { player.addEffect("nausea", 1400, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("slowness", 700, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("blindness", 200, { amplifier: 0, showParticles: false }); } catch (e) {}
+        try { player.addEffect("darkness", 360, { amplifier: 0, showParticles: false }); } catch (e) {}
+        try { player.addEffect("weakness", 600, { amplifier: 0, showParticles: false }); } catch (e) {}
+        const ang = Math.random() * Math.PI * 2;
+        try { player.applyKnockback(Math.cos(ang), Math.sin(ang), 0.35, 0.12); } catch (e) {}
+        try { player.playSound("random.burp", { volume: 0.9, pitch: 0.65 }); } catch (e) {}
+        const colors = ["200 0 255", "40 255 80", "255 40 80"];
+        colors.forEach((col, i) => {
+          system.runTimeout(() => {
+            try {
+              if (!player.isValid()) return;
+              player.runCommandAsync(`camera @s fade time 0.08 0.06 0.25 color ${col}`).catch(() => {});
+              player.onScreenDisplay.setTitle("§d§lDEMASIADOS TRAGOS!§r", {
+                subtitle: `§eLlevas ${recentCount} tragos en NOMADIX... busca leche!`,
+                fadeInDuration: 0,
+                stayDuration: 28,
+                fadeOutDuration: 8
+              });
+            } catch (e) {}
+          }, i * 40);
+        });
       }
 
       try { player.playSound("random.orb", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
@@ -1080,8 +1180,12 @@ export function initDiscoteca(ctx) {
         rpMsg = `§4* §e${player.name} §7se tomo un §4Shot de Tequila piche §7y entro en colapso glitcheado! *`;
       } else if (recentCount === 2) {
         rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! (Ya lleva 2 tragos y empieza a tambalearse...) *`;
-      } else if (recentCount >= 3) {
-        rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! (Lleva ${recentCount} tragos encima y esta totalmente prendido en la pista!) *`;
+      } else if (recentCount === 3) {
+        rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! (Lleva 3 tragos y esta prendidisimo en la pista!) *`;
+      } else if (recentCount === 4) {
+        rpMsg = `§c* §e${player.name} §7se tomo un ${drink.itemName}§7! (Lleva 4 tragos y ya ve doble!) *`;
+      } else if (recentCount >= 5) {
+        rpMsg = `§4* §e${player.name} §7lleva §e${recentCount} tragos §7en NOMADIX y esta en ESTADO LEGENDARIO! Alguien dele leche! *`;
       }
 
       const maxDistSq = 16 * 16;
@@ -1753,7 +1857,7 @@ function openDrinksMenu(player, canManage, goBack) {
 }
 
 function openTequilaPicheConfirmMenu(player, goBack) {
-  const targets = getPlayersInDisco(player, 18);
+  const targets = getPlayersInDisco(player, 18, true);
   const have = countPlainEmeralds(player);
   const form = new ActionFormData()
     .title("§4[SHOT DE TEQUILA PICHE]§r")
@@ -1775,9 +1879,9 @@ function openTequilaPicheConfirmMenu(player, goBack) {
       goBack();
       return;
     }
-    const freshTargets = getPlayersInDisco(player, 18);
+    const freshTargets = getPlayersInDisco(player, 18, true);
     if (freshTargets.length === 0) {
-      player.sendMessage("§c[BARRA] No hay jugadores dentro de NOMADIX.");
+      player.sendMessage("§c[BARRA] No se encontro ningun jugador para entregar el trago.");
       goBack();
       return;
     }
@@ -1806,7 +1910,7 @@ function openTequilaPicheConfirmMenu(player, goBack) {
 }
 
 function openRoundMenu(player, goBack) {
-  const targets = getPlayersInDisco(player, 16);
+  const targets = getPlayersInDisco(player, 16, true);
   const cost = targets.length * DRINK_PRICE;
   const form = new ActionFormData()
     .title("§6[INVITAR RONDA VIP]§r")
@@ -1825,10 +1929,10 @@ function openRoundMenu(player, goBack) {
       goBack();
       return;
     }
-    const freshTargets = getPlayersInDisco(player, 16);
+    const freshTargets = getPlayersInDisco(player, 16, true);
     const freshCost = freshTargets.length * DRINK_PRICE;
     if (freshTargets.length === 0) {
-      player.sendMessage("§c[BARRA] No hay jugadores en NOMADIX.");
+      player.sendMessage("§c[BARRA] No se encontro ningun jugador.");
       goBack();
       return;
     }
@@ -1915,37 +2019,50 @@ export function openAdminDiscotecaMenu(admin, callbacks, goBack) {
         `§b/execute as @initiator run scriptevent villa:disco_dj\n` +
         `§b/execute as @initiator run scriptevent villa:disco_bar`
       )
-      .button("§e[Asignar Gerente / Dueno DJ]", "textures/items/name_tag")
-      .button("§a[Fijar Tocadiscos (Mirar o Cerca)]", "textures/items/record_cat")
-      .button("§d[Abrir Panel DJ / NOMADIX]", "textures/items/fireworks")
-      .button("§7[Volver]", "textures/items/arrow");
+      .button("§e[Asignar Gerente / Dueno DJ]", "textures/items/name_tag");
+    const adminActions = ["assign"];
+    if (mgr) {
+      form.button(`§c[Quitar Gerente Actual (${mgr})]`, "textures/blocks/barrier");
+      adminActions.push("remove_mgr");
+    }
+    form.button("§a[Fijar Tocadiscos (Mirar o Cerca)]", "textures/items/record_cat");
+    adminActions.push("bind_jb");
+    form.button("§d[Abrir Panel DJ / NOMADIX]", "textures/items/fireworks");
+    adminActions.push("open_panel");
+    form.button("§7[Volver]", "textures/items/arrow");
+    adminActions.push("back");
 
     const back = () => openAdminDiscotecaMenu(admin, callbacks, goBack);
     showFormSafely(admin, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
-      if (res.selection === 0) {
+      const act = adminActions[res.selection];
+      if (act === "assign") {
         const players = world.getAllPlayers().filter((p) => p && p.isValid());
         const names = players.map((p) => p.name);
-        names.unshift("(Quitar gerente / usar nombre abajo)");
+        names.unshift("(Usar nombre escrito abajo)");
         const modal = new ModalFormData()
           .title("§e[GERENTE DE NOMADIX]§r")
           .dropdown("Jugador conectado", names, 0)
-          .textField("O nombre exacto (vacio = quitar)", "Ej: NombreJugador", mgr);
+          .textField("O nombre exacto", "Ej: NombreJugador", "");
         showFormSafely(admin, modal).then((mr) => {
           if (mr && !mr.canceled && mr.formValues) {
             const idx = Number(mr.formValues[0]) || 0;
             const typed = String(mr.formValues[1] || "").trim();
             const chosen = idx > 0 ? names[idx] : typed;
-            world.setDynamicProperty(DISCO_MANAGER_KEY, chosen);
-            admin.sendMessage(
-              chosen
-                ? `§a[NOMADIX] §e${chosen} §fahora es el Gerente / Dueno DJ!`
-                : "§e[NOMADIX] Gerente retirado (solo Admins)."
-            );
+            if (chosen) {
+              world.setDynamicProperty(DISCO_MANAGER_KEY, chosen);
+              admin.sendMessage(`§a[NOMADIX] §e${chosen} §fahora es el Gerente / Dueno DJ!`);
+            } else {
+              admin.sendMessage("§e[NOMADIX] Elige un jugador o escribe un nombre (para quitar usa el boton rojo).");
+            }
           }
           back();
         });
-      } else if (res.selection === 1) {
+      } else if (act === "remove_mgr") {
+        world.setDynamicProperty(DISCO_MANAGER_KEY, "");
+        admin.sendMessage(`§e[NOMADIX] Se retiro a ${mgr} como Gerente (ahora solo Admins).`);
+        back();
+      } else if (act === "bind_jb") {
         try {
           let foundBlk = null;
           const hit = admin.getBlockFromViewDirection({ maxDistance: 10 });
@@ -1981,7 +2098,7 @@ export function openAdminDiscotecaMenu(admin, callbacks, goBack) {
           }
         } catch (e) {}
         back();
-      } else if (res.selection === 2) {
+      } else if (act === "open_panel") {
         openDiscotecaMenu(admin, true, back);
       } else if (typeof goBack === "function") {
         goBack();

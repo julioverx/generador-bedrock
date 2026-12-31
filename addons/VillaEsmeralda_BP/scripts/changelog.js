@@ -12,12 +12,13 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v1",
-  title: "Actualizacion Villa Esmeralda (4 Mixes 3D Exclusivos de NOMADIX + RP v1.0.7!)",
+  id: "2026.12.31-v2",
+  title: "Actualizacion Villa Esmeralda (Fixes NOMADIX + Show Potenciado y 5 Niveles de Tragos!)",
   lines: [
-    "4 mixes largos nuevos en Mono 3D exclusivos para NOMADIX (no aparecen en el Reloj personal): Anuel Mix (14:40), Raptor Mix (14:40), Reggaeton Old Mix (7:47) y Variado Mix (14:40).",
-    "El Gerente/DJ los controla desde [Mixes NOMADIX 3D] (en orden, aleatorio, 1 vez o en bucle) y los clientes pueden pedirlos al NPC DJ por 1 Esmeralda.",
-    "IMPORTANTE: esta actualizacion incluye Resource Pack v1.0.7 nuevo para descargar los 4 mixes."
+    "Nuevo boton directo [Quitar Gerente Actual] en Admin NOMADIX (arreglado el bug que volvía a guardar al gerente anterior).",
+    "Shot de Tequila piche y Rondas VIP ahora siempre incluyen al comprador (puedes probarlos incluso solo o junto a la barra).",
+    "Todos los efectos de NOMADIX ahora se disparan estrictamente dentro de la Zona A -> B (nunca detras del DJ), con doble anillo en la bola, mas destellos, fuego y niebla.",
+    "Intoxicacion progresiva de 5 niveles (ventana de 10 min) hasta ESTADO LEGENDARIO (5+ tragos) con flashes y tambaleos. Toma un cubo de leche para bajarla!"
   ]
 };
 
