@@ -1,4 +1,4 @@
-import { world, system } from "@minecraft/server";
+import { world, system, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { showFormSafely } from "./escribanoUi.js";
 import {
@@ -14,9 +14,9 @@ import {
 // - Admin assigns a Club Manager/Owner (non-admin player can
 //   run music, announce parties & toggle ambient lighting).
 // - Subtle atmospheric particles (notes, soft endrod glow, mist)
-//   — NO gaudy RGB flashing floor blocks.
+//   - NO gaudy RGB flashing floor blocks.
 // - NPC DJ hook via: scriptevent villa:disco
-// - Optional 1-Emerald DJ song requests & Barra de Tragos.
+// - Optional 1-Emerald DJ song requests & Roleplay Drink Bottles.
 // Zero emojis, plain Mojang text, vanilla Bedrock icons.
 // ============================================================
 
@@ -26,6 +26,149 @@ const DISCO_LIGHTS_KEY = "villa_disco_lights";
 const DISCO_REQUESTS_KEY = "villa_disco_requests";
 const DISCO_LAST_ANNOUNCE_KEY = "villa_disco_last_announce";
 const ANNOUNCE_COOLDOWN_MS = 15 * 60 * 1000;
+
+const DISCO_DRINK_PROP = "villa_disco_drink";
+const DISCO_DRINK_LORE_TAG = "Trago Oficial Discoteca";
+
+const DISCO_DRINKS = [
+  {
+    id: "esmeralda",
+    itemName: "§aTrago Esmeralda",
+    label: "Trago Esmeralda",
+    effectDesc: "Vel I + Salto I (45s)",
+    particle: "minecraft:villager_happy",
+    effects: [
+      { id: "speed", dur: 900, amp: 0 },
+      { id: "jump_boost", dur: 900, amp: 0 }
+    ]
+  },
+  {
+    id: "fuego",
+    itemName: "§6Trago de Fuego",
+    label: "Trago de Fuego",
+    effectDesc: "Res. Fuego (60s)",
+    particle: "minecraft:basic_flame_particle",
+    effects: [{ id: "fire_resistance", dur: 1200, amp: 0 }]
+  },
+  {
+    id: "misterioso",
+    itemName: "§dShot Misterioso",
+    label: "Shot Misterioso",
+    effectDesc: "Mareo 4s + Regen II (15s)",
+    particle: "minecraft:heart_particle",
+    effects: [
+      { id: "nausea", dur: 100, amp: 0 },
+      { id: "regeneration", dur: 300, amp: 1 }
+    ]
+  },
+  {
+    id: "cosmica",
+    itemName: "§bAgua Cosmica",
+    label: "Agua Cosmica",
+    effectDesc: "Caida Lenta + Vision Noct. (45s)",
+    particle: "minecraft:endrod",
+    effects: [
+      { id: "slow_falling", dur: 900, amp: 0 },
+      { id: "night_vision", dur: 900, amp: 0 }
+    ]
+  }
+];
+
+function createDiscoDrinkItem(drink) {
+  const item = new ItemStack("minecraft:potion", 1);
+  item.nameTag = drink.itemName;
+  try {
+    item.setLore([
+      `§7${DISCO_DRINK_LORE_TAG}`,
+      `§fEfecto: ${drink.effectDesc}`,
+      "§8Bebelo para rolear y activar el efecto!"
+    ]);
+  } catch (e) {}
+  try {
+    item.setDynamicProperty(DISCO_DRINK_PROP, drink.id);
+  } catch (e) {}
+  return item;
+}
+
+function identifyDiscoDrink(item) {
+  if (!item || item.typeId !== "minecraft:potion") return null;
+  try {
+    const id = item.getDynamicProperty(DISCO_DRINK_PROP);
+    if (typeof id === "string" && id) {
+      const found = DISCO_DRINKS.find((d) => d.id === id);
+      if (found) return found;
+    }
+  } catch (e) {}
+  try {
+    const lore = item.getLore?.();
+    if (Array.isArray(lore) && lore.some((l) => l.includes(DISCO_DRINK_LORE_TAG))) {
+      const name = item.nameTag || "";
+      const byName = DISCO_DRINKS.find((d) => name === d.itemName || name.includes(d.label));
+      if (byName) return byName;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function isPlainWaterBottle(item) {
+  if (!item || item.typeId !== "minecraft:potion") return false;
+  if (item.nameTag) return false;
+  try {
+    if (item.getDynamicProperty(DISCO_DRINK_PROP)) return false;
+  } catch (e) {}
+  try {
+    const lore = item.getLore?.();
+    if (Array.isArray(lore) && lore.length > 0) return false;
+  } catch (e) {}
+  try {
+    const potionComp = item.getComponent("minecraft:potion");
+    const effId = potionComp?.potionEffectType?.id;
+    if (effId && effId !== "Water" && effId !== "minecraft:water" && effId !== "None") {
+      return false;
+    }
+  } catch (e) {}
+  return true;
+}
+
+function countPlainWaterBottles(player) {
+  let total = 0;
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return 0;
+    for (let i = 0; i < inv.size; i++) {
+      const it = inv.getItem(i);
+      if (isPlainWaterBottle(it)) total += it.amount;
+    }
+  } catch (e) {}
+  return total;
+}
+
+function giveItemSafe(player, item) {
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    const left = inv ? inv.addItem(item) : item;
+    if (left) {
+      player.dimension.spawnItem(left, player.location);
+    }
+  } catch (e) {}
+}
+
+export function setDiscoLoc(actor, dimId, x, y, z) {
+  const newLoc = {
+    dimId,
+    x: Math.floor(x),
+    y: Math.floor(y),
+    z: Math.floor(z)
+  };
+  try {
+    world.setDynamicProperty(DISCO_LOC_KEY, JSON.stringify(newLoc));
+  } catch (e) {}
+  if (actor && actor.isValid()) {
+    actor.sendMessage(`§a[DISCOTECA] Tocadiscos oficial fijado en X:${newLoc.x}, Y:${newLoc.y}, Z:${newLoc.z}!`);
+    try { actor.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+  }
+  return newLoc;
+}
 
 let discoCtx = null;
 
@@ -116,6 +259,47 @@ export function initDiscoteca(ctx) {
       }
     } catch (e) {}
   }, 20);
+
+  // Trigger roleplay drink effects when a player actually drinks a Club Bottle
+  world.afterEvents.itemCompleteUse.subscribe((event) => {
+    try {
+      const drink = identifyDiscoDrink(event.itemStack);
+      if (!drink) return;
+      const player = event.source;
+      if (!player || !player.isValid() || player.typeId !== "minecraft:player") return;
+
+      for (const eff of drink.effects) {
+        try {
+          player.addEffect(eff.id, eff.dur, { amplifier: eff.amp, showParticles: false });
+        } catch (e) {}
+      }
+      try { player.playSound("random.orb", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
+
+      const dim = player.dimension;
+      const loc = player.location;
+      for (let i = 0; i < 5; i++) {
+        try {
+          dim.spawnParticle(drink.particle, {
+            x: loc.x + (Math.random() - 0.5) * 1.2,
+            y: loc.y + 1.1 + Math.random() * 0.6,
+            z: loc.z + (Math.random() - 0.5) * 1.2
+          });
+        } catch (e) {}
+      }
+
+      const rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! *`;
+      const maxDistSq = 14 * 14;
+      for (const p of world.getAllPlayers()) {
+        if (!p || !p.isValid() || p.dimension.id !== dim.id) continue;
+        const dx = p.location.x - loc.x;
+        const dy = p.location.y - loc.y;
+        const dz = p.location.z - loc.z;
+        if (dx * dx + dy * dy + dz * dz <= maxDistSq) {
+          try { p.sendMessage(rpMsg); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  });
 }
 
 export function openDiscotecaMenu(player, isAdmin, goBack) {
@@ -230,7 +414,7 @@ export function openDiscotecaMenu(player, isAdmin, goBack) {
       } else if (act === "request_song" && loc) {
         openSongPickerMenu(player, loc, true, back);
       } else if (act === "drinks") {
-        openDrinksMenu(player, back);
+        openDrinksMenu(player, canManage, back);
       } else if (act === "mute") {
         stopRawPartyAudioForPlayer(player);
         player.sendMessage("§7[DISCOTECA] Silenciaste la musica en tu dispositivo.");
@@ -277,41 +461,90 @@ function openSongPickerMenu(player, loc, isPaidRequest, goBack) {
   });
 }
 
-function openDrinksMenu(player, goBack) {
+function openDrinksMenu(player, canManage, goBack) {
   const form = new ActionFormData()
     .title("§b[BARRA DE TRAGOS]§r")
-    .body("§fCada trago cuesta §a1 Esmeralda §f(va a la Boveda del Estado):")
-    .button("§a[Trago Esmeralda] §7(Vel I + Salto I 45s)", "textures/items/potion_bottle_drinkable")
-    .button("§6[Trago de Fuego] §7(Res Fuego 60s)", "textures/items/potion_bottle_drinkable")
-    .button("§d[Shot Misterioso] §7(Mareo 4s + Regen II 15s)", "textures/items/potion_bottle_drinkable")
-    .button("§7[Volver]", "textures/items/arrow");
+    .body(
+      "§fCada trago cuesta §a1 Esmeralda §f(va a la Boveda del Estado).\n" +
+      "§7Te entrega una §ebotella bebible§7 en tu inventario: el efecto y el mensaje de roleo se activan cuando te la bebas!"
+    );
+  for (const d of DISCO_DRINKS) {
+    form.button(`${d.itemName} §7(${d.effectDesc})`, "textures/items/potion_bottle_drinkable");
+  }
+  if (canManage) {
+    form.button("§e[Bartender: Preparar Botellas de Agua]", "textures/items/potion_bottle_drinkable");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const backDrinks = () => openDrinksMenu(player, canManage, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) {
+      goBack();
+      return;
+    }
+    const sel = res.selection;
+    if (sel < DISCO_DRINKS.length) {
+      const drink = DISCO_DRINKS[sel];
+      if (!consumeOneEmerald(player)) {
+        player.sendMessage("§c[BARRA] Necesitas 1 Esmeralda.");
+        backDrinks();
+        return;
+      }
+      if (discoCtx && typeof discoCtx.depositToVaultAsync === "function") {
+        discoCtx.depositToVaultAsync("minecraft:emerald", 1).catch(() => {});
+      }
+      giveItemSafe(player, createDiscoDrinkItem(drink));
+      player.sendMessage(`§b[BARRA] §fServido! Recibiste ${drink.itemName}§f. Bebelo cuando quieras para activar el efecto!`);
+      try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+      backDrinks();
+    } else if (canManage && sel === DISCO_DRINKS.length) {
+      openBartenderPrepMenu(player, backDrinks);
+    } else {
+      goBack();
+    }
+  });
+}
+
+function openBartenderPrepMenu(player, goBack) {
+  const waterCount = countPlainWaterBottles(player);
+  const form = new ActionFormData()
+    .title("§e[BARTENDER: PREPARAR TRAGOS]§r")
+    .body(
+      `§fBotellas de agua en tu inventario: §b${waterCount}\n` +
+      `§7Convierte hasta §e8 botellas de agua§7 en tragos oficiales listos para entregar en la barra o guardar en un §aCofre-Tienda§7!`
+    );
+  for (const d of DISCO_DRINKS) {
+    form.button(`§ePreparar ${d.itemName}`, "textures/items/potion_bottle_drinkable");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
 
   showFormSafely(player, form).then((res) => {
-    if (!res || res.canceled || res.selection === undefined || res.selection === 3) {
+    if (!res || res.canceled || res.selection === undefined || res.selection >= DISCO_DRINKS.length) {
       goBack();
       return;
     }
-    if (!consumeOneEmerald(player)) {
-      player.sendMessage("§c[BARRA] Necesitas 1 Esmeralda.");
+    const drink = DISCO_DRINKS[res.selection];
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) {
       goBack();
       return;
     }
-    if (discoCtx && typeof discoCtx.depositToVaultAsync === "function") {
-      discoCtx.depositToVaultAsync("minecraft:emerald", 1).catch(() => {});
+    let converted = 0;
+    for (let i = 0; i < inv.size && converted < 8; i++) {
+      const it = inv.getItem(i);
+      if (!isPlainWaterBottle(it)) continue;
+      inv.setItem(i, createDiscoDrinkItem(drink));
+      converted++;
     }
-    if (res.selection === 0) {
-      player.addEffect("speed", 900, { amplifier: 0, showParticles: false });
-      player.addEffect("jump_boost", 900, { amplifier: 0, showParticles: false });
-      player.sendMessage("§a[BARRA] Salud! Tomaste un Trago Esmeralda.");
-    } else if (res.selection === 1) {
-      player.addEffect("fire_resistance", 1200, { amplifier: 0, showParticles: false });
-      player.sendMessage("§6[BARRA] Salud! Tomaste un Trago de Fuego.");
+    if (converted === 0) {
+      player.sendMessage("§c[BARTENDER] No tienes botellas de agua simples en tu inventario.");
     } else {
-      player.addEffect("nausea", 100, { amplifier: 0, showParticles: false });
-      player.addEffect("regeneration", 300, { amplifier: 1, showParticles: false });
-      player.sendMessage("§d[BARRA] Uff! Shot Misterioso tomado.");
+      player.sendMessage(
+        `§a[BARTENDER] Preparaste §e${converted}x ${drink.itemName}§a! ` +
+        `§7Puedes repartirlas o meterlas en un Cofre-Tienda de la barra.`
+      );
+      try { player.playSound("random.orb", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
     }
-    try { player.playSound("random.drink", { volume: 1.0, pitch: 1.0 }); } catch (e) {}
     goBack();
   });
 }
@@ -329,7 +562,7 @@ export function openAdminDiscotecaMenu(admin, callbacks, goBack) {
         `§7Para el NPC DJ: agrega un boton con comando:\n§bscriptevent villa:disco`
       )
       .button("§e[Asignar Gerente / Dueno DJ]", "textures/items/name_tag")
-      .button("§a[Fijar Tocadiscos (Mirar Jukebox)]", "textures/items/record_cat")
+      .button("§a[Fijar Tocadiscos (Mirar o Cerca)]", "textures/items/record_cat")
       .button("§d[Abrir Panel DJ / Discoteca]", "textures/items/fireworks")
       .button("§7[Volver]", "textures/items/arrow");
 
@@ -360,19 +593,37 @@ export function openAdminDiscotecaMenu(admin, callbacks, goBack) {
         });
       } else if (res.selection === 1) {
         try {
-          const hit = admin.getBlockFromViewDirection({ maxDistance: 8 });
-          const blk = hit?.block;
-          if (!blk || blk.typeId !== "minecraft:jukebox") {
-            admin.sendMessage("§c[DISCOTECA] Mira directamente a un bloque de Tocadiscos (jukebox) a max 8 bloques.");
+          let foundBlk = null;
+          const hit = admin.getBlockFromViewDirection({ maxDistance: 10 });
+          if (hit?.block && hit.block.typeId === "minecraft:jukebox") {
+            foundBlk = hit.block;
           } else {
-            const newLoc = {
-              dimId: blk.dimension.id,
-              x: Math.floor(blk.location.x),
-              y: Math.floor(blk.location.y),
-              z: Math.floor(blk.location.z)
-            };
-            world.setDynamicProperty(DISCO_LOC_KEY, JSON.stringify(newLoc));
-            admin.sendMessage(`§a[DISCOTECA] Tocadiscos oficial fijado en X:${newLoc.x}, Y:${newLoc.y}, Z:${newLoc.z}!`);
+            const dim = admin.dimension;
+            const ax = Math.floor(admin.location.x);
+            const ay = Math.floor(admin.location.y);
+            const az = Math.floor(admin.location.z);
+            let bestDistSq = Infinity;
+            for (let dx = -5; dx <= 5; dx++) {
+              for (let dy = -2; dy <= 3; dy++) {
+                for (let dz = -5; dz <= 5; dz++) {
+                  try {
+                    const b = dim.getBlock({ x: ax + dx, y: ay + dy, z: az + dz });
+                    if (b && b.typeId === "minecraft:jukebox") {
+                      const dsq = dx * dx + dy * dy + dz * dz;
+                      if (dsq < bestDistSq) {
+                        bestDistSq = dsq;
+                        foundBlk = b;
+                      }
+                    }
+                  } catch (err) {}
+                }
+              }
+            }
+          }
+          if (!foundBlk) {
+            admin.sendMessage("§c[DISCOTECA] Mira o acercate (5 bloques) a un Tocadiscos, o tocalo con el Reloj y pulsa [Admin: Fijar como Tocadiscos Disco].");
+          } else {
+            setDiscoLoc(admin, foundBlk.dimension.id, foundBlk.location.x, foundBlk.location.y, foundBlk.location.z);
           }
         } catch (e) {}
         back();

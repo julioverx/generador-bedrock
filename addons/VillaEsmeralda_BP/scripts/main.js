@@ -49,7 +49,7 @@ import { initMuseum, recordServerFirst, openMuseumMenu } from "./museum.js";
 import { initSeasons, getActiveSeason, getSeasonQuestBonus, openSeasonInfoMenu } from "./seasons.js";
 import { initAuctions, openAuctionMenu } from "./auctions.js";
 import { initTribunal, openTribunalPlayerMenu, openTribunalBailMenu } from "./tribunal.js";
-import { initDiscoteca, isDiscoManager, openDiscotecaMenu } from "./discoteca.js";
+import { initDiscoteca, isDiscoManager, openDiscotecaMenu, setDiscoLoc } from "./discoteca.js";
 import {
   initShops,
   isChestShopAt,
@@ -3267,7 +3267,7 @@ function openClockMainMenu(player) {
     addBtn(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword", "duel");
     addBtn("§d[Rockola / Musica]", "textures/items/record_cat", "music");
     if (isAdmin || isDiscoManager(player)) {
-      addBtn("§d[Discoteca (Gerente DJ)]", "textures/items/fireworks", "disco");
+      addBtn("§d[Discoteca]", "textures/items/fireworks", "disco");
     }
     addBtn(isBossActive() ? "§4[ALTAR DE JEFES: ACTIVO!]" : "§5[Altar de Jefes (Trilogia)]", "textures/items/nether_star", "bosses");
     addBtn(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable", "voting");
@@ -3747,7 +3747,10 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
         isClaimAdmin(player) ||
         jbClaim.ownerName === player.name ||
         Boolean(jbClaim.members && jbClaim.members.includes(player.name));
-      if (handleJukeboxClockInteract(event, canManageVip(player), canOperate)) {
+      if (handleJukeboxClockInteract(event, canManageVip(player), canOperate, {
+        onBindDisco: setDiscoLoc,
+        onOpenClock: openClockMainMenu
+      })) {
         return;
       }
     }

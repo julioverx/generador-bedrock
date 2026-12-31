@@ -523,11 +523,12 @@ function startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, mode, volumeOver
   } catch (e) {}
 }
 
-export function handleJukeboxClockInteract(event, isAdmin, canOperate = true) {
+export function handleJukeboxClockInteract(event, isAdmin, canOperate = true, hooks = null) {
   try {
     const { block, player, itemStack } = event;
     if (!block || !player || !itemStack) return false;
     if (block.typeId !== "minecraft:jukebox" || itemStack.typeId !== "minecraft:clock") return false;
+    if (player.isSneaking) return false;
 
     suppressClockMenu(player.id, 15);
     event.cancel = true;
@@ -544,7 +545,7 @@ export function handleJukeboxClockInteract(event, isAdmin, canOperate = true) {
     const z = Math.floor(block.location.z);
 
     system.run(() => {
-      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate, hooks);
     });
     return true;
   } catch (e) {
@@ -879,7 +880,7 @@ function openScopePickerMenu(player, isAdmin, mode, trackIdx, rootGoBack, goBack
 // JUKEBOX MENU (3D PROXIMITY PARTY IN HOUSE)
 // ============================================================
 
-function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
+function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true, hooks = null) {
   try {
     if (!player || !player.isValid()) return;
     const key = makeJukeboxKey(dimId, x, y, z);
@@ -901,6 +902,10 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
       );
       form.button("§c[Silenciar este Tocadiscos]", "textures/blocks/barrier");
       actions.push("mute_jb");
+      if (hooks && typeof hooks.onOpenClock === "function") {
+        form.button("§6[Abrir Menu del Reloj]", "textures/items/arrow");
+        actions.push("open_clock");
+      }
       form.button("§c[Cerrar]", "textures/blocks/barrier");
       actions.push("close");
     } else if (!canOperate) {
@@ -911,6 +916,10 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
       if (jb) {
         form.button("§c[Silenciar este Tocadiscos]", "textures/blocks/barrier");
         actions.push("mute_jb");
+      }
+      if (hooks && typeof hooks.onOpenClock === "function") {
+        form.button("§6[Abrir Menu del Reloj]", "textures/items/arrow");
+        actions.push("open_clock");
       }
       form.button("§c[Cerrar]", "textures/blocks/barrier");
       actions.push("close");
@@ -924,7 +933,7 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
       } else {
         body += `§7Estado: §fEn silencio\n§7Volumen: §f${volInfo.label}\n`;
       }
-      body += `\n§7Audio 3D con proximidad suave (25 bloques). Quien se acerque entra justo donde va la cancion.`;
+      body += `\n§7Audio 3D con proximidad suave (25 bloques). Quien se acerque entra justo donde va la cancion.\n§8(Tip: agachate + Reloj para abrir siempre el menu principal.)`;
       form.body(body);
 
       form.button(`§a[Playlist en Orden (1 -> ${VILLA_TRACKS.length})]`, "textures/items/record_cat");
@@ -941,11 +950,19 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
       }
       form.button(`§d[Volumen: ${volInfo.label}]`, "textures/items/redstone_dust");
       actions.push("volume");
+      if (isAdmin && hooks && typeof hooks.onBindDisco === "function") {
+        form.button("§d[Admin: Fijar como Tocadiscos Disco]", "textures/items/fireworks");
+        actions.push("bind_disco");
+      }
+      if (hooks && typeof hooks.onOpenClock === "function") {
+        form.button("§6[Abrir Menu del Reloj]", "textures/items/arrow");
+        actions.push("open_clock");
+      }
       form.button("§c[Cerrar]", "textures/blocks/barrier");
       actions.push("close");
     }
 
-    const back = () => openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+    const back = () => openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate, hooks);
     showFormSafely(player, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
       const act = actions[res.selection];
@@ -958,7 +975,7 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
         startOrUpdateJukebox(player, dimId, x, y, z, startIdx, "shuffle");
         back();
       } else if (act === "list") {
-        openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, back);
+        openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, back, hooks);
       } else if (act === "next" && jb) {
         const nextMode = jb.mode === "single" || jb.mode === "loop" ? "order" : jb.mode;
         const nextIdx = pickNextIdx(jb.trackIdx, nextMode);
@@ -982,12 +999,17 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true) {
         }
         player.sendMessage(`§d[TOCADISCOS] §fVolumen ajustado a: §e${newVol.label}`);
         back();
+      } else if (act === "bind_disco" && isAdmin && hooks && typeof hooks.onBindDisco === "function") {
+        hooks.onBindDisco(player, dimId, x, y, z);
+        back();
+      } else if (act === "open_clock" && hooks && typeof hooks.onOpenClock === "function") {
+        hooks.onOpenClock(player);
       }
     });
   } catch (e) {}
 }
 
-function openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, goBack) {
+function openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, goBack, hooks = null) {
   const form = new ActionFormData();
   form.title("§e[CANCIONES TOCADISCOS 3D]§r");
   form.body("§fElige la cancion para el Tocadiscos:");
@@ -996,18 +1018,18 @@ function openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, g
   }
   form.button("§7[Volver]", "textures/items/arrow");
 
-  const back = () => openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, goBack);
+  const back = () => openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, goBack, hooks);
   showFormSafely(player, form).then((res) => {
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection < VILLA_TRACKS.length) {
-      openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, res.selection, isAdmin, canOperate, back);
+      openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, res.selection, isAdmin, canOperate, back, hooks);
     } else if (typeof goBack === "function") {
       goBack();
     }
   });
 }
 
-function openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, trackIdx, isAdmin, canOperate, goBack) {
+function openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, trackIdx, isAdmin, canOperate, goBack, hooks = null) {
   const track = VILLA_TRACKS[trackIdx];
   const form = new ActionFormData();
   form.title("§d[MODO TOCADISCOS 3D]§r");
@@ -1020,10 +1042,10 @@ function openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, trackIdx, isAdmin, 
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection === 0) {
       startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, "single");
-      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate, hooks);
     } else if (res.selection === 1) {
       startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, "loop");
-      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate);
+      openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate, hooks);
     } else if (typeof goBack === "function") {
       goBack();
     }

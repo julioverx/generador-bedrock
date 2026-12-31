@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v6",
-  title: "Actualizacion Villa Esmeralda (Subastas desde Inventario + Zonas de Tienda 3D!)",
+  id: "2026.12.30-v7",
+  title: "Actualizacion Villa Esmeralda (Barra de Tragos Roleplay + Tocadiscos Mejorado!)",
   lines: [
-    "Subastas corregidas: ahora eliges cualquier objeto directo desde tu inventario (nunca mas se vende el Reloj por accidente). Tambien se preserva la durabilidad real de las herramientas.",
-    "Nuevas Zonas de Tienda 3D (Esquina A -> Esquina B) en [Comercio > Tiendas y Locales 3D]: protege todo tu local, paredes, cofres, marcos y maniquies (Armor Stands) contra robos y roturas.",
-    "Los clientes pueden entrar por las puertas y comprar en tus Cofres-Tienda dentro de tu local protegido (0% impuesto)."
+    "Barra de Tragos con roleo real: ahora compras botellas bebibles (Trago Esmeralda, Trago de Fuego, Shot Misterioso y Agua Cosmica). El efecto y el mensaje de roleo se activan al beberlas.",
+    "El Gerente/Admin puede preparar hasta 8 botellas de agua en tragos oficiales para repartir en la barra o vender en Cofres-Tienda.",
+    "Tocadiscos y Panel Admin mas comodos: agachate + Reloj abre siempre el menu principal aunque mires un tocadiscos, y los Admins pueden fijar el Tocadiscos de Discoteca directo desde su menu."
   ]
 };
 
