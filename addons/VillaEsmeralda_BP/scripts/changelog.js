@@ -12,13 +12,14 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v5",
-  title: "Actualizacion Villa Esmeralda (NOMADIX: Beacon, Cohetes BOOM!, Champan Volador y Logros!)",
+  id: "2026.12.31-v6",
+  title: "Actualizacion Villa Esmeralda (NOMADIX: Laseres, Cohetes de Techo, Pista LED y Propina!)",
   lines: [
-    "Tragos ajustados a 3 Esmeraldas (1 Boveda / 2 Gerente) con proteccion anti-autopago: si el Gerente compra, 100% va a la Boveda del Estado.",
-    "Nuevos tragos: Vino de la Villa (3 Em, mareo suave + regen) y Champan VIP (9 Em, vuelo real por 10 min dentro de NOMADIX). Ninguno cuenta para logros de alcoholismo.",
-    "Nuevos efectos visuales en NOMADIX: Rayos de Beacon verticales y Cohetes de Colores (BOOM!) en modo normal, HORA LOCA y panel de Efectos en Vivo.",
-    "Logros de barra: [Bebedor Profesional] (15 tragos), estigma [Borracho] (>=200 Em en alcohol o 40 tragos, con ataque grave de veneno+wither cada 2 dias) y [Registro de Bebedores] para Gerente y Admins."
+    "Laseres de colores en movimiento dentro de NOMADIX + Faro laser en el techo (visible desde lejos mientras suena musica).",
+    "Cohetes BOOM! desde el techo del club con selector [Techo / Adentro / Ambos] y esferas gigantes de colores (sin dano a jugadores ni bloques).",
+    "Nueva Pista LED que cambia de color (hasta 10x10 o auto 6x6 en piso 1) con respaldo y restauracion automatica de los bloques originales.",
+    "Propina al DJ por 1 stack (64 Esmeraldas) con dedicatoria, laseres arcoiris y 3 cohetes desde el techo.",
+    "Nuevo reparto universal (precios desde 2 Em): jugador normal ~2/3 Gerente / resto Boveda (2->1/1, 3->2/1); Gerente o Admin siempre 50/50."
   ]
 };
 
