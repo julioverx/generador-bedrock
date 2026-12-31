@@ -49,7 +49,16 @@ import { initMuseum, recordServerFirst, openMuseumMenu } from "./museum.js";
 import { initSeasons, getActiveSeason, getSeasonQuestBonus, openSeasonInfoMenu } from "./seasons.js";
 import { initAuctions, openAuctionMenu } from "./auctions.js";
 import { initTribunal, openTribunalPlayerMenu, openTribunalBailMenu } from "./tribunal.js";
-import { initDiscoteca, isDiscoManager, openDiscotecaMenu, setDiscoLoc } from "./discoteca.js";
+import {
+  initDiscoteca,
+  isDiscoManager,
+  openDiscotecaMenu,
+  setDiscoLoc,
+  openDiscoPorteroEntradaMenu,
+  openDiscoPorteroSalidaMenu,
+  openDiscoDjNpcMenu,
+  openDiscoBarNpcMenu
+} from "./discoteca.js";
 import {
   initShops,
   isChestShopAt,
@@ -956,14 +965,33 @@ system.afterEvents.scriptEventReceive.subscribe((event) => {
       publishChangelogNow(null, { sendDiscordEvent });
       return;
     }
-    if (event.id === "villa:disco") {
+    if (
+      event.id === "villa:disco" ||
+      event.id === "villa:disco_dj" ||
+      event.id === "villa:disco_bar" ||
+      event.id === "villa:disco_entrada" ||
+      event.id === "villa:disco_portero" ||
+      event.id === "villa:disco_salida"
+    ) {
       let target = event.sourceEntity && event.sourceEntity.typeId === "minecraft:player" ? event.sourceEntity : null;
       if (!target) {
         const players = world.getAllPlayers().filter((p) => p && p.isValid());
         if (players.length > 0) target = players[0];
       }
       if (target) {
-        system.run(() => openDiscotecaMenu(target, canManageVip(target), null));
+        const id = event.id;
+        system.run(() => {
+          const adm = canManageVip(target);
+          if (id === "villa:disco_entrada" || id === "villa:disco_portero") {
+            openDiscoPorteroEntradaMenu(target, adm);
+          } else if (id === "villa:disco_salida") {
+            openDiscoPorteroSalidaMenu(target, adm);
+          } else if (id === "villa:disco_bar") {
+            openDiscoBarNpcMenu(target, adm);
+          } else {
+            openDiscoDjNpcMenu(target, adm);
+          }
+        });
       }
       return;
     }
