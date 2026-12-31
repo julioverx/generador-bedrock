@@ -3,6 +3,7 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { showFormSafely } from "./escribanoUi.js";
 import {
   VILLA_TRACKS,
+  VILLA_DISCO_MIXES,
   startJukeboxExternal,
   stopJukeboxExternal,
   getJukeboxStateAt,
@@ -1205,6 +1206,8 @@ export function openDiscoDjNpcMenu(player, isAdmin) {
 
     const actions = [];
     if (loc && reqOn) {
+      form.button("§d[Pedir Mix de Discoteca (1 Esmeralda)]", "textures/items/record_mellohi");
+      actions.push("request_mix");
       form.button("§e[Pedir Cancion al DJ (1 Esmeralda)]", "textures/items/emerald");
       actions.push("request");
     }
@@ -1220,7 +1223,8 @@ export function openDiscoDjNpcMenu(player, isAdmin) {
     showFormSafely(player, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
       const act = actions[res.selection];
-      if (act === "request" && loc) openSongPickerMenu(player, loc, true, () => openDiscoDjNpcMenu(player, isAdmin));
+      if (act === "request_mix" && loc) openMixRequestMenu(player, loc, () => openDiscoDjNpcMenu(player, isAdmin));
+      else if (act === "request" && loc) openSongPickerMenu(player, loc, true, () => openDiscoDjNpcMenu(player, isAdmin));
       else if (act === "rain") triggerMakeItRain(player);
       else if (act === "mute") {
         stopRawPartyAudioForPlayer(player);
@@ -1275,6 +1279,8 @@ export function openDiscotecaMenu(player, isAdmin, goBack) {
       actions.push("claim");
     }
     if (canManage && loc) {
+      form.button(`§d[Mixes NOMADIX 3D (${VILLA_DISCO_MIXES.length} Mixes)]`, "textures/items/record_mellohi");
+      actions.push("mixes");
       form.button("§a[Playlist en Orden]", "textures/items/record_cat");
       actions.push("order");
       form.button("§b[Playlist Aleatoria (Shuffle)]", "textures/items/record_mellohi");
@@ -1322,18 +1328,22 @@ export function openDiscotecaMenu(player, isAdmin, goBack) {
       if (act === "claim") {
         deliverPendingDiscoPayout(player, true);
         back();
+      } else if (act === "mixes" && loc) {
+        openMixesMenu(player, loc, back);
       } else if (act === "order" && loc) {
-        startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, 0, "order");
+        startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, 0, "order", "tracks");
         back();
       } else if (act === "shuffle" && loc) {
         const idx = Math.floor(Math.random() * VILLA_TRACKS.length);
-        startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, idx, "shuffle");
+        startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, idx, "shuffle", "tracks");
         back();
       } else if (act === "pick_mgr" && loc) {
         openSongPickerMenu(player, loc, false, back);
       } else if (act === "next" && loc && jbState) {
-        const nextIdx = (jbState.trackIdx + 1) % VILLA_TRACKS.length;
-        startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, nextIdx, jbState.mode === "shuffle" ? "shuffle" : "order");
+        const nextPool = jbState.pool === "mixes" ? "mixes" : "tracks";
+        const poolList = nextPool === "mixes" ? VILLA_DISCO_MIXES : VILLA_TRACKS;
+        const nextIdx = (jbState.trackIdx + 1) % poolList.length;
+        startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, nextIdx, jbState.mode === "shuffle" ? "shuffle" : "order", nextPool);
         back();
       } else if (act === "stop" && loc) {
         stopJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z);
@@ -1577,6 +1587,85 @@ function openVipListMenu(player, goBack) {
     } else {
       goBack();
     }
+  });
+}
+
+function openMixesMenu(player, loc, goBack) {
+  const form = new ActionFormData()
+    .title("§d[MIXES NOMADIX 3D]§r")
+    .body("§fMixes largos exclusivos en §dMono 3D§f para la Discoteca (no salen en el Reloj):")
+    .button(`§a[Todos los Mixes en Orden (1 -> ${VILLA_DISCO_MIXES.length})]`, "textures/items/record_cat")
+    .button("§b[Mixes Aleatorios (Shuffle)]", "textures/items/record_mellohi");
+  for (const m of VILLA_DISCO_MIXES) {
+    form.button(`§d${m.title}`, "textures/items/record_chirp");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const back = () => openMixesMenu(player, loc, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === 0) {
+      startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, 0, "order", "mixes");
+      goBack();
+    } else if (res.selection === 1) {
+      const idx = Math.floor(Math.random() * VILLA_DISCO_MIXES.length);
+      startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, idx, "shuffle", "mixes");
+      goBack();
+    } else if (res.selection - 2 < VILLA_DISCO_MIXES.length) {
+      openMixSingleOrLoopMenu(player, loc, res.selection - 2, back);
+    } else {
+      goBack();
+    }
+  });
+}
+
+function openMixSingleOrLoopMenu(player, loc, mixIdx, goBack) {
+  const mix = VILLA_DISCO_MIXES[mixIdx];
+  const form = new ActionFormData()
+    .title("§d[MODO MIX NOMADIX]§r")
+    .body(`§e${mix.title}\n§fElige como reproducirlo en 3D:`)
+    .button("§a[Reproducir 1 Vez]", "textures/items/record_cat")
+    .button("§b[Repetir en Bucle]", "textures/items/record_mellohi")
+    .button("§7[Volver]", "textures/items/arrow");
+
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === 0) {
+      startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, mixIdx, "single", "mixes");
+      goBack();
+    } else if (res.selection === 1) {
+      startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, mixIdx, "loop", "mixes");
+      goBack();
+    } else {
+      goBack();
+    }
+  });
+}
+
+function openMixRequestMenu(player, loc, goBack) {
+  const form = new ActionFormData()
+    .title("§d[PEDIR MIX - 1 Em]§r")
+    .body("§fCuesta §a1 Esmeralda§f (va al Gerente/DJ o a la Boveda). Elige el Mix 3D:");
+  for (const m of VILLA_DISCO_MIXES) {
+    form.button(`§d${m.title}`, "textures/items/record_mellohi");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined || res.selection >= VILLA_DISCO_MIXES.length) {
+      goBack();
+      return;
+    }
+    const idx = res.selection;
+    if (!consumePlainEmeralds(player, 1)) {
+      player.sendMessage("§c[NOMADIX] Necesitas 1 Esmeralda para pedir un mix al DJ.");
+      goBack();
+      return;
+    }
+    creditManagerOrVault(1, `Peticion de mix de ${player.name}`);
+    world.sendMessage(`§d[DJ NOMADIX] §e${player.name} §fpidio el mix: §a${VILLA_DISCO_MIXES[idx].title}§f!`);
+    startJukeboxExternal(player, loc.dimId, loc.x, loc.y, loc.z, idx, "single", "mixes");
+    goBack();
   });
 }
 

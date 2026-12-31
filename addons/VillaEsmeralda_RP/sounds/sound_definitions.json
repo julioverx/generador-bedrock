@@ -126,6 +126,26 @@
       "category": "record",
       "max_distance": 25.0,
       "sounds": [{ "name": "sounds/music/villa/track_14_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.mix_1": {
+      "category": "record",
+      "max_distance": 28.0,
+      "sounds": [{ "name": "sounds/music/villa/mix_1_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.mix_2": {
+      "category": "record",
+      "max_distance": 28.0,
+      "sounds": [{ "name": "sounds/music/villa/mix_2_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.mix_3": {
+      "category": "record",
+      "max_distance": 28.0,
+      "sounds": [{ "name": "sounds/music/villa/mix_3_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
+    },
+    "villa.mix_4": {
+      "category": "record",
+      "max_distance": 28.0,
+      "sounds": [{ "name": "sounds/music/villa/mix_4_mono", "stream": true, "is3D": true, "load_on_low_memory": true }]
     }
   }
 }

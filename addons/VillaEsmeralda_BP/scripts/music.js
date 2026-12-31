@@ -32,6 +32,18 @@ export const VILLA_TRACKS = [
   { id: "villa.track_14", partyId: "villa.party_14", title: "Rawayana, Jowell & Randy - Domingo Familiar", durationSec: 158 }
 ];
 
+// 3D-only Mono mixes exclusively for NOMADIX / Discoteca (NOT shown in personal Clock Rockola)
+export const VILLA_DISCO_MIXES = [
+  { partyId: "villa.mix_1", title: "Anuel Mix (14:40)", durationSec: 880 },
+  { partyId: "villa.mix_2", title: "Raptor Mix (14:40)", durationSec: 880 },
+  { partyId: "villa.mix_3", title: "Reggaeton Old Mix (7:47)", durationSec: 467 },
+  { partyId: "villa.mix_4", title: "Variado Mix (14:40)", durationSec: 880 }
+];
+
+function getJukeboxPoolList(pool) {
+  return pool === "mixes" ? VILLA_DISCO_MIXES : VILLA_TRACKS;
+}
+
 const VOL_LEVELS = [
   { value: 0.35, label: "Suave (35%)" },
   { value: 0.7, label: "Normal (70%)" },
@@ -100,16 +112,17 @@ function getScopeLabel(scope) {
   return "Solo para mi";
 }
 
-function pickNextIdx(currentIdx, mode) {
+function pickNextIdx(currentIdx, mode, listLen = VILLA_TRACKS.length) {
+  const len = Math.max(1, listLen);
   if (mode === "shuffle") {
-    if (VILLA_TRACKS.length <= 1) return 0;
-    let next = Math.floor(Math.random() * VILLA_TRACKS.length);
+    if (len <= 1) return 0;
+    let next = Math.floor(Math.random() * len);
     if (next === currentIdx) {
-      next = (next + 1 + Math.floor(Math.random() * (VILLA_TRACKS.length - 1))) % VILLA_TRACKS.length;
+      next = (next + 1 + Math.floor(Math.random() * (len - 1))) % len;
     }
     return next;
   }
-  return (currentIdx + 1) % VILLA_TRACKS.length;
+  return (currentIdx + 1) % len;
 }
 
 function distSq3D(a, b) {
@@ -180,6 +193,9 @@ function stopRawPartyAudio(player) {
     const dim = player.dimension;
     for (const t of VILLA_TRACKS) {
       dim.runCommandAsync(`stopsound @a[name="${safeName}"] ${t.partyId}`).catch(() => {});
+    }
+    for (const m of VILLA_DISCO_MIXES) {
+      dim.runCommandAsync(`stopsound @a[name="${safeName}"] ${m.partyId}`).catch(() => {});
     }
   } catch (e) {}
 }
@@ -447,7 +463,7 @@ function stopJukeboxSession(key, notifyReason = null) {
   return true;
 }
 
-function startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, mode, volumeOverride = null, isTrackAdvance = false) {
+function startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, mode, volumeOverride = null, isTrackAdvance = false, pool = "tracks") {
   try {
     if (!player || !player.isValid()) return;
     const key = makeJukeboxKey(dimId, x, y, z);
@@ -474,8 +490,10 @@ function startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, mode, volumeOver
       }
     }
 
-    const safeIdx = ((trackIdx % VILLA_TRACKS.length) + VILLA_TRACKS.length) % VILLA_TRACKS.length;
-    const track = VILLA_TRACKS[safeIdx];
+    const activePool = isTrackAdvance && oldJb ? (oldJb.pool || "tracks") : (pool === "mixes" ? "mixes" : "tracks");
+    const list = getJukeboxPoolList(activePool);
+    const safeIdx = ((trackIdx % list.length) + list.length) % list.length;
+    const track = list[safeIdx];
     const volume = volumeOverride !== null ? volumeOverride : (oldJb ? oldJb.volume : getVolume(player));
     const mutedBySelf = isTrackAdvance && oldJb ? oldJb.mutedBySelf : new Set();
 
@@ -488,6 +506,7 @@ function startOrUpdateJukebox(player, dimId, x, y, z, trackIdx, mode, volumeOver
       ownerId: isTrackAdvance && oldJb ? oldJb.ownerId : player.id,
       ownerName: isTrackAdvance && oldJb ? oldJb.ownerName : player.name,
       trackIdx: safeIdx,
+      pool: activePool,
       mode,
       volume,
       endsAt: Date.now() + (track.durationSec + 2) * 1000,
@@ -688,10 +707,11 @@ export function initMusic() {
           continue;
         }
         if (jb.mode === "order" || jb.mode === "shuffle") {
-          const nextIdx = pickNextIdx(jb.trackIdx, jb.mode);
-          startOrUpdateJukebox(owner, jb.dimId, jb.x, jb.y, jb.z, nextIdx, jb.mode, jb.volume, true);
+          const poolList = getJukeboxPoolList(jb.pool);
+          const nextIdx = pickNextIdx(jb.trackIdx, jb.mode, poolList.length);
+          startOrUpdateJukebox(owner, jb.dimId, jb.x, jb.y, jb.z, nextIdx, jb.mode, jb.volume, true, jb.pool);
         } else if (jb.mode === "loop") {
-          startOrUpdateJukebox(owner, jb.dimId, jb.x, jb.y, jb.z, jb.trackIdx, "loop", jb.volume, true);
+          startOrUpdateJukebox(owner, jb.dimId, jb.x, jb.y, jb.z, jb.trackIdx, "loop", jb.volume, true, jb.pool);
         } else {
           stopJukeboxSession(key, null);
         }
@@ -887,6 +907,8 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true, hoo
     const jb = jukeboxSessions.get(key);
     const volInfo = VOL_LEVELS[getVolIdx(player)];
     const isOwner = Boolean(jb && jb.ownerId === player.id);
+    const curPool = jb ? getJukeboxPoolList(jb.pool) : VILLA_TRACKS;
+    const curTitle = jb ? (curPool[jb.trackIdx]?.title || "Musica") : "";
 
     const form = new ActionFormData();
     form.title("§d[TOCADISCOS 3D - FIESTA]§r");
@@ -896,7 +918,7 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true, hoo
     if (jb && !isOwner && !isAdmin) {
       form.body(
         `§7Ubicacion: §f${x}, ${y}, ${z}\n` +
-        `§aSonando: §e${VILLA_TRACKS[jb.trackIdx].title}\n` +
+        `§aSonando: §e${curTitle}\n` +
         `§7Modo: §f${getModeLabel(jb.mode)} §7| Anfitrion: §e${jb.ownerName}\n\n` +
         `§7Audio 3D con proximidad suave (25 bloques), sincronizado en vivo.`
       );
@@ -927,7 +949,7 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true, hoo
       let body = `§7Ubicacion: §f${x}, ${y}, ${z}\n`;
       if (jb) {
         body +=
-          `§aSonando: §e${VILLA_TRACKS[jb.trackIdx].title}\n` +
+          `§aSonando: §e${curTitle}\n` +
           `§7Modo: §f${getModeLabel(jb.mode)} §7| Anfitrion: §e${jb.ownerName}\n` +
           `§7Volumen: §f${Math.round(jb.volume * 100)}%\n`;
       } else {
@@ -978,8 +1000,8 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true, hoo
         openJukeboxTrackListMenu(player, dimId, x, y, z, isAdmin, canOperate, back, hooks);
       } else if (act === "next" && jb) {
         const nextMode = jb.mode === "single" || jb.mode === "loop" ? "order" : jb.mode;
-        const nextIdx = pickNextIdx(jb.trackIdx, nextMode);
-        startOrUpdateJukebox(player, dimId, x, y, z, nextIdx, nextMode, jb.volume, true);
+        const nextIdx = pickNextIdx(jb.trackIdx, nextMode, curPool.length);
+        startOrUpdateJukebox(player, dimId, x, y, z, nextIdx, nextMode, jb.volume, true, jb.pool);
         back();
       } else if (act === "stop" && jb) {
         stopJukeboxSession(key, `§7[TOCADISCOS] ${player.name} detuvo la musica.`);
@@ -995,7 +1017,7 @@ function openJukeboxMenu(player, dimId, x, y, z, isAdmin, canOperate = true, hoo
         try { player.setDynamicProperty(VOL_PROP, nextVolIdx); } catch (e) {}
         const newVol = VOL_LEVELS[nextVolIdx];
         if (jb) {
-          startOrUpdateJukebox(player, dimId, x, y, z, jb.trackIdx, jb.mode, newVol.value, true);
+          startOrUpdateJukebox(player, dimId, x, y, z, jb.trackIdx, jb.mode, newVol.value, true, jb.pool);
         }
         player.sendMessage(`§d[TOCADISCOS] §fVolumen ajustado a: §e${newVol.label}`);
         back();
@@ -1056,8 +1078,8 @@ function openJukeboxSingleOrLoopMenu(player, dimId, x, y, z, trackIdx, isAdmin, 
 // EXTERNAL HOOKS FOR DISCOTECA (NPC DJ & CLUB MANAGER)
 // ============================================================
 
-export function startJukeboxExternal(actorPlayer, dimId, x, y, z, trackIdx, mode = "order") {
-  startOrUpdateJukebox(actorPlayer, dimId, x, y, z, trackIdx, mode);
+export function startJukeboxExternal(actorPlayer, dimId, x, y, z, trackIdx, mode = "order", pool = "tracks") {
+  startOrUpdateJukebox(actorPlayer, dimId, x, y, z, trackIdx, mode, null, false, pool);
 }
 
 export function stopJukeboxExternal(actorPlayer, dimId, x, y, z) {
@@ -1072,9 +1094,11 @@ export function getJukeboxStateAt(dimId, x, y, z) {
   const key = makeJukeboxKey(dimId, x, y, z);
   const jb = jukeboxSessions.get(key);
   if (!jb) return null;
+  const list = getJukeboxPoolList(jb.pool);
   return {
     trackIdx: jb.trackIdx,
-    title: VILLA_TRACKS[jb.trackIdx]?.title || "Musica",
+    pool: jb.pool || "tracks",
+    title: list[jb.trackIdx]?.title || "Musica",
     mode: jb.mode,
     ownerName: jb.ownerName
   };

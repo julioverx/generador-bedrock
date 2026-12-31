@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v10",
-  title: "Actualizacion Villa Esmeralda (NOMADIX 3D + Nueva Carta y Tequila Piche!)",
+  id: "2026.12.31-v1",
+  title: "Actualizacion Villa Esmeralda (4 Mixes 3D Exclusivos de NOMADIX + RP v1.0.7!)",
   lines: [
-    "Nueva carta oficial de NOMADIX: Anis Jumbera con Gatorade, Ron con Coca-Cola, Carta Roja, Buchannas 18 A y Old Parr 22 A (2 Em).",
-    "Nuevo Shot de Tequila piche (2 stacks / 128 Em): se reparte a TODOS en NOMADIX con ceguera, mareo extremo, veneno, lentitud, levitacion y glitches neon en pantalla.",
-    "Nueva Zona 3D de NOMADIX (Esquina A -> Esquina B) para los 2 pisos: al entrar te saluda automaticamente en pantalla 'Bienvenido a NOMADIX' y todos los efectos/rondas cubren ambos pisos."
+    "4 mixes largos nuevos en Mono 3D exclusivos para NOMADIX (no aparecen en el Reloj personal): Anuel Mix (14:40), Raptor Mix (14:40), Reggaeton Old Mix (7:47) y Variado Mix (14:40).",
+    "El Gerente/DJ los controla desde [Mixes NOMADIX 3D] (en orden, aleatorio, 1 vez o en bucle) y los clientes pueden pedirlos al NPC DJ por 1 Esmeralda.",
+    "IMPORTANTE: esta actualizacion incluye Resource Pack v1.0.7 nuevo para descargar los 4 mixes."
   ]
 };
 
