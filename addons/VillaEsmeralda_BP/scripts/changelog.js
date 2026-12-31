@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v7",
-  title: "Actualizacion Villa Esmeralda (Barra de Tragos Roleplay + Tocadiscos Mejorado!)",
+  id: "2026.12.30-v8",
+  title: "Actualizacion Villa Esmeralda (Maniquies Blindados + Show Disco y Tragos Fuertes!)",
   lines: [
-    "Barra de Tragos con roleo real: ahora compras botellas bebibles (Trago Esmeralda, Trago de Fuego, Shot Misterioso y Agua Cosmica). El efecto y el mensaje de roleo se activan al beberlas.",
-    "El Gerente/Admin puede preparar hasta 8 botellas de agua en tragos oficiales para repartir en la barra o vender en Cofres-Tienda.",
-    "Tocadiscos y Panel Admin mas comodos: agachate + Reloj abre siempre el menu principal aunque mires un tocadiscos, y los Admins pueden fijar el Tocadiscos de Discoteca directo desde su menu."
+    "Proteccion blindada de Maniquies (Armor Stands) en Zonas de Tienda 3D: bloquea golpes/roturas de terceros, evita robo de armaduras y restaura automaticamente el maniqui completo con encantamientos y adornos.",
+    "Show de Discoteca mejorado: ahora incluye destellos, notas musicales, rafagas de niebla en la pista y columnas de fuego visuales cada pocos segundos.",
+    "Tragos de la Barra con intoxicacion real: efectos mucho mas duraderos, nuevo Ron Esmeralda (Fuerte) y borrachera progresiva si te tomas varios tragos seguidos!"
   ]
 };
 

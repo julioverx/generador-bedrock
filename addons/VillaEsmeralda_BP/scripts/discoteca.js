@@ -35,44 +35,68 @@ const DISCO_DRINKS = [
     id: "esmeralda",
     itemName: "§aTrago Esmeralda",
     label: "Trago Esmeralda",
-    effectDesc: "Vel I + Salto I (45s)",
+    effectDesc: "Vel I + Salto I (2m) + Mareo (12s)",
     particle: "minecraft:villager_happy",
     effects: [
-      { id: "speed", dur: 900, amp: 0 },
-      { id: "jump_boost", dur: 900, amp: 0 }
+      { id: "speed", dur: 2400, amp: 0 },
+      { id: "jump_boost", dur: 2400, amp: 0 },
+      { id: "nausea", dur: 240, amp: 0 }
     ]
   },
   {
     id: "fuego",
     itemName: "§6Trago de Fuego",
     label: "Trago de Fuego",
-    effectDesc: "Res. Fuego (60s)",
+    effectDesc: "Res. Fuego (3m) + Fuerza I (90s) + Mareo (15s)",
     particle: "minecraft:basic_flame_particle",
-    effects: [{ id: "fire_resistance", dur: 1200, amp: 0 }]
+    effects: [
+      { id: "fire_resistance", dur: 3600, amp: 0 },
+      { id: "strength", dur: 1800, amp: 0 },
+      { id: "nausea", dur: 300, amp: 0 }
+    ]
   },
   {
     id: "misterioso",
     itemName: "§dShot Misterioso",
     label: "Shot Misterioso",
-    effectDesc: "Mareo 4s + Regen II (15s)",
+    effectDesc: "Mareo Fuerte (30s) + Regen II (30s) + Vel II (60s)",
     particle: "minecraft:heart_particle",
     effects: [
-      { id: "nausea", dur: 100, amp: 0 },
-      { id: "regeneration", dur: 300, amp: 1 }
+      { id: "nausea", dur: 600, amp: 1 },
+      { id: "regeneration", dur: 600, amp: 1 },
+      { id: "speed", dur: 1200, amp: 1 }
     ]
   },
   {
     id: "cosmica",
     itemName: "§bAgua Cosmica",
     label: "Agua Cosmica",
-    effectDesc: "Caida Lenta + Vision Noct. (45s)",
+    effectDesc: "Caida Lenta (2m) + Vision Noct. (3m) + Mareo (18s)",
     particle: "minecraft:endrod",
     effects: [
-      { id: "slow_falling", dur: 900, amp: 0 },
-      { id: "night_vision", dur: 900, amp: 0 }
+      { id: "slow_falling", dur: 2400, amp: 0 },
+      { id: "night_vision", dur: 3600, amp: 0 },
+      { id: "nausea", dur: 360, amp: 0 }
+    ]
+  },
+  {
+    id: "ron",
+    itemName: "§cRon Esmeralda (Fuerte)",
+    label: "Ron Esmeralda",
+    effectDesc: "Mareo Intenso (45s) + Lentitud (20s) + Res I + Fuerza I (90s)",
+    particle: "minecraft:basic_flame_particle",
+    effects: [
+      { id: "nausea", dur: 900, amp: 1 },
+      { id: "slowness", dur: 400, amp: 0 },
+      { id: "resistance", dur: 1800, amp: 0 },
+      { id: "strength", dur: 1800, amp: 0 }
     ]
   }
 ];
+
+const DRINK_WINDOW_MS = 5 * 60 * 1000;
+const playerDrinkHistory = new Map();
+let discoShowTick = 0;
 
 function createDiscoDrinkItem(drink) {
   const item = new ItemStack("minecraft:potion", 1);
@@ -222,7 +246,11 @@ function consumeOneEmerald(player) {
 export function initDiscoteca(ctx) {
   discoCtx = ctx;
 
-  // Classy, subtle atmospheric club lighting particles (1 Hz while Jukebox plays)
+  world.afterEvents.playerLeave.subscribe((event) => {
+    playerDrinkHistory.delete(event.playerId);
+  });
+
+  // Dynamic club stage show (0.5s cycle while Jukebox plays & lights are ON)
   system.runInterval(() => {
     try {
       if (!areLightsOn()) return;
@@ -231,36 +259,96 @@ export function initDiscoteca(ctx) {
       const st = getJukeboxStateAt(loc.dimId, loc.x, loc.y, loc.z);
       if (!st) return;
 
+      discoShowTick = (discoShowTick + 1) % 240;
       const dim = world.getDimension(loc.dimId);
       const cx = loc.x + 0.5;
-      const cy = loc.y + 1.2;
+      const cy = loc.y + 0.5;
       const cz = loc.z + 0.5;
 
-      // Soft ambient light motes (end_rod) + occasional subtle booth smoke
-      for (let i = 0; i < 3; i++) {
+      // Every 0.5s: soft floating light sparkles across the dance floor
+      for (let i = 0; i < 5; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const rad = 1.5 + Math.random() * 4.0;
+        const rad = 1.5 + Math.random() * 4.5;
         try {
           dim.spawnParticle("minecraft:endrod", {
             x: cx + Math.cos(ang) * rad,
-            y: cy + 0.5 + Math.random() * 2.5,
+            y: cy + 0.4 + Math.random() * 3.0,
             z: cz + Math.sin(ang) * rad
           });
         } catch (e) {}
       }
-      if (Math.random() < 0.5) {
-        try {
-          dim.spawnParticle("minecraft:basic_smoke_particle", {
-            x: cx + (Math.random() - 0.5) * 2.0,
-            y: cy,
-            z: cz + (Math.random() - 0.5) * 2.0
-          });
-        } catch (e) {}
+
+      // Every 4s: rising musical notes + golden glint drop
+      if (discoShowTick % 8 === 0) {
+        for (let i = 0; i < 4; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 1.0 + Math.random() * 3.5;
+          try {
+            dim.spawnParticle("minecraft:note_particle", {
+              x: cx + Math.cos(ang) * rad,
+              y: cy + 1.5 + Math.random() * 2.0,
+              z: cz + Math.sin(ang) * rad
+            });
+          } catch (e) {}
+        }
+        for (let i = 0; i < 3; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 1.0 + Math.random() * 3.5;
+          try {
+            dim.spawnParticle("minecraft:totem_particle", {
+              x: cx + Math.cos(ang) * rad,
+              y: cy + 1.8 + Math.random() * 1.7,
+              z: cz + Math.sin(ang) * rad
+            });
+          } catch (e) {}
+        }
+      }
+
+      // Every 6s: low-lying dancefloor fog / mist burst
+      if (discoShowTick % 12 === 4) {
+        for (let i = 0; i < 8; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 1.0 + Math.random() * 4.0;
+          const fogType = i % 2 === 0 ? "minecraft:campfire_smoke_particle" : "minecraft:basic_smoke_particle";
+          try {
+            dim.spawnParticle(fogType, {
+              x: cx + Math.cos(ang) * rad,
+              y: cy + 0.1 + Math.random() * 0.7,
+              z: cz + Math.sin(ang) * rad
+            });
+          } catch (e) {}
+        }
+      }
+
+      // Every 10s: 4-corner visual stage flame jets (zero fire/damage)
+      if (discoShowTick % 20 === 10) {
+        const corners = [
+          { x: cx + 3.2, z: cz + 3.2 },
+          { x: cx - 3.2, z: cz + 3.2 },
+          { x: cx + 3.2, z: cz - 3.2 },
+          { x: cx - 3.2, z: cz - 3.2 }
+        ];
+        for (const c of corners) {
+          for (const dy of [0.4, 1.0, 1.6, 2.2]) {
+            try {
+              dim.spawnParticle("minecraft:basic_flame_particle", { x: c.x, y: cy + dy, z: c.z });
+            } catch (e) {}
+          }
+          for (let s = 0; s < 2; s++) {
+            try {
+              dim.spawnParticle("minecraft:villager_happy", {
+                x: c.x + (Math.random() - 0.5) * 0.8,
+                y: cy + 2.0 + Math.random() * 0.8,
+                z: c.z + (Math.random() - 0.5) * 0.8
+              });
+            } catch (e) {}
+          }
+        }
       }
     } catch (e) {}
-  }, 20);
+  }, 10);
 
-  // Trigger roleplay drink effects when a player actually drinks a Club Bottle
+  // Trigger roleplay drink effects + progressive intoxication when drinking a Club Bottle
   world.afterEvents.itemCompleteUse.subscribe((event) => {
     try {
       const drink = identifyDiscoDrink(event.itemStack);
@@ -268,16 +356,31 @@ export function initDiscoteca(ctx) {
       const player = event.source;
       if (!player || !player.isValid() || player.typeId !== "minecraft:player") return;
 
+      const now = Date.now();
+      const recent = (playerDrinkHistory.get(player.id) || []).filter((ts) => now - ts <= DRINK_WINDOW_MS);
+      recent.push(now);
+      playerDrinkHistory.set(player.id, recent);
+      const recentCount = recent.length;
+
       for (const eff of drink.effects) {
         try {
           player.addEffect(eff.id, eff.dur, { amplifier: eff.amp, showParticles: false });
         } catch (e) {}
       }
+
+      if (recentCount === 2) {
+        try { player.addEffect("nausea", 400, { amplifier: 1, showParticles: false }); } catch (e) {}
+      } else if (recentCount >= 3) {
+        try { player.addEffect("nausea", 700, { amplifier: 1, showParticles: false }); } catch (e) {}
+        try { player.addEffect("slowness", 260, { amplifier: 0, showParticles: false }); } catch (e) {}
+        try { player.addEffect("darkness", 60, { amplifier: 0, showParticles: false }); } catch (e) {}
+      }
+
       try { player.playSound("random.orb", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
 
       const dim = player.dimension;
       const loc = player.location;
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         try {
           dim.spawnParticle(drink.particle, {
             x: loc.x + (Math.random() - 0.5) * 1.2,
@@ -287,7 +390,13 @@ export function initDiscoteca(ctx) {
         } catch (e) {}
       }
 
-      const rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! *`;
+      let rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! *`;
+      if (recentCount === 2) {
+        rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! (Ya lleva 2 tragos y empieza a tambalearse...) *`;
+      } else if (recentCount >= 3) {
+        rpMsg = `§d* §e${player.name} §7se tomo un ${drink.itemName}§7! (Lleva ${recentCount} tragos encima y esta totalmente prendido en la pista!) *`;
+      }
+
       const maxDistSq = 14 * 14;
       for (const p of world.getAllPlayers()) {
         if (!p || !p.isValid() || p.dimension.id !== dim.id) continue;

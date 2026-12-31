@@ -25,7 +25,6 @@ const MAX_STORE_SPAN_XZ = 32;
 const MAX_STORE_SPAN_Y = 20;
 const MAX_STORE_VOLUME = 12000;
 
-const ARMOR_SLOTS = ["Head", "Chest", "Legs", "Feet", "Mainhand", "Offhand"];
 const PROTECTED_DISPLAY_ENTITIES = new Set([
   "minecraft:armor_stand",
   "minecraft:frame",
@@ -39,6 +38,7 @@ const PROTECTED_DISPLAY_ENTITIES = new Set([
 let shopsCtx = null;
 let shopsCache = null;
 let storeZonesCache = null;
+let standStructCounter = 0;
 const shopInteractCooldown = new Map();
 const storeWarnCooldown = new Map();
 const storeDraftCornerA = new Map();
@@ -127,83 +127,123 @@ function sendThrottledWarn(player, msg, playBass = false) {
   }
 }
 
-function snapshotArmorStand(ent, storeId) {
+function isStoreAuthorized(player, store) {
+  if (!player || player.typeId !== "minecraft:player" || !store) return false;
+  if (player.name === store.ownerName) return true;
+  return Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(player));
+}
+
+function isAnyPlayerNear(dimId, loc, maxDist = 42) {
+  try {
+    const maxDistSq = maxDist * maxDist;
+    for (const p of world.getAllPlayers()) {
+      if (!p || !p.isValid() || p.dimension.id !== dimId) continue;
+      const dx = p.location.x - loc.x;
+      const dy = p.location.y - loc.y;
+      const dz = p.location.z - loc.z;
+      if (dx * dx + dy * dy + dz * dz <= maxDistSq) return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function deleteStandStructure(dimId, structId) {
+  if (!structId) return;
+  try {
+    world.getDimension(dimId).runCommandAsync(`structure delete ${structId}`).catch(() => {});
+  } catch (e) {}
+}
+
+function armDropGuard(dimId, loc, ticks = 25) {
+  protectedDropGuards.push({
+    dimId,
+    x: loc.x,
+    y: loc.y,
+    z: loc.z,
+    untilTick: system.currentTick + ticks
+  });
+}
+
+function snapshotArmorStand(ent, storeId, force = false) {
   try {
     if (!ent || !ent.isValid() || ent.typeId !== "minecraft:armor_stand") return null;
-    const eq = ent.getComponent("minecraft:equippable");
-    const slots = {};
-    const itemTypeIds = new Set(["minecraft:armor_stand"]);
-    if (eq) {
-      for (const slot of ARMOR_SLOTS) {
-        try {
-          const it = eq.getEquipment(slot);
-          if (it && it.typeId) {
-            slots[slot] = it.clone();
-            itemTypeIds.add(it.typeId);
-          }
-        } catch (e) {}
-      }
+    const bx = Math.floor(ent.location.x);
+    const by = Math.floor(ent.location.y);
+    const bz = Math.floor(ent.location.z);
+    const existing = standSnapshots.get(ent.id);
+    if (!force && existing && existing.bx === bx && existing.by === by && existing.bz === bz) {
+      return existing;
     }
-    let rot = { x: 0, y: 0 };
-    try { rot = ent.getRotation(); } catch (e) {}
-    const loc = { x: ent.location.x, y: ent.location.y, z: ent.location.z };
+    const structId = existing?.structId || `villa_as_${++standStructCounter}`;
     const snap = {
       id: ent.id,
       storeId,
       dimId: ent.dimension.id,
-      location: loc,
-      rotation: rot,
-      nameTag: ent.nameTag || "",
-      slots,
-      itemTypeIds
+      bx,
+      by,
+      bz,
+      location: { x: ent.location.x, y: ent.location.y, z: ent.location.z },
+      structId
     };
     standSnapshots.set(ent.id, snap);
+    ent.dimension
+      .runCommandAsync(`structure save ${structId} ${bx} ${by} ${bz} ${bx} ${by + 1} ${bz} true memory false`)
+      .catch(() => {});
     return snap;
   } catch (e) {
     return null;
   }
 }
 
-function restoreArmorStandFromSnapshot(snap) {
-  if (!snap) return null;
+function sweepAllNearbyItems(dimId, loc) {
   try {
-    const dim = world.getDimension(snap.dimId);
-    const spawned = dim.spawnEntity("minecraft:armor_stand", snap.location);
-    try { spawned.setRotation(snap.rotation); } catch (e) {}
-    try { if (snap.nameTag) spawned.nameTag = snap.nameTag; } catch (e) {}
-    const eq = spawned.getComponent("minecraft:equippable");
-    if (eq && snap.slots) {
-      for (const slot of ARMOR_SLOTS) {
-        const cloned = snap.slots[slot];
-        if (!cloned) continue;
-        try { eq.setEquipment(slot, cloned.clone()); } catch (e) {}
-      }
-    }
-    standSnapshots.delete(snap.id);
-    snapshotArmorStand(spawned, snap.storeId);
-    return spawned;
-  } catch (e) {
-    return null;
-  }
-}
-
-function sweepDroppedStandItems(snap) {
-  if (!snap) return;
-  try {
-    const dim = world.getDimension(snap.dimId);
+    const dim = world.getDimension(dimId);
     const items = dim.getEntities({
       type: "minecraft:item",
-      location: snap.location,
+      location: loc,
       maxDistance: 3.5
     });
     for (const itEnt of items) {
+      try { itEnt.remove(); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+function restoreArmorStandFromSnapshot(snap) {
+  if (!snap || !snap.structId) return;
+  try {
+    const dim = world.getDimension(snap.dimId);
+    sweepAllNearbyItems(snap.dimId, snap.location);
+    const alreadyThere = dim.getEntities({
+      type: "minecraft:armor_stand",
+      location: snap.location,
+      maxDistance: 0.8
+    });
+    if (alreadyThere && alreadyThere.length > 0) return;
+
+    dim
+      .runCommandAsync(`structure load ${snap.structId} ${snap.bx} ${snap.by} ${snap.bz} 0_degrees none true false`)
+      .catch(() => {});
+
+    system.runTimeout(() => {
       try {
-        const stack = itEnt.getComponent("minecraft:item")?.itemStack;
-        if (stack && snap.itemTypeIds && snap.itemTypeIds.has(stack.typeId)) {
-          itEnt.remove();
+        sweepAllNearbyItems(snap.dimId, snap.location);
+        const restored = dim.getEntities({
+          type: "minecraft:armor_stand",
+          location: snap.location,
+          maxDistance: 1.2
+        });
+        standSnapshots.delete(snap.id);
+        if (restored && restored.length > 0) {
+          const newEnt = restored[0];
+          standSnapshots.set(newEnt.id, {
+            ...snap,
+            id: newEnt.id,
+            location: { x: newEnt.location.x, y: newEnt.location.y, z: newEnt.location.z }
+          });
         }
       } catch (e) {}
-    }
+    }, 3);
   } catch (e) {}
 }
 
@@ -214,29 +254,23 @@ function scheduleStandRestore(snap, deadId) {
     const first = restoredIds.values().next().value;
     restoredIds.delete(first);
   }
-  protectedDropGuards.push({
-    dimId: snap.dimId,
-    x: snap.location.x,
-    y: snap.location.y,
-    z: snap.location.z,
-    itemTypeIds: snap.itemTypeIds || new Set(["minecraft:armor_stand"]),
-    untilTick: system.currentTick + 12
-  });
+  armDropGuard(snap.dimId, snap.location, 25);
   system.runTimeout(() => {
     try {
       const authUntil = ownerAuthorizedBreakIds.get(deadId) || 0;
       if (authUntil >= system.currentTick) {
         ownerAuthorizedBreakIds.delete(deadId);
         standSnapshots.delete(deadId);
+        deleteStandStructure(snap.dimId, snap.structId);
         return;
       }
-      sweepDroppedStandItems(snap);
+      sweepAllNearbyItems(snap.dimId, snap.location);
       restoreArmorStandFromSnapshot(snap);
     } catch (e) {}
   }, 1);
 }
 
-function refreshArmorStandsInZone(zone) {
+function refreshArmorStandsInZone(zone, force = false) {
   try {
     const dim = world.getDimension(zone.dimId);
     const cx = (zone.minX + zone.maxX) / 2;
@@ -254,7 +288,7 @@ function refreshArmorStandsInZone(zone) {
     for (const st of stands) {
       const hit = getStoreZoneAt(zone.dimId, st.location.x, st.location.y, st.location.z);
       if (hit && hit.id === zone.id) {
-        snapshotArmorStand(st, zone.id);
+        snapshotArmorStand(st, zone.id, force);
         count++;
       }
     }
@@ -506,7 +540,7 @@ export function initShops(ctx) {
     }, 60);
   });
 
-  // Periodic lightweight snapshot refresh for Armor Stands inside nearby Store Zones
+  // Periodic lightweight snapshot scanner for Armor Stands inside nearby Store Zones
   system.runInterval(() => {
     try {
       const zones = loadStoreZones();
@@ -526,7 +560,7 @@ export function initShops(ctx) {
         const cx = (zc.minX + zc.maxX) / 2;
         const cy = (zc.minY + zc.maxY) / 2;
         const cz = (zc.minZ + zc.maxZ) / 2;
-        const maxDistSq = 32 * 32;
+        const maxDistSq = 36 * 36;
         let nearby = false;
         for (const p of players) {
           if (!p || !p.isValid() || p.dimension.id !== zc.dimId) continue;
@@ -538,10 +572,10 @@ export function initShops(ctx) {
             break;
           }
         }
-        if (nearby) refreshArmorStandsInZone(zc);
+        if (nearby) refreshArmorStandsInZone(zc, false);
       }
     } catch (e) {}
-  }, 40);
+  }, 20);
 
   // Layer 1: Block stealing/swapping armor or rotating frames/exhibitors in Store Zones
   world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
@@ -557,11 +591,7 @@ export function initShops(ctx) {
       );
       if (!store) return;
 
-      const canEdit =
-        player.name === store.ownerName ||
-        Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(player));
-
-      if (!canEdit) {
+      if (!isStoreAuthorized(player, store)) {
         event.cancel = true;
         system.run(() => {
           sendThrottledWarn(
@@ -579,91 +609,116 @@ export function initShops(ctx) {
         system.runTimeout(() => {
           try {
             const fresh = world.getEntity(targetId);
-            if (fresh && fresh.isValid()) snapshotArmorStand(fresh, storeId);
+            if (fresh && fresh.isValid()) snapshotArmorStand(fresh, storeId, true);
           } catch (e) {}
-        }, 2);
+        }, 3);
       }
     } catch (e) {}
   });
 
-  // Layer 2: Defensive beforeEvents.entityHurt guard (only if exposed by runtime)
-  if (world.beforeEvents && world.beforeEvents.entityHurt) {
-    try {
-      world.beforeEvents.entityHurt.subscribe((event) => {
-        try {
-          const hurt = event.hurtEntity;
-          if (!hurt || hurt.typeId !== "minecraft:armor_stand") return;
-          const store = getStoreZoneAt(
-            hurt.dimension.id,
-            hurt.location.x,
-            hurt.location.y,
-            hurt.location.z
+  // Layer 2: Key melee guard (punch/sword on armor_stand fires entityHitEntity in 1.13.0)
+  if (world.afterEvents && world.afterEvents.entityHitEntity) {
+    world.afterEvents.entityHitEntity.subscribe((event) => {
+      try {
+        const hit = event.hitEntity;
+        if (!hit || hit.typeId !== "minecraft:armor_stand") return;
+        const store = getStoreZoneAt(hit.dimension.id, hit.location.x, hit.location.y, hit.location.z);
+        if (!store) return;
+
+        const attacker = event.damagingEntity;
+        if (isStoreAuthorized(attacker, store)) {
+          ownerAuthorizedBreakIds.set(hit.id, system.currentTick + 60);
+          return;
+        }
+
+        const hitId = hit.id;
+        const hitLoc = { x: hit.location.x, y: hit.location.y, z: hit.location.z };
+        const dimId = hit.dimension.id;
+        let snap = standSnapshots.get(hitId);
+        if (!snap && hit.isValid()) {
+          snap = snapshotArmorStand(hit, store.id, true);
+        }
+
+        armDropGuard(dimId, hitLoc, 25);
+
+        if (attacker && attacker.typeId === "minecraft:player") {
+          sendThrottledWarn(
+            attacker,
+            `§c[TIENDA PROTEGIDA] No puedes golpear ni romper maniquies de la tienda de ${store.ownerName}!`,
+            true
           );
-          if (!store) return;
-          const attacker = event.damageSource?.damagingEntity;
-          const isAllowed =
-            attacker &&
-            attacker.typeId === "minecraft:player" &&
-            (attacker.name === store.ownerName ||
-              Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(attacker)));
-          if (isAllowed) {
-            ownerAuthorizedBreakIds.set(hurt.id, system.currentTick + 30);
-            return;
-          }
-          event.cancel = true;
-          if (attacker && attacker.typeId === "minecraft:player") {
-            system.run(() => {
-              sendThrottledWarn(
-                attacker,
-                `§c[TIENDA PROTEGIDA] No puedes romper maniquies de la tienda de ${store.ownerName}!`,
-                true
-              );
-            });
-          }
-        } catch (e) {}
-      });
-    } catch (e) {}
+          try {
+            const dx = attacker.location.x - hitLoc.x;
+            const dz = attacker.location.z - hitLoc.z;
+            const len = Math.hypot(dx, dz) || 1;
+            attacker.applyKnockback(dx / len, dz / len, 1.0, 0.25);
+          } catch (e) {}
+        }
+
+        system.runTimeout(() => {
+          try {
+            const check = world.getEntity(hitId);
+            if (!check || !check.isValid()) {
+              scheduleStandRestore(snap, hitId);
+            }
+          } catch (e) {}
+        }, 2);
+      } catch (e) {}
+    });
   }
 
-  // Layer 3: Always-active afterEvents fallback (snapshot + drop sweep + instant restore)
+  // Layer 3: Intercept ANY destruction (2nd punch, sword, arrow, trident, TNT, fire)
+  if (world.beforeEvents && world.beforeEvents.entityRemove) {
+    world.beforeEvents.entityRemove.subscribe((event) => {
+      try {
+        const ent = event.removedEntity;
+        if (!ent || ent.typeId !== "minecraft:armor_stand") return;
+        const snap = standSnapshots.get(ent.id);
+        if (!snap) return;
+
+        const authUntil = ownerAuthorizedBreakIds.get(ent.id) || 0;
+        if (authUntil >= system.currentTick) {
+          ownerAuthorizedBreakIds.delete(ent.id);
+          standSnapshots.delete(ent.id);
+          system.run(() => deleteStandStructure(snap.dimId, snap.structId));
+          return;
+        }
+
+        // Ignore normal chunk unloads when no players are nearby
+        if (!isAnyPlayerNear(snap.dimId, snap.location, 42)) {
+          standSnapshots.delete(ent.id);
+          return;
+        }
+
+        // Synchronously arm drop guard in RAM (legal inside beforeEvents)
+        armDropGuard(snap.dimId, snap.location, 25);
+        const deadId = ent.id;
+        system.run(() => scheduleStandRestore(snap, deadId));
+      } catch (e) {}
+    });
+  }
+
+  // Backup hurt/die guards for projectiles & explosions
   world.afterEvents.entityHurt.subscribe((event) => {
     try {
       const hurt = event.hurtEntity;
       if (!hurt || hurt.typeId !== "minecraft:armor_stand") return;
-      const store = getStoreZoneAt(
-        hurt.dimension.id,
-        hurt.location.x,
-        hurt.location.y,
-        hurt.location.z
-      );
+      const store = getStoreZoneAt(hurt.dimension.id, hurt.location.x, hurt.location.y, hurt.location.z);
       if (!store) return;
 
       const attacker = event.damageSource?.damagingEntity;
-      const isAllowed =
-        attacker &&
-        attacker.typeId === "minecraft:player" &&
-        (attacker.name === store.ownerName ||
-          Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(attacker)));
-
-      if (isAllowed) {
-        ownerAuthorizedBreakIds.set(hurt.id, system.currentTick + 30);
+      if (isStoreAuthorized(attacker, store)) {
+        ownerAuthorizedBreakIds.set(hurt.id, system.currentTick + 60);
         return;
       }
 
       const deadId = hurt.id;
       let snap = standSnapshots.get(deadId);
       if (!snap && hurt.isValid()) {
-        snap = snapshotArmorStand(hurt, store.id);
+        snap = snapshotArmorStand(hurt, store.id, true);
       }
 
-      protectedDropGuards.push({
-        dimId: hurt.dimension.id,
-        x: hurt.location.x,
-        y: hurt.location.y,
-        z: hurt.location.z,
-        itemTypeIds: snap?.itemTypeIds || new Set(["minecraft:armor_stand"]),
-        untilTick: system.currentTick + 12
-      });
+      armDropGuard(hurt.dimension.id, hurt.location, 25);
 
       if (attacker && attacker.typeId === "minecraft:player") {
         sendThrottledWarn(
@@ -673,20 +728,14 @@ export function initShops(ctx) {
         );
       }
 
-      if (hurt.isValid()) {
-        try { hurt.getComponent("minecraft:health")?.resetToMaxValue(); } catch (e) {}
-      }
-
       system.runTimeout(() => {
         try {
           const check = world.getEntity(deadId);
           if (!check || !check.isValid()) {
             scheduleStandRestore(snap, deadId);
-          } else {
-            try { check.getComponent("minecraft:health")?.resetToMaxValue(); } catch (e) {}
           }
         } catch (e) {}
-      }, 1);
+      }, 2);
     } catch (e) {}
   });
 
@@ -700,12 +749,14 @@ export function initShops(ctx) {
       if (authUntil >= system.currentTick) {
         ownerAuthorizedBreakIds.delete(dead.id);
         standSnapshots.delete(dead.id);
+        deleteStandStructure(snap.dimId, snap.structId);
         return;
       }
       scheduleStandRestore(snap, dead.id);
     } catch (e) {}
   });
 
+  // Layer 4: Tick-0 drop wipe inside active protectedDropGuards (prevents theft & duping)
   world.afterEvents.entitySpawn.subscribe((event) => {
     if (protectedDropGuards.length === 0) return;
     try {
@@ -717,15 +768,12 @@ export function initShops(ctx) {
 
       const dimId = ent.dimension.id;
       const loc = ent.location;
-      const stack = ent.getComponent("minecraft:item")?.itemStack;
-      if (!stack || !stack.typeId) return;
-
       for (const g of protectedDropGuards) {
         if (g.dimId !== dimId) continue;
         const dx = loc.x - g.x;
         const dy = loc.y - g.y;
         const dz = loc.z - g.z;
-        if (dx * dx + dy * dy + dz * dz <= 12.25 && g.itemTypeIds.has(stack.typeId)) {
+        if (dx * dx + dy * dy + dz * dz <= 12.25) {
           ent.remove();
           return;
         }
@@ -1301,7 +1349,10 @@ function openSingleStoreZoneMenu(player, zone, isAdmin, goBack) {
       const list = loadStoreZones().filter((z) => z.id !== zone.id);
       saveStoreZones(list);
       for (const [eid, snap] of standSnapshots.entries()) {
-        if (snap.storeId === zone.id) standSnapshots.delete(eid);
+        if (snap.storeId === zone.id) {
+          deleteStandStructure(snap.dimId, snap.structId);
+          standSnapshots.delete(eid);
+        }
       }
       player.sendMessage(`§e[TIENDA 3D] Zona "${zone.name}" eliminada (los bloques, cofres y maniquies siguen ahi).`);
       goBack();
