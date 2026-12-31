@@ -15,12 +15,254 @@ import { suppressClockMenu } from "./music.js";
 
 const SHOPS_KEY = "villa_chest_shops";
 const SHOP_PAYOUTS_KEY = "villa_shop_payouts";
+const STORE_ZONES_KEY = "villa_store_zones";
 const MAX_SHOPS_GLOBAL = 60;
 const MAX_SHOPS_PER_PLAYER = 6;
+const MAX_STORE_ZONES_GLOBAL = 25;
+const MAX_STORE_ZONES_PER_PLAYER = 2;
+const MAX_STORE_ZONES_ADMIN = 6;
+const MAX_STORE_SPAN_XZ = 32;
+const MAX_STORE_SPAN_Y = 20;
+const MAX_STORE_VOLUME = 12000;
+
+const ARMOR_SLOTS = ["Head", "Chest", "Legs", "Feet", "Mainhand", "Offhand"];
+const PROTECTED_DISPLAY_ENTITIES = new Set([
+  "minecraft:armor_stand",
+  "minecraft:frame",
+  "minecraft:glow_frame",
+  "minecraft:painting",
+  "minecraft:chest_minecart",
+  "minecraft:hopper_minecart",
+  "minecraft:chest_boat"
+]);
 
 let shopsCtx = null;
 let shopsCache = null;
+let storeZonesCache = null;
 const shopInteractCooldown = new Map();
+const storeWarnCooldown = new Map();
+const storeDraftCornerA = new Map();
+const standSnapshots = new Map();
+const ownerAuthorizedBreakIds = new Map();
+const restoredIds = new Set();
+let protectedDropGuards = [];
+
+function loadStoreZones() {
+  if (Array.isArray(storeZonesCache)) return storeZonesCache;
+  try {
+    const raw = world.getDynamicProperty(STORE_ZONES_KEY);
+    if (!raw || typeof raw !== "string") {
+      storeZonesCache = [];
+      return storeZonesCache;
+    }
+    const parsed = JSON.parse(raw);
+    storeZonesCache = Array.isArray(parsed) ? parsed : [];
+    return storeZonesCache;
+  } catch (e) {
+    storeZonesCache = [];
+    return storeZonesCache;
+  }
+}
+
+function saveStoreZones(list) {
+  storeZonesCache = Array.isArray(list) ? list : [];
+  try {
+    world.setDynamicProperty(STORE_ZONES_KEY, JSON.stringify(storeZonesCache));
+  } catch (e) {}
+}
+
+export function getStoreZones() {
+  return loadStoreZones();
+}
+
+export function getStoreZoneAt(dimId, x, y, z) {
+  const list = loadStoreZones();
+  if (list.length === 0) return null;
+  const bx = Math.floor(x);
+  const by = Math.floor(y);
+  const bz = Math.floor(z);
+  for (const zc of list) {
+    if (zc.dimId !== dimId) continue;
+    if (
+      bx >= zc.minX && bx <= zc.maxX &&
+      by >= zc.minY && by <= zc.maxY &&
+      bz >= zc.minZ && bz <= zc.maxZ
+    ) {
+      return zc;
+    }
+  }
+  return null;
+}
+
+export function getOverlappingStoreZone2D(dimId, minX, maxX, minZ, maxZ, ownerName) {
+  const list = loadStoreZones();
+  for (const zc of list) {
+    if (zc.dimId !== dimId) continue;
+    if (zc.ownerName === ownerName) continue;
+    const overlapX = minX <= zc.maxX && maxX >= zc.minX;
+    const overlapZ = minZ <= zc.maxZ && maxZ >= zc.minZ;
+    if (overlapX && overlapZ) return zc;
+  }
+  return null;
+}
+
+function boxesOverlap3D(a, b) {
+  if (a.dimId !== b.dimId) return false;
+  return (
+    a.minX <= b.maxX && a.maxX >= b.minX &&
+    a.minY <= b.maxY && a.maxY >= b.minY &&
+    a.minZ <= b.maxZ && a.maxZ >= b.minZ
+  );
+}
+
+function sendThrottledWarn(player, msg, playBass = false) {
+  if (!player || !player.isValid()) return;
+  const now = system.currentTick;
+  const last = storeWarnCooldown.get(player.id) || 0;
+  if (now - last < 20) return;
+  storeWarnCooldown.set(player.id, now);
+  try { player.sendMessage(msg); } catch (e) {}
+  if (playBass) {
+    try { player.playSound("note.bass", { volume: 0.8, pitch: 0.8 }); } catch (e) {}
+  }
+}
+
+function snapshotArmorStand(ent, storeId) {
+  try {
+    if (!ent || !ent.isValid() || ent.typeId !== "minecraft:armor_stand") return null;
+    const eq = ent.getComponent("minecraft:equippable");
+    const slots = {};
+    const itemTypeIds = new Set(["minecraft:armor_stand"]);
+    if (eq) {
+      for (const slot of ARMOR_SLOTS) {
+        try {
+          const it = eq.getEquipment(slot);
+          if (it && it.typeId) {
+            slots[slot] = it.clone();
+            itemTypeIds.add(it.typeId);
+          }
+        } catch (e) {}
+      }
+    }
+    let rot = { x: 0, y: 0 };
+    try { rot = ent.getRotation(); } catch (e) {}
+    const loc = { x: ent.location.x, y: ent.location.y, z: ent.location.z };
+    const snap = {
+      id: ent.id,
+      storeId,
+      dimId: ent.dimension.id,
+      location: loc,
+      rotation: rot,
+      nameTag: ent.nameTag || "",
+      slots,
+      itemTypeIds
+    };
+    standSnapshots.set(ent.id, snap);
+    return snap;
+  } catch (e) {
+    return null;
+  }
+}
+
+function restoreArmorStandFromSnapshot(snap) {
+  if (!snap) return null;
+  try {
+    const dim = world.getDimension(snap.dimId);
+    const spawned = dim.spawnEntity("minecraft:armor_stand", snap.location);
+    try { spawned.setRotation(snap.rotation); } catch (e) {}
+    try { if (snap.nameTag) spawned.nameTag = snap.nameTag; } catch (e) {}
+    const eq = spawned.getComponent("minecraft:equippable");
+    if (eq && snap.slots) {
+      for (const slot of ARMOR_SLOTS) {
+        const cloned = snap.slots[slot];
+        if (!cloned) continue;
+        try { eq.setEquipment(slot, cloned.clone()); } catch (e) {}
+      }
+    }
+    standSnapshots.delete(snap.id);
+    snapshotArmorStand(spawned, snap.storeId);
+    return spawned;
+  } catch (e) {
+    return null;
+  }
+}
+
+function sweepDroppedStandItems(snap) {
+  if (!snap) return;
+  try {
+    const dim = world.getDimension(snap.dimId);
+    const items = dim.getEntities({
+      type: "minecraft:item",
+      location: snap.location,
+      maxDistance: 3.5
+    });
+    for (const itEnt of items) {
+      try {
+        const stack = itEnt.getComponent("minecraft:item")?.itemStack;
+        if (stack && snap.itemTypeIds && snap.itemTypeIds.has(stack.typeId)) {
+          itEnt.remove();
+        }
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+function scheduleStandRestore(snap, deadId) {
+  if (!snap || restoredIds.has(deadId)) return;
+  restoredIds.add(deadId);
+  if (restoredIds.size > 200) {
+    const first = restoredIds.values().next().value;
+    restoredIds.delete(first);
+  }
+  protectedDropGuards.push({
+    dimId: snap.dimId,
+    x: snap.location.x,
+    y: snap.location.y,
+    z: snap.location.z,
+    itemTypeIds: snap.itemTypeIds || new Set(["minecraft:armor_stand"]),
+    untilTick: system.currentTick + 12
+  });
+  system.runTimeout(() => {
+    try {
+      const authUntil = ownerAuthorizedBreakIds.get(deadId) || 0;
+      if (authUntil >= system.currentTick) {
+        ownerAuthorizedBreakIds.delete(deadId);
+        standSnapshots.delete(deadId);
+        return;
+      }
+      sweepDroppedStandItems(snap);
+      restoreArmorStandFromSnapshot(snap);
+    } catch (e) {}
+  }, 1);
+}
+
+function refreshArmorStandsInZone(zone) {
+  try {
+    const dim = world.getDimension(zone.dimId);
+    const cx = (zone.minX + zone.maxX) / 2;
+    const cy = (zone.minY + zone.maxY) / 2;
+    const cz = (zone.minZ + zone.maxZ) / 2;
+    const radius = Math.ceil(
+      Math.hypot(zone.maxX - zone.minX, zone.maxY - zone.minY, zone.maxZ - zone.minZ) / 2
+    ) + 2;
+    const stands = dim.getEntities({
+      type: "minecraft:armor_stand",
+      location: { x: cx, y: cy, z: cz },
+      maxDistance: radius
+    });
+    let count = 0;
+    for (const st of stands) {
+      const hit = getStoreZoneAt(zone.dimId, st.location.x, st.location.y, st.location.z);
+      if (hit && hit.id === zone.id) {
+        snapshotArmorStand(st, zone.id);
+        count++;
+      }
+    }
+    return count;
+  } catch (e) {
+    return 0;
+  }
+}
 
 function loadShops() {
   if (Array.isArray(shopsCache)) return shopsCache;
@@ -243,6 +485,8 @@ export function initShops(ctx) {
 
   world.afterEvents.playerLeave.subscribe((event) => {
     shopInteractCooldown.delete(event.playerId);
+    storeWarnCooldown.delete(event.playerId);
+    storeDraftCornerA.delete(event.playerId);
   });
 
   world.afterEvents.playerSpawn.subscribe((event) => {
@@ -260,6 +504,233 @@ export function initShops(ctx) {
         }
       } catch (e) {}
     }, 60);
+  });
+
+  // Periodic lightweight snapshot refresh for Armor Stands inside nearby Store Zones
+  system.runInterval(() => {
+    try {
+      const zones = loadStoreZones();
+      if (zones.length === 0) return;
+      const players = world.getAllPlayers();
+      if (players.length === 0) return;
+
+      const now = system.currentTick;
+      if (protectedDropGuards.length > 0) {
+        protectedDropGuards = protectedDropGuards.filter((g) => g.untilTick >= now);
+      }
+      for (const [eid, until] of ownerAuthorizedBreakIds.entries()) {
+        if (until < now) ownerAuthorizedBreakIds.delete(eid);
+      }
+
+      for (const zc of zones) {
+        const cx = (zc.minX + zc.maxX) / 2;
+        const cy = (zc.minY + zc.maxY) / 2;
+        const cz = (zc.minZ + zc.maxZ) / 2;
+        const maxDistSq = 32 * 32;
+        let nearby = false;
+        for (const p of players) {
+          if (!p || !p.isValid() || p.dimension.id !== zc.dimId) continue;
+          const dx = p.location.x - cx;
+          const dy = p.location.y - cy;
+          const dz = p.location.z - cz;
+          if (dx * dx + dy * dy + dz * dz <= maxDistSq) {
+            nearby = true;
+            break;
+          }
+        }
+        if (nearby) refreshArmorStandsInZone(zc);
+      }
+    } catch (e) {}
+  }, 40);
+
+  // Layer 1: Block stealing/swapping armor or rotating frames/exhibitors in Store Zones
+  world.beforeEvents.playerInteractWithEntity.subscribe((event) => {
+    try {
+      const { player, target } = event;
+      if (!player || !target) return;
+      if (!PROTECTED_DISPLAY_ENTITIES.has(target.typeId)) return;
+      const store = getStoreZoneAt(
+        target.dimension.id,
+        target.location.x,
+        target.location.y,
+        target.location.z
+      );
+      if (!store) return;
+
+      const canEdit =
+        player.name === store.ownerName ||
+        Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(player));
+
+      if (!canEdit) {
+        event.cancel = true;
+        system.run(() => {
+          sendThrottledWarn(
+            player,
+            `§c[TIENDA PROTEGIDA] No puedes tocar los maniquies ni exhibidores de la tienda de ${store.ownerName}.`,
+            true
+          );
+        });
+        return;
+      }
+
+      if (target.typeId === "minecraft:armor_stand") {
+        const targetId = target.id;
+        const storeId = store.id;
+        system.runTimeout(() => {
+          try {
+            const fresh = world.getEntity(targetId);
+            if (fresh && fresh.isValid()) snapshotArmorStand(fresh, storeId);
+          } catch (e) {}
+        }, 2);
+      }
+    } catch (e) {}
+  });
+
+  // Layer 2: Defensive beforeEvents.entityHurt guard (only if exposed by runtime)
+  if (world.beforeEvents && world.beforeEvents.entityHurt) {
+    try {
+      world.beforeEvents.entityHurt.subscribe((event) => {
+        try {
+          const hurt = event.hurtEntity;
+          if (!hurt || hurt.typeId !== "minecraft:armor_stand") return;
+          const store = getStoreZoneAt(
+            hurt.dimension.id,
+            hurt.location.x,
+            hurt.location.y,
+            hurt.location.z
+          );
+          if (!store) return;
+          const attacker = event.damageSource?.damagingEntity;
+          const isAllowed =
+            attacker &&
+            attacker.typeId === "minecraft:player" &&
+            (attacker.name === store.ownerName ||
+              Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(attacker)));
+          if (isAllowed) {
+            ownerAuthorizedBreakIds.set(hurt.id, system.currentTick + 30);
+            return;
+          }
+          event.cancel = true;
+          if (attacker && attacker.typeId === "minecraft:player") {
+            system.run(() => {
+              sendThrottledWarn(
+                attacker,
+                `§c[TIENDA PROTEGIDA] No puedes romper maniquies de la tienda de ${store.ownerName}!`,
+                true
+              );
+            });
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
+  // Layer 3: Always-active afterEvents fallback (snapshot + drop sweep + instant restore)
+  world.afterEvents.entityHurt.subscribe((event) => {
+    try {
+      const hurt = event.hurtEntity;
+      if (!hurt || hurt.typeId !== "minecraft:armor_stand") return;
+      const store = getStoreZoneAt(
+        hurt.dimension.id,
+        hurt.location.x,
+        hurt.location.y,
+        hurt.location.z
+      );
+      if (!store) return;
+
+      const attacker = event.damageSource?.damagingEntity;
+      const isAllowed =
+        attacker &&
+        attacker.typeId === "minecraft:player" &&
+        (attacker.name === store.ownerName ||
+          Boolean(shopsCtx && typeof shopsCtx.isClaimAdmin === "function" && shopsCtx.isClaimAdmin(attacker)));
+
+      if (isAllowed) {
+        ownerAuthorizedBreakIds.set(hurt.id, system.currentTick + 30);
+        return;
+      }
+
+      const deadId = hurt.id;
+      let snap = standSnapshots.get(deadId);
+      if (!snap && hurt.isValid()) {
+        snap = snapshotArmorStand(hurt, store.id);
+      }
+
+      protectedDropGuards.push({
+        dimId: hurt.dimension.id,
+        x: hurt.location.x,
+        y: hurt.location.y,
+        z: hurt.location.z,
+        itemTypeIds: snap?.itemTypeIds || new Set(["minecraft:armor_stand"]),
+        untilTick: system.currentTick + 12
+      });
+
+      if (attacker && attacker.typeId === "minecraft:player") {
+        sendThrottledWarn(
+          attacker,
+          `§c[TIENDA PROTEGIDA] No puedes romper maniquies de la tienda de ${store.ownerName}!`,
+          true
+        );
+      }
+
+      if (hurt.isValid()) {
+        try { hurt.getComponent("minecraft:health")?.resetToMaxValue(); } catch (e) {}
+      }
+
+      system.runTimeout(() => {
+        try {
+          const check = world.getEntity(deadId);
+          if (!check || !check.isValid()) {
+            scheduleStandRestore(snap, deadId);
+          } else {
+            try { check.getComponent("minecraft:health")?.resetToMaxValue(); } catch (e) {}
+          }
+        } catch (e) {}
+      }, 1);
+    } catch (e) {}
+  });
+
+  world.afterEvents.entityDie.subscribe((event) => {
+    try {
+      const dead = event.deadEntity;
+      if (!dead || dead.typeId !== "minecraft:armor_stand") return;
+      const snap = standSnapshots.get(dead.id);
+      if (!snap) return;
+      const authUntil = ownerAuthorizedBreakIds.get(dead.id) || 0;
+      if (authUntil >= system.currentTick) {
+        ownerAuthorizedBreakIds.delete(dead.id);
+        standSnapshots.delete(dead.id);
+        return;
+      }
+      scheduleStandRestore(snap, dead.id);
+    } catch (e) {}
+  });
+
+  world.afterEvents.entitySpawn.subscribe((event) => {
+    if (protectedDropGuards.length === 0) return;
+    try {
+      const ent = event.entity;
+      if (!ent || ent.typeId !== "minecraft:item") return;
+      const now = system.currentTick;
+      protectedDropGuards = protectedDropGuards.filter((g) => g.untilTick >= now);
+      if (protectedDropGuards.length === 0) return;
+
+      const dimId = ent.dimension.id;
+      const loc = ent.location;
+      const stack = ent.getComponent("minecraft:item")?.itemStack;
+      if (!stack || !stack.typeId) return;
+
+      for (const g of protectedDropGuards) {
+        if (g.dimId !== dimId) continue;
+        const dx = loc.x - g.x;
+        const dy = loc.y - g.y;
+        const dz = loc.z - g.z;
+        if (dx * dx + dy * dy + dz * dz <= 12.25 && g.itemTypeIds.has(stack.typeId)) {
+          ent.remove();
+          return;
+        }
+      }
+    } catch (e) {}
   });
 }
 
@@ -434,20 +905,23 @@ export function openShopsHubMenu(player, isAdmin, ctx, goBack) {
     if (!player || !player.isValid()) return;
     const shops = loadShops();
     const myShops = shops.filter((s) => s.ownerName === player.name);
+    const zones = loadStoreZones();
+    const myZones = zones.filter((z) => z.ownerName === player.name);
     const payouts = loadPayouts();
     const dueEm = Math.floor(Number(payouts[player.name] || 0));
 
     const form = new ActionFormData()
-      .title("§a[COFRES-TIENDA - 0% IMP.]§r")
+      .title("§a[TIENDAS Y LOCALES 3D - 0%]§r")
       .body(
-        `§fTiendas activas en la Villa: §a${shops.length}/${MAX_SHOPS_GLOBAL}\n` +
-        `§fTus tiendas: §e${myShops.length}/${MAX_SHOPS_PER_PLAYER}` +
+        `§fCofres-Tienda activos: §a${shops.length}/${MAX_SHOPS_GLOBAL} §7(Tuyos: ${myShops.length}/${MAX_SHOPS_PER_PLAYER})\n` +
+        `§fLocales 3D protegidos: §d${zones.length}/${MAX_STORE_ZONES_GLOBAL} §7(Tuyos: ${myZones.length}/${isAdmin ? MAX_STORE_ZONES_ADMIN : MAX_STORE_ZONES_PER_PLAYER})` +
         (dueEm > 0 ? `\n§aCobro pendiente: §e${dueEm} Esmeraldas` : "") +
-        `\n\n§7Soporta herramientas encantadas (palas, picos, libros) y bloques por stack.\n` +
-        `§7Para crear: mira directamente tu Cofre (no Boveda) y pulsa Crear.`
+        `\n\n§7Soporta herramientas encantadas, libros y bloques por stack.\n` +
+        `§7Usa §d[Zona de Tienda 3D]§7 para proteger paredes, marcos y §emaniquies (Armor Stands)§7 de esquina A a esquina B.`
       )
       .button("§a[+ Crear Cofre-Tienda (Mirar Cofre)]", "textures/items/emerald")
-      .button(`§b[Directorio de Tiendas (${shops.length})]`, "textures/items/map_filled")
+      .button(`§d[Zona de Tienda 3D (A -> B) (${myZones.length})]`, "textures/items/soul_lantern")
+      .button(`§b[Directorio de Tiendas (${zones.length + shops.length})]`, "textures/items/map_filled")
       .button("§e[Mis Tiendas y Cobros]", "textures/items/gold_ingot")
       .button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
 
@@ -489,6 +963,12 @@ export function openShopsHubMenu(player, isAdmin, ctx, goBack) {
             return;
           }
         }
+        const storeHere = getStoreZoneAt(dimId, x, y, z);
+        if (storeHere && storeHere.ownerName !== player.name && !(ctx && ctx.isClaimAdmin && ctx.isClaimAdmin(player))) {
+          player.sendMessage(`§c[TIENDA] Este cofre esta dentro de la tienda protegida de ${storeHere.ownerName}.`);
+          back();
+          return;
+        }
         if (isChestShopAt(dimId, x, y, z, blk.typeId)) {
           player.sendMessage("§e[TIENDA] Este cofre ya es una tienda.");
           back();
@@ -528,21 +1008,307 @@ export function openShopsHubMenu(player, isAdmin, ctx, goBack) {
           back();
         });
       } else if (res.selection === 1) {
-        const lines = shops.length === 0
-          ? "§7No hay tiendas fisicas todavia."
-          : shops.map((s) => `§e${s.title} §7(${s.ownerName})\n  §a${s.price} Em/${s.packQty}x §8| X:${s.x}, Y:${s.y}, Z:${s.z}`).join("\n\n");
+        openStoreZonesMenu(player, isAdmin, ctx, back);
+      } else if (res.selection === 2) {
+        const zoneLines = zones.length === 0
+          ? "§7Sin locales 3D registrados todavia."
+          : zones.map((zc) => {
+            const cx = Math.floor((zc.minX + zc.maxX) / 2);
+            const cy = Math.floor((zc.minY + zc.maxY) / 2);
+            const cz = Math.floor((zc.minZ + zc.maxZ) / 2);
+            return `§d${zc.name} §7(${zc.ownerName})\n  §8Centro: X:${cx}, Y:${cy}, Z:${cz}`;
+          }).join("\n");
+        const shopLines = shops.length === 0
+          ? "§7Sin cofres-tienda todavia."
+          : shops.map((s) => `§e${s.title} §7(${s.ownerName})\n  §a${s.price} Em/${s.packQty}x §8| X:${s.x}, Y:${s.y}, Z:${s.z}`).join("\n");
         const dir = new ActionFormData()
           .title("§b[DIRECTORIO DE TIENDAS]§r")
-          .body(lines)
+          .body(`§d--- Locales Protegidos 3D ---\n${zoneLines}\n\n§a--- Cofres-Tienda (0%) ---\n${shopLines}`)
           .button("§7[Volver]", "textures/items/arrow");
         showFormSafely(player, dir).then(() => back());
-      } else if (res.selection === 2) {
+      } else if (res.selection === 3) {
         openMyShopsMenu(player, isAdmin, back);
       } else if (typeof goBack === "function") {
         goBack();
       }
     });
   } catch (e) {}
+}
+
+function spawnStoreCornersVfx(dim, minX, maxX, minY, maxY, minZ, maxZ) {
+  const pts = [
+    { x: minX + 0.5, y: minY + 0.5, z: minZ + 0.5 },
+    { x: maxX + 0.5, y: minY + 0.5, z: minZ + 0.5 },
+    { x: minX + 0.5, y: minY + 0.5, z: maxZ + 0.5 },
+    { x: maxX + 0.5, y: minY + 0.5, z: maxZ + 0.5 },
+    { x: minX + 0.5, y: maxY + 0.5, z: minZ + 0.5 },
+    { x: maxX + 0.5, y: maxY + 0.5, z: minZ + 0.5 },
+    { x: minX + 0.5, y: maxY + 0.5, z: maxZ + 0.5 },
+    { x: maxX + 0.5, y: maxY + 0.5, z: maxZ + 0.5 }
+  ];
+  for (const pt of pts) {
+    try { dim.spawnParticle("minecraft:villager_happy", pt); } catch (e) {}
+  }
+}
+
+function boxOverlapsVault(ctx, dimId, minX, maxX, minY, maxY, minZ, maxZ) {
+  if (!ctx || typeof ctx.isInVaultZone !== "function") return false;
+  const xs = [minX, Math.floor((minX + maxX) / 2), maxX];
+  const ys = [minY, Math.floor((minY + maxY) / 2), maxY];
+  const zs = [minZ, Math.floor((minZ + maxZ) / 2), maxZ];
+  for (const x of xs) {
+    for (const y of ys) {
+      for (const z of zs) {
+        if (ctx.isInVaultZone(dimId, x, y, z)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function openStoreZonesMenu(player, isAdmin, ctx, goBack) {
+  const zones = loadStoreZones();
+  const myZones = zones.filter((z) => z.ownerName === player.name);
+  const myCap = isAdmin ? MAX_STORE_ZONES_ADMIN : MAX_STORE_ZONES_PER_PLAYER;
+  const draftA = storeDraftCornerA.get(player.id);
+
+  const form = new ActionFormData()
+    .title("§d[ZONA DE TIENDA 3D (A -> B)]§r")
+    .body(
+      `§fTus locales: §d${myZones.length}/${myCap} §7(Global: ${zones.length}/${MAX_STORE_ZONES_GLOBAL})\n` +
+      `§fEsquina A: ${draftA ? `§aX:${draftA.x}, Y:${draftA.y}, Z:${draftA.z}` : "§7Sin marcar"}\n` +
+      `§7Tamano max: ${MAX_STORE_SPAN_XZ}x${MAX_STORE_SPAN_Y}x${MAX_STORE_SPAN_XZ} (vol max ${MAX_STORE_VOLUME})\n\n` +
+      `§7Protege paredes, cofres normales, marcos y §emaniquies (Armor Stands)§7 contra robos y roturas. Tus clientes si pueden abrir puertas y comprar en Cofres-Tienda.`
+    );
+
+  const actions = [];
+  form.button("§a[1. Fijar Esquina A (Aqui)]", "textures/items/soul_lantern");
+  actions.push({ type: "setA" });
+  form.button("§a[2. Fijar Esquina B y Registrar]", "textures/items/emerald");
+  actions.push({ type: "setB" });
+
+  for (const zc of myZones) {
+    form.button(`§d${zc.name}\n§8(${zc.minX},${zc.minY},${zc.minZ}) -> (${zc.maxX},${zc.maxY},${zc.maxZ})`, "textures/items/name_tag");
+    actions.push({ type: "manage", zone: zc });
+  }
+  if (isAdmin && zones.length > 0) {
+    form.button(`§6[Admin: Todas las Zonas (${zones.length})]`, "textures/items/paper");
+    actions.push({ type: "adminAll" });
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+  actions.push({ type: "back" });
+
+  const back = () => openStoreZonesMenu(player, isAdmin, ctx, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    const act = actions[res.selection];
+    if (act.type === "setA") {
+      const a = {
+        dimId: player.dimension.id,
+        x: Math.floor(player.location.x),
+        y: Math.floor(player.location.y),
+        z: Math.floor(player.location.z)
+      };
+      storeDraftCornerA.set(player.id, a);
+      player.sendMessage(`§a[TIENDA 3D] Esquina A fijada en X:${a.x}, Y:${a.y}, Z:${a.z}. Ahora ve a la esquina opuesta (techo incluido) y pulsa [2. Fijar Esquina B y Registrar].`);
+      try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+      back();
+    } else if (act.type === "setB") {
+      const a = storeDraftCornerA.get(player.id);
+      if (!a) {
+        player.sendMessage("§c[TIENDA 3D] Primero fija la Esquina A.");
+        back();
+        return;
+      }
+      if (a.dimId !== player.dimension.id) {
+        player.sendMessage("§c[TIENDA 3D] La Esquina B debe estar en la misma dimension que la Esquina A.");
+        back();
+        return;
+      }
+      if (zones.length >= MAX_STORE_ZONES_GLOBAL) {
+        player.sendMessage(`§c[TIENDA 3D] Limite global alcanzado (${MAX_STORE_ZONES_GLOBAL}).`);
+        back();
+        return;
+      }
+      if (myZones.length >= myCap) {
+        player.sendMessage(`§c[TIENDA 3D] Has alcanzado tu limite de ${myCap} local(es) 3D.`);
+        back();
+        return;
+      }
+
+      const bx = Math.floor(player.location.x);
+      const by = Math.floor(player.location.y);
+      const bz = Math.floor(player.location.z);
+      const minX = Math.min(a.x, bx);
+      const maxX = Math.max(a.x, bx);
+      const minY = Math.min(a.y, by);
+      const maxY = Math.max(a.y, by);
+      const minZ = Math.min(a.z, bz);
+      const maxZ = Math.max(a.z, bz);
+      const sx = maxX - minX + 1;
+      const sy = maxY - minY + 1;
+      const sz = maxZ - minZ + 1;
+      const vol = sx * sy * sz;
+
+      if (sx > MAX_STORE_SPAN_XZ || sz > MAX_STORE_SPAN_XZ || sy > MAX_STORE_SPAN_Y || vol > MAX_STORE_VOLUME) {
+        player.sendMessage(`§c[TIENDA 3D] Zona demasiado grande (${sx}x${sy}x${sz} = ${vol} bloques). Maximo: ${MAX_STORE_SPAN_XZ}x${MAX_STORE_SPAN_Y}x${MAX_STORE_SPAN_XZ} y ${MAX_STORE_VOLUME} bloques.`);
+        back();
+        return;
+      }
+
+      if (boxOverlapsVault(ctx, a.dimId, minX, maxX, minY, maxY, minZ, maxZ)) {
+        player.sendMessage("§c[TIENDA 3D] Esta zona se solapa con la Boveda del Estado.");
+        back();
+        return;
+      }
+
+      const candidate = { dimId: a.dimId, minX, maxX, minY, maxY, minZ, maxZ };
+      const overlapStore = zones.find((zc) => zc.ownerName !== player.name && boxesOverlap3D(candidate, zc));
+      if (overlapStore) {
+        player.sendMessage(`§c[TIENDA 3D] Esta zona se solapa con la tienda "${overlapStore.name}" de ${overlapStore.ownerName}.`);
+        back();
+        return;
+      }
+
+      if (ctx && typeof ctx.getClaims === "function" && !isAdmin) {
+        const claims = ctx.getClaims();
+        for (const c of claims) {
+          if (c.dimId !== a.dimId) continue;
+          const isAllowedClaim = c.ownerName === player.name || (c.members || []).includes(player.name);
+          if (isAllowedClaim) continue;
+          const cMinX = Math.floor(c.x) - 8;
+          const cMaxX = Math.floor(c.x) + 8;
+          const cMinZ = Math.floor(c.z) - 8;
+          const cMaxZ = Math.floor(c.z) + 8;
+          if (minX <= cMaxX && maxX >= cMinX && minZ <= cMaxZ && maxZ >= cMinZ) {
+            player.sendMessage(`§c[TIENDA 3D] Esta zona se solapa con la parcela de ${c.ownerName}.`);
+            back();
+            return;
+          }
+        }
+      }
+
+      const modal = new ModalFormData()
+        .title("§d[REGISTRAR LOCAL 3D]§r")
+        .textField("Nombre de tu Tienda / Local", "Ej: Armeria de Diamante", `Local ${player.name}`);
+      showFormSafely(player, modal).then((mr) => {
+        if (!mr || mr.canceled || !mr.formValues) { back(); return; }
+        const name = String(mr.formValues[0] || "").trim().slice(0, 32) || `Local ${player.name}`;
+        const freshZones = loadStoreZones();
+        const newZone = {
+          id: `Z${Date.now().toString().slice(-6)}`,
+          ownerName: player.name,
+          name,
+          dimId: a.dimId,
+          minX,
+          maxX,
+          minY,
+          maxY,
+          minZ,
+          maxZ
+        };
+        freshZones.push(newZone);
+        saveStoreZones(freshZones);
+        storeDraftCornerA.delete(player.id);
+
+        const standCount = refreshArmorStandsInZone(newZone);
+        spawnStoreCornersVfx(player.dimension, minX, maxX, minY, maxY, minZ, maxZ);
+        try { player.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+        player.sendMessage(
+          `§a[TIENDA 3D] Local "${name}" registrado!\n` +
+          `§fArea: §e(${minX},${minY},${minZ}) -> (${maxX},${maxY},${maxZ}) §7(${sx}x${sy}x${sz})\n` +
+          `§fManiquies (Armor Stands) protegidos ahora: §b${standCount}`
+        );
+        back();
+      });
+    } else if (act.type === "manage") {
+      openSingleStoreZoneMenu(player, act.zone, isAdmin, back);
+    } else if (act.type === "adminAll") {
+      openAdminAllStoreZonesMenu(player, isAdmin, back);
+    } else {
+      goBack();
+    }
+  });
+}
+
+function openAdminAllStoreZonesMenu(player, isAdmin, goBack) {
+  const zones = loadStoreZones();
+  const form = new ActionFormData()
+    .title("§6[ADMIN: ZONAS DE TIENDA 3D]§r")
+    .body(`§fTotal registradas: §d${zones.length}/${MAX_STORE_ZONES_GLOBAL}`);
+  for (const zc of zones) {
+    form.button(`§d${zc.name} §7(${zc.ownerName})\n§8(${zc.minX},${zc.minY},${zc.minZ}) -> (${zc.maxX},${zc.maxY},${zc.maxZ})`, "textures/items/name_tag");
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+  const back = () => openAdminAllStoreZonesMenu(player, isAdmin, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection < zones.length) {
+      openSingleStoreZoneMenu(player, zones[res.selection], isAdmin, back);
+    } else {
+      goBack();
+    }
+  });
+}
+
+function openSingleStoreZoneMenu(player, zone, isAdmin, goBack) {
+  const sx = zone.maxX - zone.minX + 1;
+  const sy = zone.maxY - zone.minY + 1;
+  const sz = zone.maxZ - zone.minZ + 1;
+  const shopsInside = loadShops().filter(
+    (s) =>
+      s.dimId === zone.dimId &&
+      s.x >= zone.minX && s.x <= zone.maxX &&
+      s.y >= zone.minY && s.y <= zone.maxY &&
+      s.z >= zone.minZ && s.z <= zone.maxZ
+  ).length;
+  const standsInside = refreshArmorStandsInZone(zone);
+
+  const form = new ActionFormData()
+    .title(`§d[${zone.name}]§r`)
+    .body(
+      `§fDueno: §e${zone.ownerName}\n` +
+      `§fEsquinas: §7(${zone.minX},${zone.minY},${zone.minZ}) -> (${zone.maxX},${zone.maxY},${zone.maxZ})\n` +
+      `§fTamano: §b${sx}x${sy}x${sz} §7(${sx * sy * sz} bloques)\n` +
+      `§fCofres-Tienda dentro: §a${shopsInside}\n` +
+      `§fManiquies protegidos (cargados): §b${standsInside}`
+    )
+    .button("§e[Renombrar Local]", "textures/items/name_tag")
+    .button("§c[Eliminar Zona de Tienda]", "textures/blocks/barrier")
+    .button("§7[Volver]", "textures/items/arrow");
+
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === 0) {
+      const modal = new ModalFormData()
+        .title("§e[RENOMBRAR LOCAL]§r")
+        .textField("Nuevo nombre del local", "Ej: Tienda de Armaduras", zone.name);
+      showFormSafely(player, modal).then((mr) => {
+        if (!mr || mr.canceled || !mr.formValues) { goBack(); return; }
+        const newName = String(mr.formValues[0] || "").trim().slice(0, 32);
+        if (newName) {
+          const list = loadStoreZones();
+          const target = list.find((z) => z.id === zone.id);
+          if (target) {
+            target.name = newName;
+            saveStoreZones(list);
+            player.sendMessage(`§a[TIENDA 3D] Local renombrado a "${newName}".`);
+          }
+        }
+        goBack();
+      });
+    } else if (res.selection === 1) {
+      const list = loadStoreZones().filter((z) => z.id !== zone.id);
+      saveStoreZones(list);
+      for (const [eid, snap] of standSnapshots.entries()) {
+        if (snap.storeId === zone.id) standSnapshots.delete(eid);
+      }
+      player.sendMessage(`§e[TIENDA 3D] Zona "${zone.name}" eliminada (los bloques, cofres y maniquies siguen ahi).`);
+      goBack();
+    } else {
+      goBack();
+    }
+  });
 }
 
 function openMyShopsMenu(player, isAdmin, goBack) {

@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.30-v5",
-  title: "Actualizacion Villa Esmeralda (Cofres-Tienda con Stock + Tablon de Servicios!)",
+  id: "2026.12.30-v6",
+  title: "Actualizacion Villa Esmeralda (Subastas desde Inventario + Zonas de Tienda 3D!)",
   lines: [
-    "Nuevo menu [Comercio: Tiendas / Subastas] en el Reloj.",
-    "Cofres-Tienda fisicos con stock (0% impuesto): venden herramientas/libros encantados preservando sus encantamientos y bloques por stack. Abre normal para rellenar, agachate+toca para editar.",
-    "Tablon de Servicios (0% impuesto): publica trabajos con pago en custodia anti-estafa hasta confirmar la entrega."
+    "Subastas corregidas: ahora eliges cualquier objeto directo desde tu inventario (nunca mas se vende el Reloj por accidente). Tambien se preserva la durabilidad real de las herramientas.",
+    "Nuevas Zonas de Tienda 3D (Esquina A -> Esquina B) en [Comercio > Tiendas y Locales 3D]: protege todo tu local, paredes, cofres, marcos y maniquies (Armor Stands) contra robos y roturas.",
+    "Los clientes pueden entrar por las puertas y comprar en tus Cofres-Tienda dentro de tu local protegido (0% impuesto)."
   ]
 };
 

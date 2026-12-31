@@ -50,7 +50,14 @@ import { initSeasons, getActiveSeason, getSeasonQuestBonus, openSeasonInfoMenu }
 import { initAuctions, openAuctionMenu } from "./auctions.js";
 import { initTribunal, openTribunalPlayerMenu, openTribunalBailMenu } from "./tribunal.js";
 import { initDiscoteca, isDiscoManager, openDiscotecaMenu } from "./discoteca.js";
-import { initShops, isChestShopAt, handleChestShopInteract, openShopsHubMenu } from "./shops.js";
+import {
+  initShops,
+  isChestShopAt,
+  getStoreZoneAt,
+  getOverlappingStoreZone2D,
+  handleChestShopInteract,
+  openShopsHubMenu
+} from "./shops.js";
 import { initServices, openServicesMenu } from "./services.js";
 
 // Initialize unified modules once
@@ -62,7 +69,7 @@ initSeasons();
 initAuctions({ depositToVaultAsync, sendDiscordEvent });
 initTribunal({ depositToVaultAsync, releasePlayer: releasePlayerFromHub, sendDiscordEvent });
 initDiscoteca({ depositToVaultAsync, sendDiscordEvent });
-initShops({ sendDiscordEvent });
+initShops({ sendDiscordEvent, isClaimAdmin });
 initServices({ sendDiscordEvent });
 initBoxing({
   giveEnchantedBookItem,
@@ -3316,14 +3323,14 @@ function openClockMainMenu(player) {
         const com = new ActionFormData()
           .title("§e[COMERCIO DE LA VILLA]§r")
           .body("§fElige la modalidad:\n§7- Cofres-Tienda y Servicios: §a0% impuesto!\n§7- Subastas rapidas desde Reloj: §e5% impuesto -> Boveda.")
-          .button("§a[Cofres-Tienda con Stock (0%)]", "textures/items/emerald")
+          .button("§a[Tiendas y Locales 3D (0%)]", "textures/items/emerald")
           .button("§b[Tablon de Servicios (0%)]", "textures/items/book_writable")
           .button("§e[Casa de Subastas (5%)]", "textures/items/gold_ingot")
           .button("§7[Volver]", "textures/items/arrow");
         const comBack = () => openClockMainMenu(player);
         com.show(player).then((cr) => {
           if (cr.canceled || cr.selection === undefined) return;
-          if (cr.selection === 0) openShopsHubMenu(player, isAdmin, { isVaultChestAt, getClaimAt, isClaimAdmin }, comBack);
+          if (cr.selection === 0) openShopsHubMenu(player, isAdmin, { isVaultChestAt, isInVaultZone, getClaimAt, getClaims, isClaimAdmin }, comBack);
           else if (cr.selection === 1) openServicesMenu(player, isAdmin, comBack);
           else if (cr.selection === 2) openAuctionMenu(player, comBack);
           else comBack();
@@ -3574,6 +3581,13 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
       }
     }
 
+    const storeHere = getStoreZoneAt(dimId, bx, by, bz);
+    if (storeHere && storeHere.ownerName !== player.name && !isClaimAdmin(player)) {
+      try { block.setPermutation(BlockPermutation.resolve("minecraft:air")); } catch (e) {}
+      player.sendMessage(`§c[TIENDA PROTEGIDA] No puedes colocar bloques en la tienda de ${storeHere.ownerName}.`);
+      return;
+    }
+
     // Block unauthorized placement inside existing claims (native 1.13.0 compatible)
     const claimHere = getClaimAt(dimId, bx, bz);
     if (claimHere && !isClaimAdmin(player)) {
@@ -3594,6 +3608,12 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
         } else {
           player.sendMessage(`§c[PROTECCION] Esta Farola de Alma se solapa con la parcela de ${existing.ownerName}. Alejate un poco mas.`);
         }
+        return;
+      }
+
+      const overlapStore = getOverlappingStoreZone2D(dimId, bx - 8, bx + 8, bz - 8, bz + 8, player.name);
+      if (overlapStore && !isClaimAdmin(player)) {
+        player.sendMessage(`§c[PROTECCION] Esta Farola de Alma se solapa con la tienda "${overlapStore.name}" de ${overlapStore.ownerName}. Alejate un poco mas.`);
         return;
       }
 
@@ -3648,6 +3668,15 @@ world.beforeEvents.playerBreakBlock.subscribe((event) => {
         } else {
           player.sendMessage(`§c[TIENDA] Este Cofre-Tienda pertenece a ${shopHere.ownerName}.`);
         }
+      });
+      return;
+    }
+
+    const storeHere = getStoreZoneAt(dimId, bx, by, bz);
+    if (storeHere && storeHere.ownerName !== player.name && !isClaimAdmin(player)) {
+      event.cancel = true;
+      system.run(() => {
+        player.sendMessage(`§c[TIENDA PROTEGIDA] Esta tienda pertenece a ${storeHere.ownerName}. No puedes romper bloques aqui.`);
       });
       return;
     }
@@ -3731,6 +3760,33 @@ world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
       return;
     }
 
+    const storeHere = getStoreZoneAt(dimId, bx, by, bz);
+    if (storeHere) {
+      if (storeHere.ownerName !== player.name && !isClaimAdmin(player)) {
+        const sBlockType = block.typeId.replace("minecraft:", "");
+        const sItemType = (event.itemStack?.typeId || "").replace("minecraft:", "");
+        const storeDangerous = [
+          "bucket", "flint_and_steel", "fire_charge", "end_crystal",
+          "minecart", "boat", "spawn_egg", "tnt", "armor_stand", "frame", "painting"
+        ];
+        const isDangerItem = storeDangerous.some((d) => sItemType.includes(d));
+        const isEntranceBlock =
+          (sBlockType.includes("door") && !sBlockType.includes("trapdoor")) ||
+          sBlockType.includes("button") ||
+          sBlockType.includes("pressure_plate") ||
+          sBlockType.includes("fence_gate") ||
+          sBlockType === "bell";
+        if (isEntranceBlock && !isDangerItem) {
+          return;
+        }
+        event.cancel = true;
+        system.run(() => {
+          player.sendMessage(`§c[TIENDA PROTEGIDA] Esta tienda pertenece a ${storeHere.ownerName}. Solo puedes comprar en sus Cofres-Tienda.`);
+        });
+        return;
+      }
+    }
+
     const claim = getClaimAt(dimId, bx, bz);
     if (!claim) return;
 
@@ -3778,6 +3834,7 @@ if (world.beforeEvents.explosion) {
         const lz = Math.floor(b.location.z);
         if (isVaultChestAt(dimId, lx, ly, lz)) return false;
         if (isChestShopAt(dimId, lx, ly, lz)) return false;
+        if (getStoreZoneAt(dimId, lx, ly, lz)) return false;
         return getClaimAt(dimId, lx, lz) === null;
       });
       if (safeBlocks.length !== impacted.length) {

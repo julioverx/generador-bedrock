@@ -105,11 +105,19 @@ function serializeItem(item, amountOverride) {
       }
     }
   } catch (e) {}
+  let damage = 0;
+  try {
+    const dur = item.getComponent("minecraft:durability");
+    if (dur && typeof dur.damage === "number" && dur.damage > 0) {
+      damage = Math.floor(dur.damage);
+    }
+  } catch (e) {}
   return {
     typeId: item.typeId,
     amount: amountOverride,
     nameTag: item.nameTag ? String(item.nameTag).slice(0, 64) : "",
-    enchants
+    enchants,
+    damage
   };
 }
 
@@ -126,6 +134,14 @@ function giveSerializedItem(player, data) {
           } catch (e) {}
         }
       }
+    }
+    if (data.damage && data.damage > 0) {
+      try {
+        const dur = item.getComponent("minecraft:durability");
+        if (dur && typeof dur.maxDurability === "number" && dur.maxDurability > 1) {
+          dur.damage = Math.max(0, Math.min(dur.maxDurability - 1, Math.floor(data.damage)));
+        }
+      } catch (e) {}
     }
     const inv = player.getComponent("minecraft:inventory")?.container;
     if (inv) {
@@ -246,7 +262,7 @@ export function openAuctionMenu(player, goBack) {
     );
 
     form.button(`§a[Ver Tienda / Comprar (${list.length})]`, "textures/items/emerald");
-    form.button("§e[Publicar Objeto en Mano]", "textures/items/gold_ingot");
+    form.button("§e[Publicar Objeto del Inventario]", "textures/items/gold_ingot");
     form.button("§b[Mis Publicaciones / Cobros]", "textures/items/paper");
     form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
 
@@ -254,7 +270,7 @@ export function openAuctionMenu(player, goBack) {
     showFormSafely(player, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
       if (res.selection === 0) openBrowseMenu(player, back);
-      else if (res.selection === 1) openSellModal(player, back);
+      else if (res.selection === 1) openSellPickerMenu(player, back);
       else if (res.selection === 2) openMyListingsMenu(player, back);
       else if (typeof goBack === "function") goBack();
     });
@@ -383,7 +399,7 @@ function openConfirmBuyMenu(player, listingId, goBack) {
   });
 }
 
-function openSellModal(player, goBack) {
+function openSellPickerMenu(player, goBack) {
   const list = loadJson(AUCTIONS_KEY, []);
   if (list.length >= MAX_ACTIVE_LISTINGS) {
     player.sendMessage(`§c[SUBASTAS] Limite global alcanzado (${MAX_ACTIVE_LISTINGS}/${MAX_ACTIVE_LISTINGS}).`);
@@ -397,63 +413,109 @@ function openSellModal(player, goBack) {
     return;
   }
 
-  const eq = player.getComponent("equippable");
-  const held = eq?.getEquipment("Mainhand");
-  if (!held || !held.typeId) {
-    player.sendMessage("§e[SUBASTAS] Sostén en tu mano principal el objeto que deseas vender.");
-    goBack();
-    return;
+  const inv = player.getComponent("minecraft:inventory")?.container;
+  const entries = [];
+  if (inv) {
+    for (let i = 0; i < inv.size; i++) {
+      const it = inv.getItem(i);
+      if (!it || !it.typeId) continue;
+      if (it.typeId === "minecraft:clock" || isMythicItem(it)) continue;
+      entries.push({ slot: i, snapshot: serializeItem(it, it.amount) });
+    }
   }
-  if (isMythicItem(held)) {
-    player.sendMessage("§c[SUBASTAS] Las Reliquias Miticas Oficiales no se pueden vender en Subastas.");
+
+  if (entries.length === 0) {
+    player.sendMessage("§e[SUBASTAS] No tienes objetos vendibles en tu inventario (el Reloj y Reliquias Miticas quedan protegidos).");
     goBack();
     return;
   }
 
-  const maxAmt = held.amount;
-  const serializedSnapshot = serializeItem(held, maxAmt);
+  const form = new ActionFormData()
+    .title("§e[ELEGIR OBJETO A VENDER]§r")
+    .body("§fSelecciona de tu inventario el objeto que quieres publicar.\n§7El Reloj y las Reliquias Miticas se excluyen automaticamente.");
 
+  for (const e of entries) {
+    const icon = e.snapshot.enchants.length > 0 ? "textures/items/book_writable" : "textures/items/gold_ingot";
+    form.button(`§f${formatItemLabel(e.snapshot)} §8(Slot #${e.slot + 1})`, icon);
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const backPicker = () => openSellPickerMenu(player, goBack);
+  showFormSafely(player, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection < entries.length) {
+      const chosen = entries[res.selection];
+      openSellPriceModal(player, chosen.slot, chosen.snapshot, backPicker, goBack);
+    } else {
+      goBack();
+    }
+  });
+}
+
+function openSellPriceModal(player, slotIdx, snapshot, goPicker, goMain) {
+  const maxAmt = snapshot.amount;
   const modal = new ModalFormData()
     .title("§e[PUBLICAR EN SUBASTAS]§r")
-    .textField(`Cantidad (1 a ${maxAmt})`, String(maxAmt), String(maxAmt))
+    .textField(`Cantidad de ${formatItemLabel(snapshot)} (1 a ${maxAmt})`, String(maxAmt), String(maxAmt))
     .textField("Precio en Esmeraldas (min 2, max 5000)", "Ej: 20", "10");
 
   showFormSafely(player, modal).then((res) => {
     if (!res || res.canceled || !res.formValues) {
-      goBack();
+      goPicker();
       return;
     }
     const qty = Math.max(1, Math.min(maxAmt, parseInt(String(res.formValues[0]).trim(), 10) || maxAmt));
     const price = parseInt(String(res.formValues[1]).trim(), 10);
     if (isNaN(price) || price < 2 || price > 5000) {
       player.sendMessage("§c[SUBASTAS] El precio debe ser entre 2 y 5000 Esmeraldas.");
-      goBack();
+      goPicker();
       return;
-    }
-
-    const eqNow = player.getComponent("equippable");
-    const heldNow = eqNow?.getEquipment("Mainhand");
-    if (!heldNow || heldNow.typeId !== serializedSnapshot.typeId || heldNow.amount < qty) {
-      player.sendMessage("§c[SUBASTAS] El objeto en tu mano cambio. Intentalo de nuevo.");
-      goBack();
-      return;
-    }
-
-    if (qty === heldNow.amount) {
-      eqNow.setEquipment("Mainhand", undefined);
-    } else {
-      heldNow.amount -= qty;
-      eqNow.setEquipment("Mainhand", heldNow);
     }
 
     const freshList = loadJson(AUCTIONS_KEY, []);
+    if (freshList.length >= MAX_ACTIVE_LISTINGS) {
+      player.sendMessage(`§c[SUBASTAS] Limite global alcanzado (${MAX_ACTIVE_LISTINGS}/${MAX_ACTIVE_LISTINGS}).`);
+      goMain();
+      return;
+    }
+    const myCount = freshList.filter((l) => l.sellerName === player.name).length;
+    if (myCount >= MAX_PER_PLAYER) {
+      player.sendMessage(`§c[SUBASTAS] Maximo ${MAX_PER_PLAYER} publicaciones simultaneas por jugador.`);
+      goMain();
+      return;
+    }
+
+    const invNow = player.getComponent("minecraft:inventory")?.container;
+    const itNow = invNow ? invNow.getItem(slotIdx) : null;
+    if (
+      !itNow ||
+      itNow.typeId !== snapshot.typeId ||
+      itNow.typeId === "minecraft:clock" ||
+      isMythicItem(itNow) ||
+      itNow.amount < qty ||
+      (itNow.nameTag || "") !== (snapshot.nameTag || "")
+    ) {
+      player.sendMessage("§c[SUBASTAS] Ese objeto cambio de slot en tu inventario. Intentalo de nuevo.");
+      goPicker();
+      return;
+    }
+
+    const finalSnap = serializeItem(itNow, qty);
+    if (qty === itNow.amount) {
+      invNow.setItem(slotIdx, undefined);
+    } else {
+      itNow.amount -= qty;
+      invNow.setItem(slotIdx, itNow);
+    }
+
     const listing = {
       id: `${Date.now()}_${Math.floor(Math.random() * 9999)}`,
       sellerName: player.name,
-      typeId: serializedSnapshot.typeId,
+      typeId: finalSnap.typeId,
       amount: qty,
-      nameTag: serializedSnapshot.nameTag,
-      enchants: serializedSnapshot.enchants,
+      nameTag: finalSnap.nameTag,
+      enchants: finalSnap.enchants,
+      damage: finalSnap.damage,
       price,
       expiresAt: Date.now() + LISTING_TTL_MS
     };
@@ -462,7 +524,7 @@ function openSellModal(player, goBack) {
 
     world.sendMessage(`§e[SUBASTAS] §a${player.name} §fpublico §e${formatItemLabel(listing)} §fpor §a${price} Esmeraldas§f!`);
     try { player.playSound("random.orb", { volume: 1.0, pitch: 1.15 }); } catch (e) {}
-    goBack();
+    goMain();
   });
 }
 

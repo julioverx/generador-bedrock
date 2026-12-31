@@ -962,7 +962,7 @@ function openStateTreasuryPaymentMenu(player, ctx, goBack) {
     if (!player || !player.isValid()) return;
     const eq = player.getComponent("equippable");
     const held = eq?.getEquipment("Mainhand");
-    if (!held || !held.typeId || !isPlainItem(held, held.typeId)) {
+    if (!held || !held.typeId || held.typeId === "minecraft:clock" || !isPlainItem(held, held.typeId)) {
       const info = new ActionFormData()
         .title("§6[TESORERIA DEL ESTADO]§r")
         .body(
