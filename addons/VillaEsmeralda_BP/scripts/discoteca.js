@@ -86,6 +86,8 @@ const BORRACHO_DRINKS = 40;
 const BORRACHO_POISON_INTERVAL_DAYS = 2;
 const BORRACHO_SOBER_CURE_DAYS = 7;
 const BORRACHO_SOBER_CURE_MS = BORRACHO_SOBER_CURE_DAYS * 24 * 60 * 60 * 1000; // 7 REAL days
+const REAL_DAY_TZ_OFFSET_MS = 4 * 60 * 60 * 1000; // UTC-4 calendar day boundary
+const BEBEDOR_PRO_DISCOUNT_MULT = 0.9; // ~10% discount on drinks while party & day are active
 const MAX_DISCO_SPAN_XZ = 40;
 const MAX_DISCO_SPAN_Y = 24;
 const MAX_LED_SPAN = 10;
@@ -864,6 +866,10 @@ function splitClubRevenue(totalEm, sourceLabel = "", buyerPlayer = null, buyerIs
 // ALCOHOL STATS, BEBEDOR PRO & BORRACHO SYSTEM
 // ============================================================
 
+function getRealDayNumber(nowMs = Date.now()) {
+  return Math.floor((nowMs - REAL_DAY_TZ_OFFSET_MS) / (24 * 60 * 60 * 1000));
+}
+
 function getDrinkStats() {
   const obj = loadJson(DISCO_DRINK_STATS_KEY, {});
   return obj && typeof obj === "object" ? obj : {};
@@ -884,6 +890,10 @@ function getOrInitDrinkRec(stats, name) {
       spentSinceCure: 0,
       lastAlcoholDay: 0,
       lastAlcoholAtMs: 0,
+      lastDrinkDayNum: 0,
+      proPartyId: 0,
+      proDay: 0,
+      pendingProClear: false,
       lastPoisonDay: 0,
       pendingCure: false,
       isBebedorPro: false,
@@ -898,6 +908,10 @@ function getOrInitDrinkRec(stats, name) {
   rec.spentSinceCure = Math.floor(Number(rec.spentSinceCure || 0));
   rec.lastAlcoholDay = Math.floor(Number(rec.lastAlcoholDay || 0));
   rec.lastAlcoholAtMs = Math.floor(Number(rec.lastAlcoholAtMs || 0));
+  rec.lastDrinkDayNum = Math.floor(Number(rec.lastDrinkDayNum || 0));
+  rec.proPartyId = Math.floor(Number(rec.proPartyId || 0));
+  rec.proDay = Math.floor(Number(rec.proDay || 0));
+  rec.pendingProClear = Boolean(rec.pendingProClear);
   rec.lastPoisonDay = Math.floor(Number(rec.lastPoisonDay || 0));
   rec.pendingCure = Boolean(rec.pendingCure);
   rec.isBebedorPro = Boolean(rec.isBebedorPro);
@@ -905,19 +919,156 @@ function getOrInitDrinkRec(stats, name) {
   return rec;
 }
 
+function clearBebedorProFromPlayer(player, rec = null) {
+  if (player && player.isValid()) {
+    try { player.removeTag("tag_bebedor_pro"); } catch (e) {}
+    try { player.setDynamicProperty("custom_ach_bebedor_pro", false); } catch (e) {}
+    try {
+      if (player.getDynamicProperty("active_equipped_title") === "bebedor_pro") {
+        player.setDynamicProperty("active_equipped_title", undefined);
+      }
+    } catch (e) {}
+  }
+  if (rec) {
+    rec.isBebedorPro = false;
+    rec.proPartyId = 0;
+    rec.proDay = 0;
+    rec.pendingProClear = false;
+  }
+}
+
+function syncRecDailyAndPartyState(rec, player = null) {
+  const curDay = getRealDayNumber();
+  const curParty = getPartyId();
+  const isBorracho = Boolean((player && player.isValid() && player.hasTag("tag_borracho")) || rec.isBorracho);
+  let changed = false;
+
+  // Expire [Bebedor Profesional] if party changed OR real day changed
+  const proExpired =
+    rec.isBebedorPro &&
+    (rec.proPartyId !== curParty || rec.proDay !== curDay);
+  const tagWithoutValidPro =
+    player && player.isValid() && player.hasTag("tag_bebedor_pro") &&
+    (!rec.isBebedorPro || rec.proPartyId !== curParty || rec.proDay !== curDay);
+
+  if (rec.pendingProClear || proExpired || tagWithoutValidPro) {
+    clearBebedorProFromPlayer(player, rec);
+    if (!player && (rec.pendingProClear || proExpired)) {
+      rec.pendingProClear = true;
+    }
+    changed = true;
+  }
+
+  // Daily real-life reset: applies ONLY if NOT [Borracho] and NOT active [Bebedor Profesional]
+  const hasActivePro = Boolean(rec.isBebedorPro && rec.proPartyId === curParty && rec.proDay === curDay);
+  if (!isBorracho && !hasActivePro) {
+    if (rec.lastDrinkDayNum !== curDay) {
+      if (rec.drinks > 0 || rec.spent > 0 || rec.drinksSinceCure > 0 || rec.spentSinceCure > 0 || rec.lastDrinkDayNum !== 0) {
+        rec.drinks = 0;
+        rec.spent = 0;
+        rec.drinksSinceCure = 0;
+        rec.spentSinceCure = 0;
+      }
+      rec.lastDrinkDayNum = curDay;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function hasActiveBebedorProDiscount(player) {
+  if (!player || !player.isValid()) return false;
+  const stats = getDrinkStats();
+  const rec = stats[player.name.toLowerCase()];
+  if (!rec) return false;
+  const r = getOrInitDrinkRec(stats, player.name);
+  if (syncRecDailyAndPartyState(r, player)) saveDrinkStats(stats);
+  return Boolean(
+    r.isBebedorPro &&
+    r.proPartyId === getPartyId() &&
+    r.proDay === getRealDayNumber() &&
+    player.hasTag("tag_bebedor_pro")
+  );
+}
+
+function applyProDiscount(basePrice, hasDiscount) {
+  const base = Math.max(2, Math.floor(basePrice));
+  if (!hasDiscount) return base;
+  return Math.max(2, Math.floor(base * BEBEDOR_PRO_DISCOUNT_MULT));
+}
+
+function resetAllBebedorProForPartyEnd(newPartyId) {
+  const stats = getDrinkStats();
+  const curDay = getRealDayNumber();
+  const onlineByLower = new Map();
+  for (const p of world.getAllPlayers()) {
+    if (p && p.isValid()) onlineByLower.set(p.name.toLowerCase(), p);
+  }
+  let clearedCount = 0;
+
+  for (const key of Object.keys(stats)) {
+    const rec = getOrInitDrinkRec(stats, stats[key]?.name || key);
+    const online = onlineByLower.get(key);
+    const isBorracho = Boolean((online && online.hasTag("tag_borracho")) || rec.isBorracho);
+    const hadPro = rec.isBebedorPro || Boolean(online && online.hasTag("tag_bebedor_pro"));
+
+    if (hadPro) {
+      clearedCount++;
+      if (online) {
+        clearBebedorProFromPlayer(online, rec);
+        online.sendMessage(
+          `§e[NOMADIX] §fLa fiesta termino: tu titulo §e[Bebedor Profesional] §fy el 10% de descuento han finalizado hasta la Fiesta #${newPartyId}!`
+        );
+      } else {
+        rec.isBebedorPro = false;
+        rec.proPartyId = 0;
+        rec.proDay = 0;
+        rec.pendingProClear = true;
+      }
+    }
+
+    // Keep [Borracho] untouched; reset drink progress for everyone else for the new party
+    if (!isBorracho) {
+      rec.drinks = 0;
+      rec.spent = 0;
+      rec.drinksSinceCure = 0;
+      rec.spentSinceCure = 0;
+      rec.lastDrinkDayNum = curDay;
+    }
+  }
+
+  // Safety sweep in case any online player had the tag without a stats entry
+  for (const p of world.getAllPlayers()) {
+    if (p && p.isValid() && p.hasTag("tag_bebedor_pro")) {
+      clearBebedorProFromPlayer(p, null);
+      clearedCount++;
+    }
+  }
+
+  saveDrinkStats(stats);
+  return clearedCount;
+}
+
 function evaluateAlcoholAchievements(player, stats, rec) {
   if (!player || !player.isValid()) return;
-  if (rec.drinks >= BEBEDOR_PRO_DRINKS && !player.hasTag("tag_bebedor_pro")) {
+  const curDay = getRealDayNumber();
+  const curParty = getPartyId();
+
+  if (rec.drinks >= BEBEDOR_PRO_DRINKS && !(rec.isBebedorPro && rec.proPartyId === curParty && rec.proDay === curDay)) {
     try {
       player.addTag("tag_bebedor_pro");
       player.setDynamicProperty("custom_ach_bebedor_pro", true);
     } catch (e) {}
     rec.isBebedorPro = true;
+    rec.proPartyId = curParty;
+    rec.proDay = curDay;
+    rec.pendingProClear = false;
     world.sendMessage(
-      `§e§l[LOGRO DESBLOQUEADO!]§r §b${player.name} §fahora es §e[Bebedor Profesional] §7(${rec.drinks} tragos en NOMADIX)!`
+      `§e§l[BEBEDOR PROFESIONAL!]§r §b${player.name} §flogro §e[Bebedor Profesional] §fen la Fiesta #${curParty}! ` +
+      `§a10% de descuento en tragos §7hasta que termine la fiesta o cambie el dia.`
     );
     try { player.playSound("random.levelup", { volume: 1.0, pitch: 1.15 }); } catch (e) {}
-  } else if (player.hasTag("tag_bebedor_pro")) {
+  } else if (rec.isBebedorPro && rec.proPartyId === curParty && rec.proDay === curDay && player.hasTag("tag_bebedor_pro")) {
     rec.isBebedorPro = true;
   }
 
@@ -955,10 +1106,12 @@ function recordAlcoholSpend(player, amountEm) {
   if (amt <= 0) return;
   const stats = getDrinkStats();
   const rec = getOrInitDrinkRec(stats, player.name);
+  syncRecDailyAndPartyState(rec, player);
   rec.spent += amt;
   rec.spentSinceCure += amt;
   rec.lastAlcoholDay = world.getDay();
   rec.lastAlcoholAtMs = Date.now();
+  rec.lastDrinkDayNum = getRealDayNumber();
   evaluateAlcoholAchievements(player, stats, rec);
 }
 
@@ -966,10 +1119,12 @@ function recordAlcoholDrink(player) {
   if (!player || !player.isValid()) return;
   const stats = getDrinkStats();
   const rec = getOrInitDrinkRec(stats, player.name);
+  syncRecDailyAndPartyState(rec, player);
   rec.drinks += 1;
   rec.drinksSinceCure += 1;
   rec.lastAlcoholDay = world.getDay();
   rec.lastAlcoholAtMs = Date.now();
+  rec.lastDrinkDayNum = getRealDayNumber();
   evaluateAlcoholAchievements(player, stats, rec);
 }
 
@@ -1789,6 +1944,14 @@ export function initDiscoteca(ctx) {
           p.sendMessage("§a§l[REHABILITADO!]§r §fUn Administrador te curo el estigma de §4[Borracho]§f. Cuida tu salud!");
           try { p.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
           continue;
+        }
+
+        // Daily real-life reset & per-party [Bebedor Profesional] expiry check
+        if (rec) {
+          const rSync = getOrInitDrinkRec(stats, p.name);
+          if (syncRecDailyAndPartyState(rSync, p)) dirty = true;
+        } else if (p.hasTag("tag_bebedor_pro")) {
+          clearBebedorProFromPlayer(p, null);
         }
 
         if (!p.hasTag("tag_borracho")) continue;
@@ -2781,6 +2944,13 @@ function openDrinkStatsMenu(player, isAdmin, goBack) {
   for (const p of world.getAllPlayers()) {
     if (p && p.isValid()) onlineByLower.set(p.name.toLowerCase(), p);
   }
+  let dirty = false;
+  for (const k of Object.keys(stats)) {
+    const rec = getOrInitDrinkRec(stats, stats[k]?.name || k);
+    if (syncRecDailyAndPartyState(rec, onlineByLower.get(k) || null)) dirty = true;
+  }
+  if (dirty) saveDrinkStats(stats);
+
   const rows = Object.entries(stats)
     .map(([k, v]) => {
       const online = onlineByLower.get(k);
@@ -2800,8 +2970,9 @@ function openDrinkStatsMenu(player, isAdmin, goBack) {
     .sort((a, b) => (b.spent - a.spent) || (b.drinks - a.drinks));
 
   let body = `§fLogros de alcohol fuerte §7(Vino y Champan NO cuentan):\n`;
-  body += `§e[Bebedor Profesional]§7: ${BEBEDOR_PRO_DRINKS} tragos\n`;
-  body += `§4[Borracho]§7: ${BORRACHO_SPENT_EM} Em en alcohol o ${BORRACHO_DRINKS} tragos (veneno cada ${BORRACHO_POISON_INTERVAL_DAYS} dias).\n\n`;
+  body += `§e[Bebedor Profesional]§7: ${BEBEDOR_PRO_DRINKS} tragos (por fiesta/dia -> §a-10% en tragos§7)\n`;
+  body += `§4[Borracho]§7: ${BORRACHO_SPENT_EM} Em en alcohol o ${BORRACHO_DRINKS} tragos (fijo hasta 7 dias reales sobrio o Pocion).\n`;
+  body += `§8* El contador de tragos se reinicia cada 1 dia real (excepto [Borracho] o [Bebedor Pro] activo).\n\n`;
 
   if (rows.length === 0) {
     body += "§7Todavia nadie ha tomado alcohol fuerte en NOMADIX.";
@@ -2834,6 +3005,7 @@ function openDrinkStatsMenu(player, isAdmin, goBack) {
       const rec = getOrInitDrinkRec(freshStats, target.name);
       rec.drinksSinceCure = 0;
       rec.spentSinceCure = 0;
+      rec.lastAlcoholAtMs = 0;
       rec.isBorracho = false;
       if (target.online && target.online.isValid()) {
         try { target.online.removeTag("tag_borracho"); } catch (e) {}
@@ -3088,7 +3260,11 @@ function openPartyControlMenu(player, goBack) {
         world.setDynamicProperty(DISCO_PARTY_ID_KEY, nextId);
         saveJson(DISCO_PASSES_KEY, {});
       } catch (e) {}
-      world.sendMessage(`§d[NOMADIX] §e${player.name} §fcerro la Fiesta #${pid}. Los brazaletes fueron reiniciados para la §dFiesta #${nextId}§f!`);
+      const clearedPros = resetAllBebedorProForPartyEnd(nextId);
+      world.sendMessage(
+        `§d[NOMADIX] §e${player.name} §fcerro la Fiesta #${pid}. Brazaletes` +
+        `${clearedPros > 0 ? ` y ${clearedPros} [Bebedor Profesional]` : ""} reiniciados para la §dFiesta #${nextId}§f!`
+      );
       back();
     } else if (act === "freeEntry") {
       try { world.setDynamicProperty(DISCO_FREE_ENTRY_KEY, !freeOn); } catch (e) {}
@@ -3274,19 +3450,23 @@ function openSongPickerMenu(player, loc, isPaidRequest, isAdmin, goBack) {
 }
 
 function openDrinksMenu(player, isAdmin, canManage, goBack) {
+  const hasProDiscount = hasActiveBebedorProDiscount(player);
   const form = new ActionFormData()
     .title("§b[BARRA DE TRAGOS - NOMADIX]§r")
     .body(
-      `§fTragos de la casa: §a${DRINK_PRICE} Esmeraldas §7(2 Gerente / 1 Boveda | Staff 50/50).\n` +
-      `§eChampan VIP: §a${CHAMPAGNE_PRICE} Esmeraldas §7(6 Gerente / 3 Boveda) - Vuelo 10m!\n` +
+      (hasProDiscount ? `§e[Bebedor Profesional ACTIVO] §a10% de descuento aplicado!\n` : "") +
+      `§fTragos de la casa: §a${applyProDiscount(DRINK_PRICE, hasProDiscount)} Esmeraldas${hasProDiscount ? " §7(antes 3)" : " §7(2 Gerente / 1 Boveda | Staff 50/50)"}.\n` +
+      `§eChampan VIP: §a${applyProDiscount(CHAMPAGNE_PRICE, hasProDiscount)} Esmeraldas${hasProDiscount ? " §7(antes 9)" : " §7(6 Gerente / 3 Boveda)"} - Vuelo 10m!\n` +
       `§7Vino y Champan NO cuentan para logros de alcoholismo.\n` +
-      `§8El efecto y el roleo se activan al beber la botella!`
+      `§8El contador diario se reinicia cada 1 dia real (excepto [Borracho] o [Bebedor Pro] activo).`
     );
   for (const d of REGULAR_DRINKS) {
-    const p = d.price || DRINK_PRICE;
-    form.button(`${d.itemName} §a(${p} Em)\n§7${d.effectDesc}`, "textures/items/potion_bottle_drinkable");
+    const baseP = d.price || DRINK_PRICE;
+    const p = applyProDiscount(baseP, hasProDiscount);
+    form.button(`${d.itemName} §a(${p} Em${hasProDiscount ? " -10%" : ""})\n§7${d.effectDesc}`, "textures/items/potion_bottle_drinkable");
   }
-  form.button(`§4[Shot de Tequila piche - TODOS (128 Em)]`, "textures/items/nether_star");
+  const tequilaPriceShown = applyProDiscount(TEQUILA_PICHE_PRICE, hasProDiscount);
+  form.button(`§4[Shot de Tequila piche - TODOS (${tequilaPriceShown} Em${hasProDiscount ? " -10%" : ""})]`, "textures/items/nether_star");
   form.button("§6[Invitar Ronda a Toda la Pista]", "textures/items/gold_ingot");
   if (canManage) {
     form.button("§e[Bartender: Preparar Botellas de Agua]", "textures/items/potion_bottle_drinkable");
@@ -3306,7 +3486,7 @@ function openDrinksMenu(player, isAdmin, canManage, goBack) {
     const sel = res.selection;
     if (sel < REGULAR_DRINKS.length) {
       const drink = REGULAR_DRINKS[sel];
-      const price = drink.price || DRINK_PRICE;
+      const price = applyProDiscount(drink.price || DRINK_PRICE, hasActiveBebedorProDiscount(player));
       if (!consumePlainEmeralds(player, price)) {
         player.sendMessage(`§c[BARRA] Necesitas ${price} Esmeraldas.`);
         backDrinks();
@@ -3335,19 +3515,21 @@ function openDrinksMenu(player, isAdmin, canManage, goBack) {
 function openTequilaPicheConfirmMenu(player, isAdmin, goBack) {
   const targets = getPlayersInDisco(player, 18, true);
   const have = countPlainEmeralds(player);
+  const hasProDiscount = hasActiveBebedorProDiscount(player);
+  const finalPrice = applyProDiscount(TEQUILA_PICHE_PRICE, hasProDiscount);
   const form = new ActionFormData()
     .title("§4[SHOT DE TEQUILA PICHE]§r")
     .body(
-      `§fCosto: §c${TEQUILA_PICHE_PRICE} Esmeraldas §7(2 stacks | Tienes: ${have})\n` +
+      `§fCosto: §c${finalPrice} Esmeraldas ${hasProDiscount ? "§a(-10% Bebedor Pro!) " : "§7(2 stacks "}§7| Tienes: ${have}${hasProDiscount ? "" : ")"}\n` +
       `§fReparte 1 botella a §eTODOS en NOMADIX §7(${targets.length} jugador(es) ahora).\n\n` +
       `§4Efecto al beberlo:\n` +
       `§c- Ceguera + Oscuridad\n` +
       `§c- Mareo extremo + Lentitud II\n` +
       `§c- Veneno + Flotacion breve\n` +
       `§c- Flashes neon y textos glitcheados!\n\n` +
-      `§7(Normal: 85 Em Gerente / 43 Em Boveda | Staff: 64 / 64)`
+      `§7(Reparto: Normal 2/3 Gerente - 1/3 Boveda | Staff 50/50)`
     )
-    .button("§4[PAGAR 2 STACKS Y REPARTIR A TODOS]", "textures/items/nether_star")
+    .button(`§4[PAGAR ${finalPrice} Em Y REPARTIR A TODOS]`, "textures/items/nether_star")
     .button("§7[Cancelar]", "textures/items/arrow");
 
   showFormSafely(player, form).then((res) => {
@@ -3361,13 +3543,14 @@ function openTequilaPicheConfirmMenu(player, isAdmin, goBack) {
       goBack();
       return;
     }
-    if (!consumePlainEmeralds(player, TEQUILA_PICHE_PRICE)) {
-      player.sendMessage(`§c[BARRA] Necesitas ${TEQUILA_PICHE_PRICE} Esmeraldas (2 stacks) para pedir el Shot de Tequila piche.`);
+    const payPrice = applyProDiscount(TEQUILA_PICHE_PRICE, hasActiveBebedorProDiscount(player));
+    if (!consumePlainEmeralds(player, payPrice)) {
+      player.sendMessage(`§c[BARRA] Necesitas ${payPrice} Esmeraldas para pedir el Shot de Tequila piche.`);
       goBack();
       return;
     }
-    splitClubRevenue(TEQUILA_PICHE_PRICE, `Shot de Tequila piche de ${player.name} (${TEQUILA_PICHE_PRICE} Em)`, player, isAdmin);
-    recordAlcoholSpend(player, TEQUILA_PICHE_PRICE);
+    splitClubRevenue(payPrice, `Shot de Tequila piche de ${player.name} (${payPrice} Em)`, player, isAdmin);
+    recordAlcoholSpend(player, payPrice);
     for (const t of freshTargets) {
       giveItemSafe(t, createDiscoDrinkItem(TEQUILA_PICHE));
       try { t.playSound("ambient.weather.thunder", { volume: 0.65, pitch: 1.4 }); } catch (e) {}
@@ -3380,7 +3563,7 @@ function openTequilaPicheConfirmMenu(player, isAdmin, goBack) {
       } catch (e) {}
     }
     world.sendMessage(
-      `§4§l[TEQUILA PICHE EN NOMADIX!]§r §e${player.name} §fgasto 2 stacks de Esmeraldas y repartio un §4Shot de Tequila piche §fa TODOS en la disco (${freshTargets.length} jugadores)! Beban bajo su propio riesgo!`
+      `§4§l[TEQUILA PICHE EN NOMADIX!]§r §e${player.name} §fgasto ${payPrice} Esmeraldas y repartio un §4Shot de Tequila piche §fa TODOS en la disco (${freshTargets.length} jugadores)! Beban bajo su propio riesgo!`
     );
     goBack();
   });
@@ -3388,16 +3571,17 @@ function openTequilaPicheConfirmMenu(player, isAdmin, goBack) {
 
 function openRoundMenu(player, isAdmin, goBack) {
   const targets = getPlayersInDisco(player, 16, true);
+  const hasProDiscount = hasActiveBebedorProDiscount(player);
   const form = new ActionFormData()
     .title("§6[INVITAR RONDA VIP]§r")
     .body(
-      `§fJugadores en NOMADIX: §a${targets.length}\n` +
+      `§fJugadores en NOMADIX: §a${targets.length}${hasProDiscount ? " §e(-10% Bebedor Pro)" : ""}\n` +
       `§fElige el trago para repartir a TODOS (2/3 Gerente / resto Boveda | Staff 50/50):`
     );
   for (const d of REGULAR_DRINKS) {
     const unit = d.price || DRINK_PRICE;
-    const cost = targets.length * unit;
-    form.button(`${d.itemName} §7(${cost} Em total)`, "textures/items/potion_bottle_drinkable");
+    const cost = applyProDiscount(targets.length * unit, hasProDiscount);
+    form.button(`${d.itemName} §7(${cost} Em total${hasProDiscount ? " -10%" : ""})`, "textures/items/potion_bottle_drinkable");
   }
   form.button("§7[Volver]", "textures/items/arrow");
 
@@ -3409,7 +3593,7 @@ function openRoundMenu(player, isAdmin, goBack) {
     const freshTargets = getPlayersInDisco(player, 16, true);
     const drink = REGULAR_DRINKS[res.selection];
     const unit = drink.price || DRINK_PRICE;
-    const freshCost = freshTargets.length * unit;
+    const freshCost = applyProDiscount(freshTargets.length * unit, hasActiveBebedorProDiscount(player));
     if (freshTargets.length === 0) {
       player.sendMessage("§c[BARRA] No se encontro ningun jugador.");
       goBack();

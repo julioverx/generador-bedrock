@@ -12,13 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v7",
-  title: "Actualizacion Villa Esmeralda (Rebalanceo del Ministro + Pocion de Rehabilitacion!)",
+  id: "2026.12.31-v8",
+  title: "Actualizacion Villa Esmeralda (Bebedor Pro por Fiesta con 10% Descuento + Reinicio Diario!)",
   lines: [
-    "Recompensas de Encargos Urgentes del Ministro rebalanceadas en Bloques de Esmeralda, Diamantes/Bl. Diamante, Lingotes de Netherita y mas XP.",
-    "Obsidiana y Oro ahora piden 32 bloques con premios de alto nivel (4 Lingotes de Netherita incluidos). Cuarzo tambien suma 4 Lingotes de Netherita.",
-    "Nueva [Pocion de Rehabilitacion] en el Ministro del Reino: cuesta 2 stacks de Bl. Diamante + 5 Bl. Netherita (directo a la Boveda), cura [Borracho] al instante y reinicia el contador.",
-    "Cura natural de [Borracho] ahora requiere 7 dias REALES sin alcohol fuerte. El cubo de leche solo calma el ataque actual."
+    "Los [Bebedor Profesional] ahora reciben 10% de descuento en tragos mientras la fiesta y el dia real esten activos (3->2 Em, Champan 9->8 Em, Tequila 128->115 Em).",
+    "El contador de bebidas se reinicia automaticamente cada 1 dia real (excepto para quienes ya son [Borracho] o [Bebedor Profesional] activo).",
+    "Al terminar la fiesta se reinician los cargos de [Bebedor Profesional]; solo [Borracho] permanece fijo hasta cumplir 7 dias reales sobrio o tomar la Pocion de Rehabilitacion."
   ]
 };
 
