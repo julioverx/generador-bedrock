@@ -1,0 +1,110 @@
+# Manual Práctico de Casos Reales y Sanciones — Villa Esmeralda
+
+Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisar, qué artículo aplicar y qué botón usar** ante situaciones reales que pueden ocurrir en el servidor.
+
+> **Regla de oro antes de condenar (Art. 1.8 y 19.1):**  
+> Revisa primero **Discord `#staff-log`**, **AAL (`Panel Admin -> Auditoría AAL`)** y capturas/videos. **Sin pruebas verificables no se manda a prisión.**
+
+---
+
+## Flujo rápido de 4 pasos en cualquier juicio
+1. **Recibir denuncia:** el jugador entra a **Reloj -> `[Comunidad y Leyes]` -> `[Tribunal y Juicios]`** (llega directo a `#staff-log`).
+2. **Verificar pruebas:** confirmar logs de AAL / `#staff-log` / video (¿hubo duelo pactado? ¿estaba en parcela? ¿usó comandos?).
+3. **Dictar sentencia en Tribunal / Prisión:**
+   - **Prisión automática:** **Reloj -> `[Panel de Administracion]` -> `[Prision de la Isla]`** (o `/tag "<jugador>" add preso_nivelX`).
+   - **Fianza opcional:** si aplica fianza (ej. NO es hack/dupe/desacato), se fija en **Bloques de Esmeralda**; al pagarla desde **Ministro -> `[Pagar Fianza / Multa de Tribunal]`**, va directo a la Bóveda y se libera solo.
+4. **Confirmar reparación / indemnización:** los pagos a la víctima se entregan en Survival; las multas del Estado se pagan en **Ministro -> `[Entregar Pago / Multa al Estado]`** (va a la Bóveda 3D).
+
+---
+
+## 10 Casos Reales de Ejemplo
+
+### Caso 1 — Un jugador mata a otro por la espalda sin duelo pactado (RDM)
+- **Situación:** Pedro sigue a Luis y lo mata; Luis pierde sus botas de Netherite. No activaron `[Pactar Duelo PvP]`.
+- **Qué revisar:** `#staff-log` muestra alerta `[POSIBLE RDM]`; comprobar que no había pacto activo (`15 min`) ni legítima defensa en video.
+- **Artículo:** **Art. 1.5 / 1.6 / 17.3 (RDM)**.
+- **Atenuante:** si Pedro devuelve todo al instante, se disculpa y admite el hecho → puedes bajar de Nivel 3 a Nivel 2 solo si la víctima acepta, o mantener Nivel 3 estándar.
+- **Sentencia estándar:**
+  - Devolver **100%** de las botas/loot perdido (en Survival).
+  - Indemnización de **`32–64` Diamantes** a Luis.
+  - **Prisión Nivel 3 (`1,561` usos)**.
+
+### Caso 2 — Un Administrador (OP) mata injustificadamente a un jugador
+- **Situación:** Igual al Caso 1, pero el atacante tenía OP.
+- **Artículo:** **Art. 5.3 + Art. 17.3 (Agravante por Cargo)**.
+- **Sentencia obligatoria:**
+  - **`/deop`** inmediato + quitar acceso a Panel Admin y AAL.
+  - Restitución **100%** del loot (conseguido en Survival, **prohibido** usar creativo).
+  - Indemnización de **`32–64` Diamantes** a la víctima.
+  - **Prisión:**
+    - Sin usar comandos/`/tp`: **Nivel 4 (`2,031` usos)** *(atenuable a Nivel 3 si coopera y devuelve todo de inmediato)*.
+    - Si usó `/tp`, creativo o comandos OP para atacar: **Nivel 5 (`4,683` usos)** + inhabilitación permanente.
+
+### Caso 3 — Robo de cofres en una base sin Farola de Alma
+- **Situación:** La base no tenía Farola (`16x16`), y un jugador entró y se llevó stacks de diamantes.
+- **Defensa inválida:** *"No tenía Farola, así que es libre."* → **Falso (Art. 1.2).**
+- **Qué revisar:** `containerTracker` de AAL en `#staff-log`.
+- **Artículo:** **Art. 1.2 / 17.1 (Robo o Hurto)**.
+- **Sentencia:**
+  - *1ª vez:* devolver **100%** + multa **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
+  - *Reincidencia:* devolver **100%** + multa **`192` Diamantes** + **Prisión Nivel 4 (`2,031` usos)**.
+
+### Caso 4 — Griefing (romper bloques, quemar o inundar casa con Farola)
+- **Situación:** Alguien intentó quemar, volar con TNT o romper bloques de una parcela protegida.
+- **Artículo:** **Art. 17.4 (Destrucción de Propiedad Protegida)**.
+- **Sentencia:** reparación total + multa **`128` Diamantes** + **Prisión Nivel 3 (`1,561` usos)**.
+
+### Caso 5 — Broma que se pasó de la raya (sin `Modo Prank`, sin firma o con daño)
+- **Situación:** Alguien llenó de gallinas o rompió la entrada de la casa de un amigo *"de broma"*, pero la víctima tenía `[Modo Prank: OFF]` o no había cartel firmado.
+- **Artículo:** **Art. 9 (5 Reglas de Oro)** -> se juzga como **Art. 17.1 (Broma Ilegal / Griefing)**.
+- **Sentencia:** limpiar/reparar todo + multa **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
+- *(Si la víctima sí tenía `Modo Prank: ON`, era reversible, `< 20` entidades, cero robo/fuego/TNT y con cartel firmado → **100% legal, sin sanción**.)*
+
+### Caso 6 — Muerte de aldeano de granja vs. Wandering Trader
+- **Situación A:** Mató a un aldeano con descuentos en un Trading Hall.
+  - **Artículo:** **Art. 7.2 / 17.1**.
+  - **Sentencia:** reponer aldeano/equivalente + **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
+- **Situación B:** Mató a un *Wandering Trader* (vendedor ambulante con llamas).
+  - **Artículo:** **Art. 19.4**.
+  - **Sentencia:** **Absolución automática (100% legal).**
+
+### Caso 7 — Jugador usa X-Ray, Fullbright, Reach o Duplicación de ítems
+- **Situación:** Alertas de `xrayTracker` en AAL + minado antinatural en línea recta directo a diamantes/netherite, o duplicación comprobada.
+- **Artículo:** **Art. 18.1 / 18.2 (Crímenes Graves)**.
+- **OJO al procedimiento (Art. 19.5):**
+  1. **Confiscar / `/clear` los ítems ilegales ANTES** de iniciar los `10s` de gracia de prisión (para que no los guarde en un cofre).
+  2. **Baneo obligatorio de `7` días** — **sin fianza ni conversión por Netherite**.
+  3. Al regresar: **Prisión Nivel 6 (`6,093` usos)** + pérdida permanente de derecho a cargos públicos.
+  4. *Reincidencia:* **Baneo permanente**.
+
+### Caso 8 — Desconexión en pleno duelo pactado (*Combat Logging*)
+- **Situación:** Activaron `[Pactar Duelo PvP]`, el duelo iba parejo y uno se desconectó para no perder.
+- **Artículo:** **Art. 2.4**.
+- **Sentencia:** **derrota automática** + obligación de entregar el loot o multa equivalente acordada. *(Si reincide/desacata la entrega -> **Art. 18.4**, baneo `3` días.)*
+
+### Caso 9 — Abuso de granja AFK sin activar `[Modo Granja AFK]`
+- **Situación:** Dejó una granja automática subiendo `MobsKilled` o racha de combate sin activar el tag.
+- **Artículo:** **Art. 7.1 / 16.2**.
+- **Sentencia:** resetear racha/ajuste con **Panel Admin -> Ajustar Stats** + multa **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
+
+### Caso 10 — Acusación falsa / "Fue mi hermano menor" / Árboles flotando
+- **Si acusa sin pruebas o inventa pruebas falsas:**
+  - Sin pruebas: **no se condena** (Art. 19.1).
+  - Pruebas sembradas/falsificadas: **Art. 17.5 (Perjurio)** -> `64` Diamantes + **Prisión Nivel 3 (`1,561` usos)**.
+- **Si dice "fue mi hermano menor":**
+  - **Art. 19.2:** **inadmisible.** Responde la cuenta titular igual.
+- **Si deja árboles flotando o cráteres en el camino/Spawn:**
+  - **Art. 11:** reparar/limpiar + multa **`64` Esmeraldas** *(si no coopera -> Prisión Nivel 1, `250` usos)*.
+
+---
+
+## Tabla de Consulta Rápida — Niveles de Prisión
+
+| Nivel | Tag | Usos a picar | Casos típicos |
+| :--- | :--- | :--- | :--- |
+| **Nivel 1** | `preso_nivel1` | **250** (Hierro) | Basura/obstrucción en Spawn, desacato menor |
+| **Nivel 2** | `preso_nivel2` | **750** (Hierro Unb III) | Robo 1ª vez, broma ilegal, aldeano doméstico, AFK sin tag |
+| **Nivel 3** | `preso_nivel3` | **1,561** (Diamante) | RDM sin agravantes, griefing de parcela, perjurio |
+| **Nivel 4** | `preso_nivel4` | **2,031** (Netherite) | RDM agravado (Admin/OP), robo reincidente |
+| **Nivel 5** | `preso_nivel5` | **4,683** (Diamante Unb III) | RDM usando comandos/OP, máquinas de lag / sabotaje |
+| **Nivel 6** | `preso_nivel6` | **6,093** (Netherite Unb III) | Hacks, X-Ray, Reach, duplicación (tras `7d` baneo) |

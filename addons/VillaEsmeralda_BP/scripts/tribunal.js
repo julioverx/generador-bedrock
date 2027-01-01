@@ -16,11 +16,13 @@ const BAIL_RELEASE_KEY = "villa_bail_releases";
 const MAX_CASES = 30;
 
 const ARTICLES = [
-  "Art. 1.5 - RDM / Homicidio sin Pacto",
-  "Art. 2.1 - Robo o Hurto",
-  "Art. 3.1 - Griefing / Danos a Propiedad",
-  "Art. 4.1 - Hacks / X-Ray / Dupes",
-  "Art. 5.3 - Abuso de Autoridad Admin",
+  "Art. 1.5 / 17.3 - RDM / Homicidio sin Pacto",
+  "Art. 17.1 - Robo, Hurto o Broma Ilegal",
+  "Art. 17.4 - Destruccion / Griefing de Parcela",
+  "Art. 18.1 / 18.2 - Hacks / X-Ray / Dupes",
+  "Art. 5.3 - Abuso de Autoridad Admin (OP)",
+  "Art. 16 - Falta Menor / Obstruccion / AFK",
+  "Art. 17.5 - Perjurio / Pruebas Falsas",
   "Otro Incumplimiento Constitucional"
 ];
 

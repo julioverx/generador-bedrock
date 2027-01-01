@@ -108,7 +108,7 @@ $wrpJson = @'
 [
   {
     "pack_id": "a2b13f89-4e78-4a92-b521-82782b6b2001",
-    "version": [1, 0, 6]
+    "version": [1, 0, 7]
   },
   {
     "pack_id": "c3d4e5f6-a1b2-4c3d-9e4f-5a6b7c8d9e0f",

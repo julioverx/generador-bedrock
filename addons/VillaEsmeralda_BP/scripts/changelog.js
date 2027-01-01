@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2027.01.01-v2",
-  title: "Actualizacion Villa Esmeralda (Reloj Organizado + Faro Central + Optimizacion Movil!)",
+  id: "2027.01.01-v3",
+  title: "Actualizacion Villa Esmeralda (Limpieza AAL + Tribunal v44 + Guias!)",
   lines: [
-    "El menu del Reloj paso de 23 botones a 5 categorias limpias (Mi Cuenta, Parcelas y Comercio, Eventos y Combate, Musica/Discoteca, Comunidad y Leyes) + alertas arriba solo cuando algo esta activo.",
-    "Faro laser de NOMADIX mejorado: 1 rayo central de colores cuando la fiesta esta activa (modo normal) y 5 rayos (4 esquinas + 1 central) en HORA LOCA.",
-    "Rendimiento optimizado para telefonos: ciclo visual de NOMADIX ajustado de 0.5s a 0.8s (16 ticks) con haces mas ligeros."
+    "Articulos del Tribunal actualizados para coincidir 1:1 con la Constitucion Magna v44 (Art. 16, 17, 18 y 5.3).",
+    "Carpeta antigua independiente AdvanceAdminLog depurada (AAL sigue funcionando integrado dentro de VillaEsmeralda_BP).",
+    "build.ps1 corregido para apuntar a VillaEsmeralda_RP v1.0.7."
   ]
 };
 
