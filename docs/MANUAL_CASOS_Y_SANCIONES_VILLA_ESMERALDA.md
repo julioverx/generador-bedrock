@@ -113,6 +113,11 @@ Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisa
 - **Decisión:** **Perdonado (`0` multa, `0` prisión)** si colabora y lo arregla de inmediato.
 - **Cuándo sí se sanciona (`Art. 17.2`):** si fue **adrede** (ignorar un límite advertido, ej. poner el doble de soportes sabiéndolo) o se niega a apagar/limpiar el problema → **`16` Bl. Diamante + `4` Lingotes Netherita**.
 
+### Caso 13 — La víctima perdona al acusado (Perdón de la Víctima)
+- **Situación:** El acusador y el acusado se arreglan entre amigos y la víctima quiere retirar cargos y sacarlo de prisión sin cobrar fianza.
+- **Artículo:** **Art. 19.6 (Derecho al Perdón de la Víctima)**.
+- **Procedimiento:** **solo la propia víctima** entra a **Reloj -> `[Comunidad y Leyes]` -> `[Tribunal y Juicios]` -> `[Perdonar / Retirar Cargos]`**, elige el caso y confirma **`[SI, Perdonar y Liberar]`**. *(El loot se devuelve o perdona entre ellos; no aplica a hacks/X-Ray/dupes.)*
+
 ---
 
 ## Tabla de Consulta Rápida — Niveles de Prisión

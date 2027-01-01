@@ -124,6 +124,7 @@ export function openTribunalPlayerMenu(player, goBack) {
     const cases = loadJson(CASES_KEY, []);
     const unpaid = cases.filter((c) => c.type === "sentencia" && c.status === "abierto" && c.bailBlocks > 0);
     const openComplaints = cases.filter((c) => c.type === "denuncia" && c.status === "abierto");
+    const myPardonable = cases.filter((c) => isPardonableBy(c, player.name));
 
     const form = new ActionFormData();
     form.title("§4[TRIBUNAL Y JUICIOS]§r");
@@ -131,23 +132,139 @@ export function openTribunalPlayerMenu(player, goBack) {
       `§fConstitucion Magna Villa Esmeralda\n` +
       `§7Sentencias con fianza/multa pendiente: §e${unpaid.length}\n` +
       `§7Denuncias en revision: §f${openComplaints.length}\n\n` +
-      `§7Puedes presentar denuncias o pagar la fianza/multa de un companero (entra directo a la Boveda).`
+      `§7Puedes denunciar, pagar fianza o (si eres la victima) perdonar y retirar cargos.`
     );
 
+    const actions = [];
     form.button("§c[Presentar Denuncia Formal]", "textures/items/book_writable");
+    actions.push("complaint");
     form.button(`§a[Pagar Fianza / Multa (${unpaid.length})]`, "textures/items/emerald");
+    actions.push("bail");
+    if (myPardonable.length > 0) {
+      form.button(`§a[Perdonar / Retirar Cargos (${myPardonable.length})]`, "textures/items/heart_of_the_sea");
+      actions.push("pardon");
+    }
     form.button("§b[Ver Casos y Sentencias Activas]", "textures/items/paper");
+    actions.push("docket");
     form.button(goBack ? "§7[Volver]" : "§c[Cerrar]", goBack ? "textures/items/arrow" : "textures/blocks/barrier");
+    actions.push("back");
 
     const back = () => openTribunalPlayerMenu(player, goBack);
     showFormSafely(player, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
-      if (res.selection === 0) openComplaintModal(player, back);
-      else if (res.selection === 1) openTribunalBailMenu(player, back);
-      else if (res.selection === 2) openDocketListMenu(player, back);
+      const act = actions[res.selection];
+      if (act === "complaint") openComplaintModal(player, back);
+      else if (act === "bail") openTribunalBailMenu(player, back);
+      else if (act === "pardon") openVictimPardonMenu(player, back);
+      else if (act === "docket") openDocketListMenu(player, back);
       else if (typeof goBack === "function") goBack();
     });
   } catch (e) {}
+}
+
+function isPardonableBy(c, playerName) {
+  if (!c || c.status !== "abierto" || !playerName) return false;
+  if (typeof c.article === "string" && c.article.includes("Art. 18.1")) return false; // State crime (hacks/dupes)
+  const lower = playerName.toLowerCase();
+  if (c.victim && String(c.victim).toLowerCase() === lower) return true;
+  if (!c.victim && c.type === "denuncia" && c.reporter && String(c.reporter).toLowerCase() === lower) return true;
+  return false;
+}
+
+function openVictimPardonMenu(victimPlayer, goBack) {
+  const list = loadJson(CASES_KEY, []).filter((c) => isPardonableBy(c, victimPlayer.name));
+  const form = new ActionFormData().title("§a[PERDON DE LA VICTIMA]§r");
+  if (list.length === 0) {
+    form.body("§7No tienes denuncias ni sentencias activas donde figures como victima.");
+    form.button("§7[Volver]", "textures/items/arrow");
+    showFormSafely(victimPlayer, form).then(() => goBack());
+    return;
+  }
+  form.body("§fSolo TU como victima puedes retirar cargos, liberar de prision y anular la fianza:");
+  for (const c of list) {
+    const kind = c.type === "sentencia" ? "SENTENCIA" : "DENUNCIA";
+    form.button(
+      `§a[${kind}] #${c.id} - ${c.accused}\n§8${c.bailBlocks > 0 ? "Fianza: " + c.bailBlocks + " Bl. Em" : "Sin fianza"}`,
+      "textures/items/emerald"
+    );
+  }
+  form.button("§7[Volver]", "textures/items/arrow");
+
+  const back = () => openVictimPardonMenu(victimPlayer, goBack);
+  showFormSafely(victimPlayer, form).then((res) => {
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection >= list.length) { goBack(); return; }
+    confirmVictimPardon(victimPlayer, list[res.selection].id, back);
+  });
+}
+
+function confirmVictimPardon(victimPlayer, caseId, goBack) {
+  const cases = loadJson(CASES_KEY, []);
+  const c = cases.find((x) => x.id === caseId && isPardonableBy(x, victimPlayer.name));
+  if (!c) {
+    victimPlayer.sendMessage("§e[TRIBUNAL] Ese caso ya fue cerrado o no te corresponde.");
+    goBack();
+    return;
+  }
+  const form = new ActionFormData()
+    .title(`§a[CONFIRMAR PERDON #${c.id}]§r`)
+    .body(
+      `§fAcusado: §e${c.accused}\n` +
+      `§fFalta: §7${c.article}\n` +
+      `§fPrision: §c${c.prisonLevel > 0 ? "Nivel " + c.prisonLevel : "No"}\n` +
+      `§fFianza pendiente: §a${c.bailBlocks > 0 ? c.bailBlocks + " Bl. Esmeralda" : "Ninguna"}\n\n` +
+      `§eAl aceptar tu perdon:\n` +
+      `§a- Se retiran todos los cargos\n` +
+      `§a- Se anula la fianza/multa pendiente\n` +
+      `§a- Se libera al acusado de prision (si estaba preso)\n` +
+      `§7(El loot se devuelve o perdona entre ustedes en persona.)`
+    )
+    .button(`§a[SI, Perdonar y Liberar a ${c.accused}]`, "textures/items/emerald")
+    .button("§7[Cancelar]", "textures/items/arrow");
+
+  showFormSafely(victimPlayer, form).then((res) => {
+    if (!res || res.canceled || res.selection !== 0) { goBack(); return; }
+    const fresh = loadJson(CASES_KEY, []);
+    const targetCase = fresh.find((x) => x.id === caseId && isPardonableBy(x, victimPlayer.name));
+    if (!targetCase) {
+      victimPlayer.sendMessage("§e[TRIBUNAL] Ese caso ya fue cerrado.");
+      goBack();
+      return;
+    }
+
+    const hadPrison = targetCase.type === "sentencia" && targetCase.prisonLevel > 0;
+    const oldBail = targetCase.bailBlocks || 0;
+    targetCase.status = "perdonado";
+    targetCase.pardonedBy = victimPlayer.name;
+    targetCase.bailBlocks = 0;
+    saveJson(CASES_KEY, fresh);
+
+    if (hadPrison) {
+      const accusedOnline = world.getAllPlayers().find((p) => p && p.isValid() && p.name === targetCase.accused);
+      if (accusedOnline && tribunalCtx && typeof tribunalCtx.releasePlayer === "function") {
+        tribunalCtx.releasePlayer(null, accusedOnline);
+        accusedOnline.sendMessage(`§a§l[PERDONADO!]§r §e${victimPlayer.name} §fretiro los cargos (#${targetCase.id}). Quedas libre y sin fianza!`);
+        try { accusedOnline.playSound("random.levelup", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
+      } else {
+        queueOfflineBailRelease(targetCase.accused);
+      }
+    }
+
+    try { victimPlayer.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+    world.sendMessage(
+      `§a§l[PERDON DE LA VICTIMA #${targetCase.id}]§r §e${victimPlayer.name} §fretiro los cargos contra §e${targetCase.accused}` +
+      `${oldBail > 0 ? ` §7(fianza de ${oldBail} Bl. Em anulada)` : ""}${hadPrison ? " §ay liberado de prision" : ""}§f!`
+    );
+    if (tribunalCtx && typeof tribunalCtx.sendDiscordEvent === "function") {
+      tribunalCtx.sendDiscordEvent(
+        "anuncios",
+        `Perdon de la Victima (#${targetCase.id})`,
+        `**Victima:** ${victimPlayer.name}\n**Perdonado:** ${targetCase.accused}\n**Falta:** ${targetCase.article}\n**Fianza anulada:** ${oldBail} Bl. Esmeralda\n**Estado:** Cargos retirados${hadPrison ? " y LIBERADO de prision." : "."}`,
+        3066993
+      );
+    }
+    goBack();
+  });
 }
 
 function openComplaintModal(reporter, goBack) {
@@ -186,6 +303,7 @@ function openComplaintModal(reporter, goBack) {
       status: "abierto",
       accused,
       reporter: reporter.name,
+      victim: reporter.name,
       article,
       prisonLevel: 0,
       bailBlocks: 0,
@@ -369,7 +487,7 @@ export function openAdminTribunalMenu(admin, callbacks, goBack) {
     const back = () => openAdminTribunalMenu(admin, callbacks, goBack);
     showFormSafely(admin, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
-      if (res.selection === 0) openSentenceModal(admin, callbacks, "", 0, "", back);
+      if (res.selection === 0) openSentenceModal(admin, callbacks, "", 0, "", "", back);
       else if (res.selection === 1) openAdminComplaintsList(admin, callbacks, back);
       else if (res.selection === 2) openAdminSentencesList(admin, callbacks, back);
       else if (typeof goBack === "function") goBack();
@@ -377,7 +495,7 @@ export function openAdminTribunalMenu(admin, callbacks, goBack) {
   } catch (e) {}
 }
 
-function openSentenceModal(admin, callbacks, presetAccused, presetArtIdx, presetNotes, goBack) {
+function openSentenceModal(admin, callbacks, presetAccused, presetArtIdx, presetNotes, presetVictim, goBack) {
   const players = world.getAllPlayers().filter((p) => p && p.isValid());
   const names = players.map((p) => p.name);
   names.unshift("(Escribir nombre abajo)");
@@ -397,7 +515,8 @@ function openSentenceModal(admin, callbacks, presetAccused, presetArtIdx, preset
       "Nivel 6 (Netherite Irromp)"
     ], 0)
     .textField("Fianza / Multa en Bloques de Esmeralda (0 = sin fianza)", "Ej: 16", "16")
-    .textField("Resolucion / Notas", "Motivo de la sentencia", presetNotes);
+    .textField("Resolucion / Notas", "Motivo de la sentencia", presetNotes)
+    .textField("Victima (puede perdonar y retirar cargos; vacio = Estado)", "Ej: NombreVictima", presetVictim || "");
 
   showFormSafely(admin, modal).then((res) => {
     if (!res || res.canceled || !res.formValues) {
@@ -411,6 +530,7 @@ function openSentenceModal(admin, callbacks, presetAccused, presetArtIdx, preset
     const prisonLevel = Number(res.formValues[3]) || 0;
     const bailBlocks = Math.max(0, parseInt(String(res.formValues[4] || "0").trim(), 10) || 0);
     const notes = String(res.formValues[5] || "").trim().slice(0, 140) || "Resolucion judicial oficial";
+    const victim = String(res.formValues[6] || "").trim();
 
     if (!accused) {
       admin.sendMessage("§c[TRIBUNAL] Debes indicar el acusado.");
@@ -425,6 +545,7 @@ function openSentenceModal(admin, callbacks, presetAccused, presetArtIdx, preset
       status: "abierto",
       accused,
       reporter: admin.name,
+      victim,
       article,
       prisonLevel,
       bailBlocks,
@@ -501,7 +622,7 @@ function openAdminComplaintsList(admin, callbacks, goBack) {
       if (dRes.selection === 0) {
         if (idx !== -1) { fresh[idx].status = "cerrado"; saveJson(CASES_KEY, fresh); }
         const artIdx = Math.max(0, ARTICLES.indexOf(c.article));
-        openSentenceModal(admin, callbacks, c.accused, artIdx, c.notes, back);
+        openSentenceModal(admin, callbacks, c.accused, artIdx, c.notes, c.victim || c.reporter || "", back);
       } else {
         if (idx !== -1) { fresh[idx].status = "cerrado"; saveJson(CASES_KEY, fresh); }
         admin.sendMessage(`§e[TRIBUNAL] Denuncia #${c.id} cerrada.`);

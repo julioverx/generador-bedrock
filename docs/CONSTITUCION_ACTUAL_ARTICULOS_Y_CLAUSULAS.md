@@ -114,7 +114,7 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
   - `18.2` Duplicación / exploits: `/clear` + **baneo `7` días SIN fianza** + **Nivel 6** *(reincidencia: baneo permanente)*.
   - `18.3` Sabotaje / máquinas de lag: demolición + baneo `3` días + **Nivel 5**.
   - `18.4` Desacato / fuga de prisión: baneo automático `3` días no convertibles.
-- **Art. 19 — Doctrina de Jurisprudencia:** (1) sin pruebas no hay condena, (2) "el hermano menor" no exime al titular, (3) "mod inofensivo" no vale si da ventaja, (4) matar Wandering Traders es 100% legal, (5) en hacks/dupes se confisca **antes** de los `10s` de gracia.
+- **Art. 19 — Doctrina de Jurisprudencia:** (1) sin pruebas no hay condena, (2) "el hermano menor" no exime al titular, (3) "mod inofensivo" no vale si da ventaja, (4) matar Wandering Traders es 100% legal, (5) en hacks/dupes se confisca **antes** de los `10s` de gracia, (6) **Perdón de la Víctima:** *si y solo si la propia víctima acepta* desde **Tribunal -> `[Perdonar / Retirar Cargos]`**, retira cargos, libera de prisión antes de tiempo, anula la fianza pendiente y decide la devolución del loot *(no aplica a hacks/dupes)*.
 
 ---
 

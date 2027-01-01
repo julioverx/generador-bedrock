@@ -12,12 +12,11 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2027.01.01-v4",
-  title: "Actualizacion Villa Esmeralda (Subasta Comunitaria en Garantia + Clausulas de Abandono!)",
+  id: "2027.01.01-v5",
+  title: "Actualizacion Villa Esmeralda (Derecho al Perdon de la Victima en Tribunal!)",
   lines: [
-    "Nueva [Subasta Comunitaria] en Reloj > Parcelas y Comercio (y Panel Admin): publica casas/lotes con sus coordenadas exactas.",
-    "El pago queda retenido en garantia hasta que el Admin adjudique la casa al ganador (100% a la Boveda) o cierre para demolicion (100% reembolso automatico a los demas).",
-    "Constitucion actualizada con clausulas exactas de Propiedad en Uso vs. en Desuso, 30 dias reales de rescate y 1 dia de subasta comunitaria."
+    "Si y solo si la propia victima lo acepta, ahora puede entrar a [Tribunal y Juicios] > [Perdonar / Retirar Cargos] para retirar la denuncia, liberar al acusado de prision antes de tiempo y anular toda fianza pendiente.",
+    "La devolucion (o perdon) del loot queda a acuerdo directo entre la victima y el acusado. No aplica a crimenes graves contra el Estado (hacks/X-Ray/dupes)."
   ]
 };
 
