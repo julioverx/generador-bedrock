@@ -948,8 +948,8 @@ function getEscribanoContext() {
 function sendWeeklySummaryToDiscord() {
   try {
     const desc = buildWeeklySummaryDescription(getEscribanoContext());
-    sendDiscordEvent("avisos", "Resumen Semanal de Villa Esmeralda", desc, 3447003);
-    world.sendMessage("§b[MINISTRO] §fResumen semanal enviado al canal #avisos-servidor de Discord.");
+    sendDiscordEvent("avisos", "Resumen de Villa Esmeralda", desc, 3447003);
+    world.sendMessage("§b[MINISTRO] §fResumen enviado al canal #avisos-servidor de Discord.");
   } catch (e) {}
 }
 
@@ -2462,17 +2462,19 @@ system.runInterval(() => {
   } catch (e) {}
 }, 20);
 
-// Periodic Chat Status Reminder, Urgent Kingdom Requests & Weekly Summary (Every 2.5 min / 3000 ticks)
+// Periodic Chat Status Reminder, Urgent Kingdom Requests & Discord Summary (Every 2.5 min / 3000 ticks)
+const DISCORD_SUMMARY_INTERVAL_MS = 2 * 24 * 60 * 60 * 1000; // Every 2 real days (48h)
+
 system.runInterval(() => {
   try {
     checkAndAnnounceUrgentRequest(sendDiscordEvent);
 
-    const currentWeek = Math.floor(Math.max(0, world.getDay()) / 7);
-    const lastWeek = world.getDynamicProperty("last_weekly_summary_week");
-    if (lastWeek === undefined) {
-      world.setDynamicProperty("last_weekly_summary_week", currentWeek);
-    } else if (currentWeek > lastWeek) {
-      world.setDynamicProperty("last_weekly_summary_week", currentWeek);
+    const nowMs = Date.now();
+    const lastSummaryTs = Number(world.getDynamicProperty("last_discord_summary_ts") || 0);
+    if (!lastSummaryTs) {
+      world.setDynamicProperty("last_discord_summary_ts", nowMs);
+    } else if (nowMs - lastSummaryTs >= DISCORD_SUMMARY_INTERVAL_MS) {
+      world.setDynamicProperty("last_discord_summary_ts", nowMs);
       sendWeeklySummaryToDiscord();
     }
 

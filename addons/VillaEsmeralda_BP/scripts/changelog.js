@@ -12,12 +12,11 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2026.12.31-v8",
-  title: "Actualizacion Villa Esmeralda (Bebedor Pro por Fiesta con 10% Descuento + Reinicio Diario!)",
+  id: "2027.01.01-v1",
+  title: "Actualizacion Villa Esmeralda (Resumen de Discord cada 2 dias reales)",
   lines: [
-    "Los [Bebedor Profesional] ahora reciben 10% de descuento en tragos mientras la fiesta y el dia real esten activos (3->2 Em, Champan 9->8 Em, Tequila 128->115 Em).",
-    "El contador de bebidas se reinicia automaticamente cada 1 dia real (excepto para quienes ya son [Borracho] o [Bebedor Profesional] activo).",
-    "Al terminar la fiesta se reinician los cargos de [Bebedor Profesional]; solo [Borracho] permanece fijo hasta cumplir 7 dias reales sobrio o tomar la Pocion de Rehabilitacion."
+    "El resumen automatico enviado a Discord (#avisos-servidor) ya no depende de los dias de Minecraft (que pasaban cada ~2 horas reales al dormir).",
+    "Ahora se envia una sola vez cada 2 dias REALES (48 horas), guardando la fecha aunque el servidor se reinicie."
   ]
 };
 
