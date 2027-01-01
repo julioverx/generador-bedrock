@@ -12,11 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2027.01.01-v1",
-  title: "Actualizacion Villa Esmeralda (Resumen de Discord cada 2 dias reales)",
+  id: "2027.01.01-v2",
+  title: "Actualizacion Villa Esmeralda (Reloj Organizado + Faro Central + Optimizacion Movil!)",
   lines: [
-    "El resumen automatico enviado a Discord (#avisos-servidor) ya no depende de los dias de Minecraft (que pasaban cada ~2 horas reales al dormir).",
-    "Ahora se envia una sola vez cada 2 dias REALES (48 horas), guardando la fecha aunque el servidor se reinicie."
+    "El menu del Reloj paso de 23 botones a 5 categorias limpias (Mi Cuenta, Parcelas y Comercio, Eventos y Combate, Musica/Discoteca, Comunidad y Leyes) + alertas arriba solo cuando algo esta activo.",
+    "Faro laser de NOMADIX mejorado: 1 rayo central de colores cuando la fiesta esta activa (modo normal) y 5 rayos (4 esquinas + 1 central) en HORA LOCA.",
+    "Rendimiento optimizado para telefonos: ciclo visual de NOMADIX ajustado de 0.5s a 0.8s (16 ticks) con haces mas ligeros."
   ]
 };
 

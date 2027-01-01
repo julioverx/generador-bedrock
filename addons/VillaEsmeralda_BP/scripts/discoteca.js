@@ -1549,7 +1549,7 @@ function drawSweepingLasers(b, beamCount = 2, phaseOffset = 0, useDjOrigin = fal
     const oz = useDjOrigin && b.djZ !== null ? b.djZ + b.djDirZ * 1.4 : b.cz;
     const tx = Math.max(b.minX, Math.min(b.maxX, b.cx + Math.cos(a) * radX));
     const tz = Math.max(b.minZ, Math.min(b.maxZ, b.cz + Math.sin(a) * radZ));
-    spawnLaserLine(dim, ox, oy, oz, tx, b.floorY + 0.2, tz, molang, 0.7, 22);
+    spawnLaserLine(dim, ox, oy, oz, tx, b.floorY + 0.2, tz, molang, 0.9, 16);
   }
 }
 
@@ -1557,23 +1557,25 @@ function drawRooftopSkyBeacons(b, inHoraLoca = false) {
   if (!b.zone) return;
   const dim = world.getDimension(b.dimId);
   const roofY = b.zone.maxY + 2.2;
-  const topY = roofY + (inHoraLoca ? 28 : 22);
-  const step = inHoraLoca ? 1.1 : 1.4;
+  const topY = roofY + (inHoraLoca ? 28 : 24);
+  const step = inHoraLoca ? 1.4 : 1.3;
+  const centerPt = {
+    x: (b.zone.minX + b.zone.maxX + 1) / 2,
+    z: (b.zone.minZ + b.zone.maxZ + 1) / 2
+  };
   const points = inHoraLoca
     ? [
         { x: b.zone.minX + 1.5, z: b.zone.minZ + 1.5 },
         { x: b.zone.maxX - 0.5, z: b.zone.minZ + 1.5 },
         { x: b.zone.minX + 1.5, z: b.zone.maxZ - 0.5 },
-        { x: b.zone.maxX - 0.5, z: b.zone.maxZ - 0.5 }
+        { x: b.zone.maxX - 0.5, z: b.zone.maxZ - 0.5 },
+        centerPt
       ]
-    : [
-        { x: b.zone.minX + 2.5, z: b.zone.maxZ - 1.5 },
-        { x: b.zone.maxX - 1.5, z: b.zone.maxZ - 1.5 }
-      ];
+    : [centerPt];
   const colorShift = Math.floor(discoShowTick / (inHoraLoca ? 1 : 2));
   points.forEach((pt, idx) => {
     const molang = LASER_MOLANGS[(colorShift + idx * 2) % LASER_MOLANGS.length];
-    spawnLaserLine(dim, pt.x, roofY, pt.z, pt.x, topY, pt.z, molang, step, 24);
+    spawnLaserLine(dim, pt.x, roofY, pt.z, pt.x, topY, pt.z, molang, step, 20);
   });
 }
 
@@ -2043,7 +2045,7 @@ export function initDiscoteca(ctx) {
     } catch (e) {}
   }, 10);
 
-  // Dynamic 2-floor club stage show (0.5s cycle while Jukebox plays & lights are ON)
+  // Dynamic 2-floor club stage show (16 ticks / 0.8s cycle for mobile FPS)
   system.runInterval(() => {
     try {
       const loc = getDiscoLoc();
@@ -2178,7 +2180,7 @@ export function initDiscoteca(ctx) {
           { x: b.flameMinX, z: b.flameMinZ }
         ];
         for (const c of hlCorners) {
-          for (let y = b.floorY; y <= b.ceilY - 0.5; y += 0.7) {
+          for (let y = b.floorY; y <= b.ceilY - 0.5; y += 0.9) {
             try { dim.spawnParticle("minecraft:basic_flame_particle", { x: c.x, y, z: c.z }); } catch (e) {}
           }
         }
@@ -2211,20 +2213,20 @@ export function initDiscoteca(ctx) {
             try { dim.spawnParticle("minecraft:totem_particle", randInCore(b, b.floorY + 1.0, b.ceilY)); } catch (e) {}
           }
         }
-        if (discoShowTick % 6 === 2) {
+        if (discoShowTick % 4 === 2) {
           triggerDiscoFireworks(loc, null, 2);
         }
-        if (discoShowTick % 5 === 0) {
+        if (discoShowTick % 4 === 0) {
           for (const p of inPlayers) {
             try { p.playSound("firework.blast", { volume: 0.65, pitch: 1.05 + Math.random() * 0.25 }); } catch (e) {}
           }
-          for (let i = 0; i < 12; i++) {
+          for (let i = 0; i < 8; i++) {
             try { dim.spawnParticle("minecraft:campfire_smoke_particle", randInBounds(b, b.floorY + 0.1, b.floorY + 0.8)); } catch (e) {}
           }
         }
       } else {
         // --- NORMAL MODE (Classy VIP club glow on both floors) ---
-        if (discoShowTick % 32 === 14) {
+        if (discoShowTick % 20 === 10) {
           triggerDiscoFireworks(loc, null, 1);
         }
         for (let i = 0; i < 6; i++) {
@@ -2299,7 +2301,7 @@ export function initDiscoteca(ctx) {
         } catch (e) {}
       }
     } catch (e) {}
-  }, 10);
+  }, 16);
 
   // Roleplay drink effects + 5-tier progressive intoxication + milk sober-up + Tequila piche glitch
   world.afterEvents.itemCompleteUse.subscribe((event) => {

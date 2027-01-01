@@ -3275,48 +3275,38 @@ function openClockMainMenu(player) {
 
     const statusBadge = getPlaytimeStatusBadge(player.name);
     const isAdmin = canManageVip(player);
+    const canDisco = isAdmin || isDiscoManager(player);
     const afkOn = player.hasTag("ignorar_escribano") || player.hasTag("ignorar_sistema") || player.hasTag("ignorar_escribano_temp");
+    const airdropLive = Boolean(getAirdropState());
+    const bossLive = isBossActive();
+    const pollLive = isPollOpen();
+    const duelPending = hasPendingInvite(player.id);
+    const curSeason = getActiveSeason();
 
     const form = new ActionFormData();
     form.title("§6[MENU PRINCIPAL DE LA VILLA]§r");
-    form.body(`§f¡Hola, §e${player.name}§f!\n${statusBadge}\n§7Acceso rapido a misiones, perfil, titulos, parcelas y reglas.`);
+    form.body(`§fHola, §e${player.name}§f!\n${statusBadge}\n§7Elige una categoria:`);
 
-    const airdropLive = Boolean(getAirdropState());
-    const curSeason = getActiveSeason();
     const actions = [];
     const addBtn = (label, icon, key) => {
       form.button(label, icon);
       actions.push(key);
     };
 
-    if (isBoxingBettingOpen()) {
-      addBtn("§6[APUESTAS DE BOXEO!]", "textures/items/emerald", "bets");
-    }
-    addBtn("§e[Misiones y Contrato]", "textures/items/book_writable", "missions");
-    addBtn("§b[Mi Perfil y Logros]", "textures/items/paper", "profile");
-    addBtn("§6[Selector de Titulos]", "textures/items/name_tag", "titles");
-    addBtn("§a[Parcelas Protegidas]", "textures/items/soul_lantern", "claims");
-    addBtn("§e[Comercio: Tiendas / Subastas]", "textures/items/gold_ingot", "commerce");
-    addBtn("§4[Tribunal y Juicios]", "textures/items/book_writable", "tribunal");
-    addBtn(afkOn ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat", "afk");
-    addBtn("§c[Eventos Festivos]", "textures/items/fireworks", "festivos");
-    addBtn("§d[Bromas (Modo Prank)]", "textures/items/egg", "pranks");
-    addBtn("§b[Pasaporte del Explorador]", "textures/items/map_filled", "passport");
-    addBtn(`§b[Museo y ${curSeason.name.split(" ")[0]}]`, "textures/items/nether_star", "museum");
-    addBtn("§a[Reto Cooperativo Global]", "textures/items/emerald", "coop");
-    addBtn(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item", "airdrop");
-    addBtn(hasPendingInvite(player.id) ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword", "duel");
-    addBtn("§d[Rockola / Musica]", "textures/items/record_cat", "music");
-    if (isAdmin || isDiscoManager(player)) {
-      addBtn("§d[Discoteca]", "textures/items/fireworks", "disco");
-    }
-    addBtn(isBossActive() ? "§4[ALTAR DE JEFES: ACTIVO!]" : "§5[Altar de Jefes (Trilogia)]", "textures/items/nether_star", "bosses");
-    addBtn(isPollOpen() ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable", "voting");
-    addBtn("§b[Novedades del Servidor]", "textures/items/paper", "changelog");
-    addBtn("§f[Reglas Rapidas]", "textures/items/book_normal", "rules");
-    if (isAdmin) {
-      addBtn("§6[Panel de Administracion]", "textures/items/nether_star", "admin");
-    }
+    // Live alerts shown at top ONLY when active
+    if (isBoxingBettingOpen()) addBtn("§6[APUESTAS DE BOXEO!]", "textures/items/emerald", "bets");
+    if (duelPending) addBtn("§e[RETO DE DUELO PENDIENTE!]", "textures/items/iron_sword", "duel");
+    if (pollLive) addBtn("§e[Votacion ACTIVA!]", "textures/items/book_writable", "voting");
+    if (airdropLive) addBtn("§e[Airdrop: ACTIVO!]", "textures/items/compass_item", "airdrop");
+    if (bossLive) addBtn("§4[ALTAR DE JEFES: ACTIVO!]", "textures/items/nether_star", "bosses");
+
+    // 5 clean categories (+ Admin for admins)
+    addBtn("§b[Mi Cuenta y Progreso]", "textures/items/paper", "cat_account");
+    addBtn("§a[Parcelas y Comercio]", "textures/items/gold_ingot", "cat_commerce");
+    addBtn("§c[Eventos y Combate]", "textures/items/iron_sword", "cat_events");
+    addBtn(canDisco ? "§d[Musica y Discoteca]" : "§d[Rockola / Musica]", "textures/items/record_cat", "cat_music");
+    addBtn("§e[Comunidad y Leyes]", "textures/items/book_writable", "cat_community");
+    if (isAdmin) addBtn("§6[Panel de Administracion]", "textures/items/nether_star", "admin");
     addBtn("§c[Cerrar]§r", "textures/blocks/barrier", "close");
 
     const adminCallbacks = {
@@ -3348,64 +3338,132 @@ function openClockMainMenu(player) {
       giveEnchantedBookItem
     };
 
-    const back = () => openClockMainMenu(player);
+    const backMain = () => openClockMainMenu(player);
     const ctx = getEscribanoContext();
+
+    const openAccountSubmenu = () => {
+      const afkNow = player.hasTag("ignorar_escribano") || player.hasTag("ignorar_sistema") || player.hasTag("ignorar_escribano_temp");
+      const sub = new ActionFormData()
+        .title("§b[MI CUENTA Y PROGRESO]§r")
+        .body("§fConsulta tu perfil, titulos, pasaporte, misiones y modo AFK.")
+        .button("§b[Mi Perfil y Logros]", "textures/items/paper")
+        .button("§6[Selector de Titulos]", "textures/items/name_tag")
+        .button("§b[Pasaporte del Explorador]", "textures/items/map_filled")
+        .button("§e[Misiones y Contrato]", "textures/items/book_writable")
+        .button(afkNow ? "§e[Modo Granja AFK: ON]" : "§d[Modo Granja AFK: OFF]", "textures/items/wheat")
+        .button("§7[Volver]", "textures/items/arrow");
+      const ret = () => openAccountSubmenu();
+      sub.show(player).then((sr) => {
+        if (sr.canceled || sr.selection === undefined) return;
+        if (sr.selection === 0) openProfileMenu(player, ctx, ret);
+        else if (sr.selection === 1) openTitleMenu(player);
+        else if (sr.selection === 2) openPassportMenu(player, ret);
+        else if (sr.selection === 3) openMissionsAndContractHub(player, ctx, ret);
+        else if (sr.selection === 4) { toggleAfkEscribano(player); ret(); }
+        else backMain();
+      }).catch(() => {});
+    };
+
+    const openCommerceSubmenu = () => {
+      const com = new ActionFormData()
+        .title("§a[PARCELAS Y COMERCIO]§r")
+        .body("§fProtege tu base o comercia en Villa Esmeralda:\n§7- Cofres-Tienda y Servicios: §a0% impuesto!\n§7- Subastas rapidas: §e5% impuesto -> Boveda.")
+        .button("§a[Parcelas Protegidas]", "textures/items/soul_lantern")
+        .button("§a[Tiendas y Locales 3D (0%)]", "textures/items/emerald")
+        .button("§b[Tablon de Servicios (0%)]", "textures/items/book_writable")
+        .button("§e[Casa de Subastas (5%)]", "textures/items/gold_ingot")
+        .button("§7[Volver]", "textures/items/arrow");
+      const ret = () => openCommerceSubmenu();
+      com.show(player).then((cr) => {
+        if (cr.canceled || cr.selection === undefined) return;
+        if (cr.selection === 0) openMyClaimsMenu(player);
+        else if (cr.selection === 1) openShopsHubMenu(player, isAdmin, { isVaultChestAt, isInVaultZone, getClaimAt, getClaims, isClaimAdmin }, ret);
+        else if (cr.selection === 2) openServicesMenu(player, isAdmin, ret);
+        else if (cr.selection === 3) openAuctionMenu(player, ret);
+        else backMain();
+      }).catch(() => {});
+    };
+
+    const openEventsSubmenu = () => {
+      const sub = new ActionFormData()
+        .title("§c[EVENTOS Y COMBATE]§r")
+        .body(`§fEstacion actual: ${curSeason.color}${curSeason.name}`)
+        .button("§a[Reto Cooperativo Global]", "textures/items/emerald")
+        .button(airdropLive ? "§e[Airdrop: ACTIVO!]" : "§6[Airdrop: Cofre del Cielo]", "textures/items/compass_item")
+        .button(bossLive ? "§4[ALTAR DE JEFES: ACTIVO!]" : "§5[Altar de Jefes (Trilogia)]", "textures/items/nether_star")
+        .button(duelPending ? "§e[RETO DE DUELO!]" : "§c[Pactar Duelo PvP]", "textures/items/iron_sword")
+        .button("§c[Eventos Festivos]", "textures/items/fireworks")
+        .button("§d[Bromas (Modo Prank)]", "textures/items/egg")
+        .button("§6[Museo de Primeros Logros]", "textures/items/nether_star")
+        .button(`§b[Estacion: ${curSeason.name.split(" ")[0]}]`, "textures/items/wheat")
+        .button("§7[Volver]", "textures/items/arrow");
+      const ret = () => openEventsSubmenu();
+      sub.show(player).then((sr) => {
+        if (sr.canceled || sr.selection === undefined) return;
+        if (sr.selection === 0) openCoopGoalMenu(player, ctx, ret);
+        else if (sr.selection === 1) openAirdropStatusMenu(player, ret);
+        else if (sr.selection === 2) openBossesInfoMenu(player, ret);
+        else if (sr.selection === 3) openDuelMenu(player, ctx, ret);
+        else if (sr.selection === 4) openFestivosPlayerMenu(player, ctx, ret);
+        else if (sr.selection === 5) openPranksMenu(player, ctx, ret);
+        else if (sr.selection === 6) openMuseumMenu(player, ret);
+        else if (sr.selection === 7) openSeasonInfoMenu(player, ret);
+        else backMain();
+      }).catch(() => {});
+    };
+
+    const openMusicSubmenu = () => {
+      const sub = new ActionFormData()
+        .title("§d[MUSICA Y DISCOTECA]§r")
+        .body("§fElige tu Rockola personal o el panel de NOMADIX:")
+        .button("§d[Rockola / Musica]", "textures/items/record_cat")
+        .button("§d[Discoteca]", "textures/items/fireworks")
+        .button("§7[Volver]", "textures/items/arrow");
+      const ret = () => openMusicSubmenu();
+      sub.show(player).then((sr) => {
+        if (sr.canceled || sr.selection === undefined) return;
+        if (sr.selection === 0) openMusicMenu(player, isAdmin, ret);
+        else if (sr.selection === 1) openDiscotecaMenu(player, isAdmin, ret);
+        else backMain();
+      }).catch(() => {});
+    };
+
+    const openCommunitySubmenu = () => {
+      const sub = new ActionFormData()
+        .title("§e[COMUNIDAD Y LEYES]§r")
+        .body("§fJusticia, votaciones, novedades y reglas de Villa Esmeralda:")
+        .button("§4[Tribunal y Juicios]", "textures/items/book_writable")
+        .button(pollLive ? "§e[Votacion ACTIVA!]" : "§d[Votaciones]", "textures/items/book_writable")
+        .button("§b[Novedades del Servidor]", "textures/items/paper")
+        .button("§f[Reglas Rapidas]", "textures/items/book_normal")
+        .button("§7[Volver]", "textures/items/arrow");
+      const ret = () => openCommunitySubmenu();
+      sub.show(player).then((sr) => {
+        if (sr.canceled || sr.selection === undefined) return;
+        if (sr.selection === 0) openTribunalPlayerMenu(player, ret);
+        else if (sr.selection === 1) openVotingPlayerMenu(player, ret);
+        else if (sr.selection === 2) openChangelogMenu(player, ret);
+        else if (sr.selection === 3) openRulesMenu(player, ctx, ret);
+        else backMain();
+      }).catch(() => {});
+    };
 
     form.show(player).then((res) => {
       if (res.canceled || res.selection === undefined) return;
       const act = actions[res.selection];
 
-      if (act === "bets") openBoxingBetMenu(player, back);
-      else if (act === "missions") openMissionsAndContractHub(player, ctx, back);
-      else if (act === "profile") openProfileMenu(player, ctx, back);
-      else if (act === "titles") openTitleMenu(player);
-      else if (act === "claims") openMyClaimsMenu(player);
-      else if (act === "commerce") {
-        const com = new ActionFormData()
-          .title("§e[COMERCIO DE LA VILLA]§r")
-          .body("§fElige la modalidad:\n§7- Cofres-Tienda y Servicios: §a0% impuesto!\n§7- Subastas rapidas desde Reloj: §e5% impuesto -> Boveda.")
-          .button("§a[Tiendas y Locales 3D (0%)]", "textures/items/emerald")
-          .button("§b[Tablon de Servicios (0%)]", "textures/items/book_writable")
-          .button("§e[Casa de Subastas (5%)]", "textures/items/gold_ingot")
-          .button("§7[Volver]", "textures/items/arrow");
-        const comBack = () => openClockMainMenu(player);
-        com.show(player).then((cr) => {
-          if (cr.canceled || cr.selection === undefined) return;
-          if (cr.selection === 0) openShopsHubMenu(player, isAdmin, { isVaultChestAt, isInVaultZone, getClaimAt, getClaims, isClaimAdmin }, comBack);
-          else if (cr.selection === 1) openServicesMenu(player, isAdmin, comBack);
-          else if (cr.selection === 2) openAuctionMenu(player, comBack);
-          else comBack();
-        }).catch(() => {});
-      }
-      else if (act === "tribunal") openTribunalPlayerMenu(player, back);
-      else if (act === "afk") {
-        toggleAfkEscribano(player);
-        openClockMainMenu(player);
-      } else if (act === "festivos") openFestivosPlayerMenu(player, ctx, back);
-      else if (act === "pranks") openPranksMenu(player, ctx, back);
-      else if (act === "passport") openPassportMenu(player, back);
-      else if (act === "museum") {
-        const sub = new ActionFormData()
-          .title("§b[MUSEO Y ESTACION]§r")
-          .body(`§fEstacion actual: ${curSeason.color}${curSeason.name}`)
-          .button("§6[Museo de Primeros Logros]", "textures/items/nether_star")
-          .button("§b[Info de Estacion Actual]", "textures/items/wheat")
-          .button("§7[Volver]", "textures/items/arrow");
-        sub.show(player).then((sr) => {
-          if (sr.canceled || sr.selection === undefined) return;
-          if (sr.selection === 0) openMuseumMenu(player, back);
-          else if (sr.selection === 1) openSeasonInfoMenu(player, back);
-          else back();
-        }).catch(() => {});
-      } else if (act === "coop") openCoopGoalMenu(player, ctx, back);
-      else if (act === "airdrop") openAirdropStatusMenu(player, back);
-      else if (act === "duel") openDuelMenu(player, ctx, back);
-      else if (act === "music") openMusicMenu(player, isAdmin, back);
-      else if (act === "disco") openDiscotecaMenu(player, isAdmin, back);
-      else if (act === "bosses") openBossesInfoMenu(player, back);
-      else if (act === "voting") openVotingPlayerMenu(player, back);
-      else if (act === "changelog") openChangelogMenu(player, back);
-      else if (act === "rules") openRulesMenu(player, ctx, back);
+      if (act === "bets") openBoxingBetMenu(player, backMain);
+      else if (act === "duel") openDuelMenu(player, ctx, backMain);
+      else if (act === "voting") openVotingPlayerMenu(player, backMain);
+      else if (act === "airdrop") openAirdropStatusMenu(player, backMain);
+      else if (act === "bosses") openBossesInfoMenu(player, backMain);
+      else if (act === "cat_account") openAccountSubmenu();
+      else if (act === "cat_commerce") openCommerceSubmenu();
+      else if (act === "cat_events") openEventsSubmenu();
+      else if (act === "cat_music") {
+        if (canDisco) openMusicSubmenu();
+        else openMusicMenu(player, isAdmin, backMain);
+      } else if (act === "cat_community") openCommunitySubmenu();
       else if (act === "admin" && isAdmin) openAdminMasterMenu(player, adminCallbacks);
     }).catch(() => {});
   } catch (e) {}
