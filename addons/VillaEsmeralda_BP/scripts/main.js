@@ -48,6 +48,7 @@ import { initBosses, handleBossAltarInteract, isBossActive, openBossesInfoMenu }
 import { initMuseum, recordServerFirst, openMuseumMenu } from "./museum.js";
 import { initSeasons, getActiveSeason, getSeasonQuestBonus, openSeasonInfoMenu } from "./seasons.js";
 import { initAuctions, openAuctionMenu } from "./auctions.js";
+import { initCommunityAuctions, openCommunityAuctionsMenu, hasActiveCommunityAuction } from "./communityAuctions.js";
 import { initTribunal, openTribunalPlayerMenu, openTribunalBailMenu } from "./tribunal.js";
 import {
   initDiscoteca,
@@ -77,6 +78,7 @@ initPlaytime();
 initMuseum({ sendDiscordEvent });
 initSeasons();
 initAuctions({ depositToVaultAsync, sendDiscordEvent });
+initCommunityAuctions({ depositToVaultAsync, sendDiscordEvent });
 initTribunal({ depositToVaultAsync, releasePlayer: releasePlayerFromHub, sendDiscordEvent });
 initDiscoteca({ depositToVaultAsync, sendDiscordEvent, isBoxingActive, isPlayerInActiveDuel });
 initShops({ sendDiscordEvent, isClaimAdmin });
@@ -3299,6 +3301,7 @@ function openClockMainMenu(player) {
     if (pollLive) addBtn("§e[Votacion ACTIVA!]", "textures/items/book_writable", "voting");
     if (airdropLive) addBtn("§e[Airdrop: ACTIVO!]", "textures/items/compass_item", "airdrop");
     if (bossLive) addBtn("§4[ALTAR DE JEFES: ACTIVO!]", "textures/items/nether_star", "bosses");
+    if (hasActiveCommunityAuction()) addBtn("§6[Subasta Comunitaria ACTIVA!]", "textures/items/gold_ingot", "comm_auctions");
 
     // 5 clean categories (+ Admin for admins)
     addBtn("§b[Mi Cuenta y Progreso]", "textures/items/paper", "cat_account");
@@ -3372,6 +3375,7 @@ function openClockMainMenu(player) {
         .button("§a[Tiendas y Locales 3D (0%)]", "textures/items/emerald")
         .button("§b[Tablon de Servicios (0%)]", "textures/items/book_writable")
         .button("§e[Casa de Subastas (5%)]", "textures/items/gold_ingot")
+        .button("§6[Subasta Comunitaria (Casas/Lotes)]", "textures/items/emerald")
         .button("§7[Volver]", "textures/items/arrow");
       const ret = () => openCommerceSubmenu();
       com.show(player).then((cr) => {
@@ -3380,6 +3384,7 @@ function openClockMainMenu(player) {
         else if (cr.selection === 1) openShopsHubMenu(player, isAdmin, { isVaultChestAt, isInVaultZone, getClaimAt, getClaims, isClaimAdmin }, ret);
         else if (cr.selection === 2) openServicesMenu(player, isAdmin, ret);
         else if (cr.selection === 3) openAuctionMenu(player, ret);
+        else if (cr.selection === 4) openCommunityAuctionsMenu(player, ret);
         else backMain();
       }).catch(() => {});
     };
@@ -3457,6 +3462,7 @@ function openClockMainMenu(player) {
       else if (act === "voting") openVotingPlayerMenu(player, backMain);
       else if (act === "airdrop") openAirdropStatusMenu(player, backMain);
       else if (act === "bosses") openBossesInfoMenu(player, backMain);
+      else if (act === "comm_auctions") openCommunityAuctionsMenu(player, backMain);
       else if (act === "cat_account") openAccountSubmenu();
       else if (act === "cat_commerce") openCommerceSubmenu();
       else if (act === "cat_events") openEventsSubmenu();

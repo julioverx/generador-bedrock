@@ -98,6 +98,15 @@ Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisa
 - **Si deja árboles flotando o cráteres en el camino/Spawn:**
   - **Art. 11:** reparar/limpiar + multa exacta de **`32` Bl. Esmeralda** *(si no coopera -> Prisión Nivel 1, `250` usos)*.
 
+### Caso 11 — Casa "hecha por hacer" o abandonada (Subasta Comunitaria)
+- **Situación:** Un jugador levantó una casa vacía sin cama, sin cofres de uso real ni cartel de obra vigente y lleva `15` días reales sin tocarla.
+- **Artículo:** **Art. 1.3 (Propiedad en Desuso / Abandono Estatal)**.
+- **Procedimiento:**
+  1. Avisar por chat/voz/Discord dando **`30` días reales** para que la reclame o retome uso *(prórroga única de `30` días si avisa antes por viaje/estudios)*.
+  2. Si no responde, pararse en el centro/entrada de la casa y abrir **Panel Admin -> `[Subasta Comunitaria (Admin)]` -> `[+ Crear Lote / Casa Aqui]`**.
+  3. La subasta dura **`1` día real**: los interesados pagan desde **Reloj -> `[Parcelas y Comercio]` -> `[Subasta Comunitaria]`** (el pago queda **retenido en garantía**, permitiendo varios oferentes o editar el precio).
+  4. Al cerrar ese mismo día: **`[Adjudicar y Liberar a <Ganador>]`** (`100%` Bóveda + reembolso automático `100%` a los demás) o **`[Cerrar: Demolicion]`** (reembolso `100%` a todos, demolición manual y materiales a la Bóveda).
+
 ---
 
 ## Tabla de Consulta Rápida — Niveles de Prisión

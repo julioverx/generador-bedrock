@@ -12,12 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2027.01.01-v3",
-  title: "Actualizacion Villa Esmeralda (Limpieza AAL + Tribunal v44 + Guias!)",
+  id: "2027.01.01-v4",
+  title: "Actualizacion Villa Esmeralda (Subasta Comunitaria en Garantia + Clausulas de Abandono!)",
   lines: [
-    "Articulos del Tribunal actualizados para coincidir 1:1 con la Constitucion Magna v44 (Art. 16, 17, 18 y 5.3).",
-    "Carpeta antigua independiente AdvanceAdminLog depurada (AAL sigue funcionando integrado dentro de VillaEsmeralda_BP).",
-    "build.ps1 corregido para apuntar a VillaEsmeralda_RP v1.0.7."
+    "Nueva [Subasta Comunitaria] en Reloj > Parcelas y Comercio (y Panel Admin): publica casas/lotes con sus coordenadas exactas.",
+    "El pago queda retenido en garantia hasta que el Admin adjudique la casa al ganador (100% a la Boveda) o cierre para demolicion (100% reembolso automatico a los demas).",
+    "Constitucion actualizada con clausulas exactas de Propiedad en Uso vs. en Desuso, 30 dias reales de rescate y 1 dia de subasta comunitaria."
   ]
 };
 

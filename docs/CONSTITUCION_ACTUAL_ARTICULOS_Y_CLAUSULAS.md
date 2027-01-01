@@ -24,7 +24,10 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 - **Art. 1 — Propiedad Protegida y Anti-Acaparamiento**
   - `1.1` Farola de Alma (`soul_lantern`) = parcela de `16x16` (máx. `12` por jugador).
   - `1.2` Prohibido robar, quemar o vandalizar propiedad ajena **tenga o no Farola**. Se considera propiedad privada sin Farola todo lo anunciado por **voz/chat/Discord**, con **cartel con el nombre del dueño**, o con **indicio evidente** de pertenecer a alguien (cofres ordenados, cama, cultivo cercado, estructura artificial o iluminación intencional).
-  - `1.3` Abandono estatal: **solo el Estado**, tras `30` días inactivo + `7` días de aviso en `#anuncios`, puede subastar o retirar una parcela abandonada.
+  - `1.3` **Propiedad en Uso vs. en Desuso y Subasta Comunitaria (Abandono Estatal):**
+    - *En uso* *(cumple al menos 1)*: (a) residencia principal (cofres diarios o cama activa), (b) granja/almacén/tienda visitada o mantenida al menos **1 vez cada `15` días reales**, o (c) obra con avance o cartel `"En construcción — [Dueño]"` *(máx. `30` días reales sin avance)*.
+    - *En desuso ("casa por hacer")*: vacía o a medio terminar sin cama, sin cofres de uso real, sin cartel vigente y sin actividad por **`15` días reales**.
+    - *Proceso:* aviso formal (**`30` días reales** para rescatar; prórroga de **`30` días** extra si avisa antes por viaje/estudios) -> **Subasta Comunitaria de `1` día real** desde **Reloj -> `[Parcelas y Comercio]` -> `[Subasta Comunitaria]`** (pago retenido en garantía hasta adjudicación Admin; ganador -> `100%` Bóveda, demás -> `100%` reembolso) -> si nadie compra ese día, **cierre y demolición manual** guardando todo en la Bóveda.
   - `1.4` *Claim-blocking*: prohibido poner farolas a `< 20` bloques del Spawn, en estructuras públicas únicas o a `< 10` bloques de parcela ajena sin permiso.
   - `1.5` PvP y loot legales **únicamente** con Duelo Pactado activo en el Reloj (`15` min) o guerra formal en Discord. Sin pacto, el sistema alerta `[POSIBLE RDM]` en `#staff-log`.
   - `1.6` Anti-RDM: asesinato sin pacto obliga siempre a devolver el **100%** del equipo perdido.

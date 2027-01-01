@@ -32,6 +32,7 @@ import { openAdminBossesMenu, getSavedAltar } from "./bosses.js";
 import { openAdminTribunalMenu } from "./tribunal.js";
 import { openAdminDiscotecaMenu } from "./discoteca.js";
 import { openAdminSeasonsMenu } from "./seasons.js";
+import { openAdminCommunityAuctionsMenu } from "./communityAuctions.js";
 
 const PRISON_CHESTS_TP_PROP = "villa_admin_prison_chests_tp";
 const VAULT_TP_PROP = "villa_admin_vault_tp";
@@ -209,6 +210,7 @@ export function openAdminMasterMenu(player, callbacks) {
     addBtn("§4[Tribunal y Juicios]", "textures/items/book_writable", "tribunal");
     addBtn("§d[Ajustar Stats / XP / Mobs]", "textures/items/experience_bottle", "stats");
     addBtn("§e[Boveda del Ministro (Cofres)]", "textures/items/gold_ingot", "vault");
+    addBtn("§6[Subasta Comunitaria (Admin)]", "textures/items/emerald", "comm_auctions");
     addBtn("§c[Arena de Boxeo (1v1 / 2v2)]", "textures/items/leather_helmet", "boxing");
     addBtn("§d[Discoteca (Admin / Gerente DJ)]", "textures/items/record_cat", "disco");
     addBtn("§b[Estaciones del Ano]", "textures/items/wheat", "seasons");
@@ -233,6 +235,7 @@ export function openAdminMasterMenu(player, callbacks) {
       else if (act === "tribunal") openAdminTribunalMenu(player, callbacks, goBack);
       else if (act === "stats") openAdminStatsPlayerList(player, callbacks);
       else if (act === "vault") openAdminVaultMenu(player, callbacks);
+      else if (act === "comm_auctions") openAdminCommunityAuctionsMenu(player, goBack);
       else if (act === "boxing") openAdminBoxingMenu(player, callbacks, goBack);
       else if (act === "disco") openAdminDiscotecaMenu(player, callbacks, goBack);
       else if (act === "seasons") openAdminSeasonsMenu(player, goBack);
