@@ -224,7 +224,7 @@ Los registros de **`AAL`**, la consola de PebbleHost y los canales de Discord co
 3. **Falsa Coartada Visual ("Es un mod inofensivo"):** inadmisible si da ventaja táctica o física (X-Ray, Fullbright, Reach).
 4. **Wandering Traders:** absolución automática; eliminarlos es 100% legal.
 5. **Confiscación Previa en Delitos Graves:** en casos de hacks/dupes, el admin incauta antes de iniciar los 10s de aviso de prisión.
-6. **Derecho al Perdón de la Víctima:** **si y solo si la propia víctima acepta hacerlo** (desde **Reloj -> `[Comunidad y Leyes]` -> `[Tribunal y Juicios]` -> `[Perdonar / Retirar Cargos]`**), puede retirar la denuncia, sacar al victimario de prisión antes de tiempo, anular toda fianza/multa pendiente y acordar libremente la devolución o renuncia del loot. *(No aplica a crímenes contra el Estado sin víctima particular como hacks, X-Ray o dupes.)*
+6. **Derecho al Perdón Total o Parcial de la Víctima:** **si y solo si la propia víctima acepta hacerlo** (desde **Reloj -> `[Comunidad y Leyes]` -> `[Tribunal y Juicios]` -> `[Perdonar / Retirar Cargos]`**), puede elegir punto por punto qué perdona y qué mantiene: **(a)** retirar la denuncia, **(b)** liberar de prisión antes de tiempo, **(c)** anular la fianza/multa pendiente, **(d)** perdonar la devolución del loot y **(e)** añadir nota del acuerdo *(ej. "no quiero devolución de loot, pero sí cumple cárcel")*. *(No aplica a crímenes contra el Estado como hacks, X-Ray o dupes.)*
 
 ---
 

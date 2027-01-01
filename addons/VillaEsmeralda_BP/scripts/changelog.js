@@ -12,11 +12,11 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2027.01.01-v5",
-  title: "Actualizacion Villa Esmeralda (Derecho al Perdon de la Victima en Tribunal!)",
+  id: "2027.01.01-v6",
+  title: "Actualizacion Villa Esmeralda (Perdon Parcial o Total de la Victima!)",
   lines: [
-    "Si y solo si la propia victima lo acepta, ahora puede entrar a [Tribunal y Juicios] > [Perdonar / Retirar Cargos] para retirar la denuncia, liberar al acusado de prision antes de tiempo y anular toda fianza pendiente.",
-    "La devolucion (o perdon) del loot queda a acuerdo directo entre la victima y el acusado. No aplica a crimenes graves contra el Estado (hacks/X-Ray/dupes)."
+    "Ahora al perdonar en [Tribunal y Juicios] > [Perdonar / Retirar Cargos], la victima marca exactamente que perdona y que mantiene: liberar de prision, anular fianza, perdonar devolucion de loot y nota del acuerdo.",
+    "Ejemplo real: puede perdonar el loot ('no me devuelva nada') pero mantener la carcel o la fianza activa."
   ]
 };
 

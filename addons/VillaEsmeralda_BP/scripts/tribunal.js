@@ -206,24 +206,54 @@ function confirmVictimPardon(victimPlayer, caseId, goBack) {
     goBack();
     return;
   }
-  const form = new ActionFormData()
-    .title(`§a[CONFIRMAR PERDON #${c.id}]§r`)
-    .body(
-      `§fAcusado: §e${c.accused}\n` +
-      `§fFalta: §7${c.article}\n` +
-      `§fPrision: §c${c.prisonLevel > 0 ? "Nivel " + c.prisonLevel : "No"}\n` +
-      `§fFianza pendiente: §a${c.bailBlocks > 0 ? c.bailBlocks + " Bl. Esmeralda" : "Ninguna"}\n\n` +
-      `§eAl aceptar tu perdon:\n` +
-      `§a- Se retiran todos los cargos\n` +
-      `§a- Se anula la fianza/multa pendiente\n` +
-      `§a- Se libera al acusado de prision (si estaba preso)\n` +
-      `§7(El loot se devuelve o perdona entre ustedes en persona.)`
-    )
-    .button(`§a[SI, Perdonar y Liberar a ${c.accused}]`, "textures/items/emerald")
-    .button("§7[Cancelar]", "textures/items/arrow");
 
-  showFormSafely(victimPlayer, form).then((res) => {
-    if (!res || res.canceled || res.selection !== 0) { goBack(); return; }
+  const isSentence = c.type === "sentencia";
+  const hasPrison = isSentence && c.prisonLevel > 0;
+  const hasBail = isSentence && c.bailBlocks > 0;
+
+  const modal = new ModalFormData()
+    .title(`§a[ACUERDO / PERDON #${c.id}]§r`);
+
+  const fieldKeys = [];
+  if (isSentence) {
+    if (hasPrison) {
+      modal.toggle(`Liberar de prision (Nivel ${c.prisonLevel}) antes de tiempo`, false);
+      fieldKeys.push("releasePrison");
+    }
+    if (hasBail) {
+      modal.toggle(`Anular fianza / multa (${c.bailBlocks} Bl. Esmeralda)`, false);
+      fieldKeys.push("waiveBail");
+    }
+    modal.toggle("Perdonar devolucion de loot (no exigir reembolso)", false);
+    fieldKeys.push("waiveLoot");
+    modal.textField("Condicion / nota del acuerdo (opcional)", "Ej: Que no me devuelva el loot, pero si cumple carcel", "");
+    fieldKeys.push("note");
+  } else {
+    modal.toggle(`Retirar denuncia contra ${c.accused} por completo`, true);
+    fieldKeys.push("dropComplaint");
+    modal.toggle("Perdonar devolucion de loot (no exigir reembolso)", false);
+    fieldKeys.push("waiveLoot");
+    modal.textField("Condicion / nota del acuerdo (opcional)", "Ej: Lo arreglamos por voz", "");
+    fieldKeys.push("note");
+  }
+
+  showFormSafely(victimPlayer, modal).then((res) => {
+    if (!res || res.canceled || !res.formValues) { goBack(); return; }
+    const vals = {};
+    fieldKeys.forEach((k, idx) => { vals[k] = res.formValues[idx]; });
+
+    const releasePrison = Boolean(vals.releasePrison);
+    const waiveBail = Boolean(vals.waiveBail);
+    const waiveLoot = Boolean(vals.waiveLoot);
+    const dropComplaint = Boolean(vals.dropComplaint);
+    const note = String(vals.note || "").trim().slice(0, 120);
+
+    if (!releasePrison && !waiveBail && !waiveLoot && !dropComplaint) {
+      victimPlayer.sendMessage("§e[TRIBUNAL] No marcaste ninguna opcion; el caso sigue sin cambios.");
+      goBack();
+      return;
+    }
+
     const fresh = loadJson(CASES_KEY, []);
     const targetCase = fresh.find((x) => x.id === caseId && isPardonableBy(x, victimPlayer.name));
     if (!targetCase) {
@@ -232,34 +262,76 @@ function confirmVictimPardon(victimPlayer, caseId, goBack) {
       return;
     }
 
-    const hadPrison = targetCase.type === "sentencia" && targetCase.prisonLevel > 0;
-    const oldBail = targetCase.bailBlocks || 0;
-    targetCase.status = "perdonado";
-    targetCase.pardonedBy = victimPlayer.name;
-    targetCase.bailBlocks = 0;
+    const summaryParts = [];
+    let releasedNow = false;
+    let waivedBailAmt = 0;
+
+    if (targetCase.type === "denuncia") {
+      if (waiveLoot) {
+        targetCase.lootWaived = true;
+        summaryParts.push("Loot perdonado");
+      }
+      if (dropComplaint) {
+        targetCase.status = "perdonado";
+        targetCase.pardonedBy = victimPlayer.name;
+        summaryParts.push("Denuncia retirada por completo");
+      } else {
+        summaryParts.push("Denuncia sigue abierta (solo perdon parcial)");
+      }
+    } else {
+      if (waiveLoot) {
+        targetCase.lootWaived = true;
+        summaryParts.push("Loot perdonado (sin devolucion)");
+      } else {
+        summaryParts.push("Loot NO perdonado");
+      }
+      if (releasePrison && targetCase.prisonLevel > 0) {
+        releasedNow = true;
+        targetCase.prisonReleasedByVictim = true;
+        targetCase.prisonLevel = 0;
+        summaryParts.push("Liberado de prision");
+      } else if (targetCase.prisonLevel > 0) {
+        summaryParts.push(`Mantiene prision Nivel ${targetCase.prisonLevel}`);
+      }
+      if (waiveBail && targetCase.bailBlocks > 0) {
+        waivedBailAmt = targetCase.bailBlocks;
+        targetCase.bailBlocks = 0;
+        summaryParts.push(`Fianza anulada (${waivedBailAmt} Bl. Em)`);
+      } else if (targetCase.bailBlocks > 0) {
+        summaryParts.push(`Mantiene fianza (${targetCase.bailBlocks} Bl. Em)`);
+      }
+
+      if (targetCase.prisonLevel <= 0 && targetCase.bailBlocks <= 0) {
+        targetCase.status = "perdonado";
+        targetCase.pardonedBy = victimPlayer.name;
+      }
+    }
+
+    if (note) targetCase.pardonNote = note;
     saveJson(CASES_KEY, fresh);
 
-    if (hadPrison) {
+    if (releasedNow) {
       const accusedOnline = world.getAllPlayers().find((p) => p && p.isValid() && p.name === targetCase.accused);
       if (accusedOnline && tribunalCtx && typeof tribunalCtx.releasePlayer === "function") {
         tribunalCtx.releasePlayer(null, accusedOnline);
-        accusedOnline.sendMessage(`§a§l[PERDONADO!]§r §e${victimPlayer.name} §fretiro los cargos (#${targetCase.id}). Quedas libre y sin fianza!`);
+        accusedOnline.sendMessage(`§a§l[PERDON!]§r §e${victimPlayer.name} §fte libero de prision en el caso #${targetCase.id}.`);
         try { accusedOnline.playSound("random.levelup", { volume: 1.0, pitch: 1.25 }); } catch (e) {}
       } else {
         queueOfflineBailRelease(targetCase.accused);
       }
     }
 
-    try { victimPlayer.playSound("random.levelup", { volume: 0.9, pitch: 1.2 }); } catch (e) {}
+    const joined = summaryParts.join(" | ");
+    try { victimPlayer.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
     world.sendMessage(
-      `§a§l[PERDON DE LA VICTIMA #${targetCase.id}]§r §e${victimPlayer.name} §fretiro los cargos contra §e${targetCase.accused}` +
-      `${oldBail > 0 ? ` §7(fianza de ${oldBail} Bl. Em anulada)` : ""}${hadPrison ? " §ay liberado de prision" : ""}§f!`
+      `§a§l[ACUERDO / PERDON #${targetCase.id}]§r §e${victimPlayer.name} §fsobre §e${targetCase.accused}§f:\n` +
+      `§7${joined}${note ? `\n§fNota: §7${note}` : ""}`
     );
     if (tribunalCtx && typeof tribunalCtx.sendDiscordEvent === "function") {
       tribunalCtx.sendDiscordEvent(
         "anuncios",
-        `Perdon de la Victima (#${targetCase.id})`,
-        `**Victima:** ${victimPlayer.name}\n**Perdonado:** ${targetCase.accused}\n**Falta:** ${targetCase.article}\n**Fianza anulada:** ${oldBail} Bl. Esmeralda\n**Estado:** Cargos retirados${hadPrison ? " y LIBERADO de prision." : "."}`,
+        `Acuerdo / Perdon de la Victima (#${targetCase.id})`,
+        `**Victima:** ${victimPlayer.name}\n**Acusado:** ${targetCase.accused}\n**Falta:** ${targetCase.article}\n**Terminos:** ${joined}${note ? `\n**Nota:** ${note}` : ""}\n**Estado final:** ${targetCase.status === "perdonado" ? "Cerrado (Perdonado)" : "Parcial (sigue abierto)"}`,
         3066993
       );
     }
@@ -455,8 +527,9 @@ function openDocketListMenu(player, goBack) {
         `${c.type === "sentencia" ? "§4[SENTENCIA]" : "§e[DENUNCIA]"} §f#${c.id} - §e${c.accused}\n` +
         `  §7${c.article}\n` +
         (c.type === "sentencia"
-          ? `  §fPrision: ${c.prisonLevel > 0 ? "Nivel " + c.prisonLevel : "No"} | Fianza: §a${c.bailBlocks} Bl. Em`
-          : `  §7Denuncio: ${c.reporter}`)
+          ? `  §fPrision: ${c.prisonLevel > 0 ? "Nivel " + c.prisonLevel : "No"} | Fianza: §a${c.bailBlocks} Bl. Em${c.lootWaived ? " §7(Loot perdonado)" : ""}`
+          : `  §7Denuncio: ${c.reporter}${c.lootWaived ? " (Loot perdonado)" : ""}`) +
+        (c.pardonNote ? `\n  §8Acuerdo: ${c.pardonNote}` : "")
       ).join("\n\n");
 
   const form = new ActionFormData()
