@@ -6,6 +6,11 @@ import { showFormSafely } from "./escribanoUi.js";
 // VILLA ESMERALDA - SUBASTA COMUNITARIA (PROPIEDADES / LOTES)
 // - Admin stands in the center/entrance of a house or lot and
 //   creates a listing (saves exact X, Y, Z coordinates).
+// - Admin can start an [Aviso de Casa Abandonada (30 dias)]:
+//   * Sends automatic Discord #avisos reminder every 2 real days
+//     so nobody has to track days manually.
+//   * When the 30 days end (or manually), 1-click converts it to
+//     [Subasta Comunitaria] (open) or cancels if owner returns!
 // - Players pay into ESCROW right from the Clock so multiple
 //   buyers can reserve/compete, and Admin can edit price anytime.
 // - Nothing is released to the Vault until Admin adjudicates:
@@ -13,12 +18,14 @@ import { showFormSafely } from "./escribanoUi.js";
 //     all other buyers -> 100% auto-refund (online or on login).
 //   * Cerrar / Demolicion: 100% auto-refund to all buyers,
 //     same-day closing & demolition verdict!
-// Zero runInterval loops, zero emojis, plain Mojang text.
+// Zero emojis, plain Mojang text, vanilla Bedrock icons.
 // ============================================================
 
 const CA_LIST_KEY = "villa_comm_auctions";
 const CA_REFUNDS_KEY = "villa_comm_auction_refunds";
 const MAX_STORED_LOTS = 12;
+const NOTICE_TOTAL_MS = 30 * 24 * 60 * 60 * 1000; // 30 real days
+const NOTICE_REMINDER_MS = 2 * 24 * 60 * 60 * 1000; // Every 2 real days
 
 const CA_CURRENCIES = [
   { typeId: "minecraft:diamond_block", label: "Bl. Diamante" },
@@ -53,10 +60,12 @@ function getLots() {
 }
 
 function saveLots(lots) {
-  // Keep all open lots plus most recent closed ones up to MAX_STORED_LOTS
-  const open = lots.filter((l) => l.status === "open");
-  const closed = lots.filter((l) => l.status !== "open").slice(0, Math.max(0, MAX_STORED_LOTS - open.length));
-  saveJson(CA_LIST_KEY, [...open, ...closed]);
+  // Keep all active notices & open lots plus most recent closed ones up to MAX_STORED_LOTS
+  const active = lots.filter((l) => l.status === "open" || l.status === "notice");
+  const closed = lots
+    .filter((l) => l.status !== "open" && l.status !== "notice")
+    .slice(0, Math.max(0, MAX_STORED_LOTS - active.length));
+  saveJson(CA_LIST_KEY, [...active, ...closed]);
 }
 
 export function hasActiveCommunityAuction() {
@@ -174,7 +183,20 @@ function deliverPendingRefunds(player, notifyEmpty = false) {
   try { player.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
 }
 
+function getNoticeDaysLeft(lot) {
+  if (!lot || !lot.noticeEndsMs) return 0;
+  const rem = lot.noticeEndsMs - Date.now();
+  if (rem <= 0) return 0;
+  return Math.max(1, Math.ceil(rem / (24 * 60 * 60 * 1000)));
+}
+
 function formatStatus(lot) {
+  if (lot.status === "notice") {
+    const left = getNoticeDaysLeft(lot);
+    return left > 0
+      ? `§eAVISO DE ABANDONO (faltan ${left}d reales)`
+      : "§cPLAZO VENCIDO (30d) - Lista para subastar!";
+  }
   if (lot.status === "sold") return `§aENTREGADO a ${lot.winner || "Jugador"}`;
   if (lot.status === "demolition") return "§cCERRADO - DEMOLICION";
   const count = Array.isArray(lot.escrows) ? lot.escrows.length : 0;
@@ -189,6 +211,57 @@ export function initCommunityAuctions(ctx) {
       try { deliverPendingRefunds(event.player, false); } catch (e) {}
     }, 80);
   });
+
+  // Lightweight checker (once per real minute) for 30-day abandonment notices & 2-day reminders
+  system.runInterval(() => {
+    try {
+      const lots = getLots();
+      const now = Date.now();
+      let dirty = false;
+
+      for (const lot of lots) {
+        if (lot.status !== "notice" || !lot.noticeEndsMs) continue;
+        const cur = getCurrencyById(lot.currencyId);
+        const owner = lot.ownerName || "Propietario";
+
+        if (now >= lot.noticeEndsMs) {
+          if (!lot.expiredNotified) {
+            lot.expiredNotified = true;
+            dirty = true;
+            world.sendMessage(
+              `§c§l[PLAZO VENCIDO - 30 DIAS]§r §fLa propiedad §e"${lot.title}" §7(${owner}, X:${lot.x} Y:${lot.y} Z:${lot.z}) §fcumplio 30 dias reales sin respuesta. Lista para Subasta Comunitaria!`
+            );
+            if (caCtx && typeof caCtx.sendDiscordEvent === "function") {
+              caCtx.sendDiscordEvent(
+                "avisos",
+                "Plazo Vencido (30 dias) - Propiedad Abandonada",
+                `**Dueno:** ${owner}\n**Lote:** ${lot.title}\n**Coords:** \`X:${lot.x}, Y:${lot.y}, Z:${lot.z}\`\n**Precio base sugerido:** ${lot.price} ${cur.label}\n\nSe cumplieron los **30 dias reales** sin respuesta. Ya puedes abrir la **Subasta Comunitaria** desde Panel Admin.`,
+                15158332
+              );
+            }
+          }
+          continue;
+        }
+
+        const lastMs = Number(lot.lastNoticeMs || lot.noticeStartMs || 0);
+        if (now - lastMs >= NOTICE_REMINDER_MS) {
+          lot.lastNoticeMs = now;
+          dirty = true;
+          const daysLeft = getNoticeDaysLeft(lot);
+          if (caCtx && typeof caCtx.sendDiscordEvent === "function") {
+            caCtx.sendDiscordEvent(
+              "avisos",
+              `Recordatorio de Abandono - ${owner}`,
+              `**Atencion:** ${owner}\n**Lote:** ${lot.title}\n**Coords:** \`X:${lot.x}, Y:${lot.y}, Z:${lot.z}\`\n**Tiempo restante:** **${daysLeft} dias reales** antes de pasar a Subasta Comunitaria.\n\n*Si sigues jugando y quieres conservar esta propiedad, entra o avisa a un Administrador para cancelar este aviso.*`,
+              15844367
+            );
+          }
+        }
+      }
+
+      if (dirty) saveLots(lots);
+    } catch (e) {}
+  }, 1200);
 }
 
 // ============================================================
@@ -220,7 +293,11 @@ export function openCommunityAuctionsMenu(player, goBack) {
     } else {
       for (const lot of lots) {
         const cur = getCurrencyById(lot.currencyId);
-        const tag = lot.status === "open" ? "§e[VER]" : (lot.status === "sold" ? "§a[VENDIDA]" : "§c[DEMOLICION]");
+        const tag = lot.status === "notice"
+          ? `§e[AVISO ${getNoticeDaysLeft(lot)}d]`
+          : lot.status === "open"
+            ? "§e[VER]"
+            : (lot.status === "sold" ? "§a[VENDIDA]" : "§c[DEMOLICION]");
         form.button(
           `${tag} §f${lot.title}\n§7${lot.price} ${cur.label} | X:${lot.x} Y:${lot.y} Z:${lot.z}`,
           "textures/items/gold_ingot"
@@ -263,10 +340,20 @@ function openCommunityLotDetailMenu(player, lotId, goBack) {
 
   let body =
     `§fLote: §e${lot.title}\n` +
+    (lot.ownerName ? `§fDueno anterior: §e${lot.ownerName}\n` : "") +
     `§fEstado: ${formatStatus(lot)}\n` +
     `§fCoordenadas (centro): §bX:${lot.x}, Y:${lot.y}, Z:${lot.z}\n` +
-    `§fPrecio actual: §a${lot.price} ${cur.label} §7(Tienes: ${have})\n` +
+    `§fPrecio ${lot.status === "notice" ? "base sugerido" : "actual"}: §a${lot.price} ${cur.label} §7(Tienes: ${have})\n` +
     (lot.notes ? `§7Notas: §f${lot.notes}\n` : "");
+
+  if (lot.status === "notice") {
+    body += "\n§eEsta propiedad esta en conteo de 30 dias reales.\n";
+    if (lot.ownerName && lot.ownerName.toLowerCase() === player.name.toLowerCase()) {
+      body += "§aEres el dueno! Habla con un Administrador para cancelar este aviso y conservar tu casa.";
+    } else {
+      body += "§7Todavia no esta abierta a compra hasta que se cumpla el plazo.";
+    }
+  }
 
   if (escrows.length > 0) {
     body += `\n§ePagos retenidos (${escrows.length}):\n`;
@@ -381,16 +468,22 @@ export function openAdminCommunityAuctionsMenu(admin, goBack) {
     const form = new ActionFormData()
       .title("§6[ADMIN - SUBASTA COMUNITARIA]§r")
       .body(
-        `§fParate en el §ecentro o entrada de la casa§f antes de crear el lote para guardar sus coordenadas exactas.\n` +
-        `§7Los pagos quedan retenidos hasta que adjudiques o cierres para demolicion.`
+        `§fParate en el §ecentro o entrada de la casa§f para guardar sus coordenadas exactas.\n` +
+        `§7- §e[Aviso 30 dias]§7: manda recordatorio automatico a Discord cada §e2 dias reales§7.\n` +
+        `§7- §a[Abrir Subasta]§7: los pagos quedan retenidos hasta que adjudiques o demuelas.`
       )
-      .button("§a[+ Crear Lote / Casa Aqui]", "textures/items/emerald");
+      .button("§e[+ Aviso de Casa Abandonada (30 dias)]", "textures/items/clock_item")
+      .button("§a[+ Abrir Subasta Comunitaria (Ahora)]", "textures/items/emerald");
 
-    const actions = [{ kind: "create" }];
+    const actions = [{ kind: "create_notice" }, { kind: "create" }];
     for (const lot of lots) {
       const cur = getCurrencyById(lot.currencyId);
       const cnt = Array.isArray(lot.escrows) ? lot.escrows.length : 0;
-      const prefix = lot.status === "open" ? `§e[${cnt} pagos]` : (lot.status === "sold" ? "§a[VENDIDA]" : "§c[DEMOLER]");
+      const prefix = lot.status === "notice"
+        ? `§e[AVISO ${getNoticeDaysLeft(lot)}d]`
+        : lot.status === "open"
+          ? `§a[${cnt} pagos]`
+          : (lot.status === "sold" ? "§b[VENDIDA]" : "§c[DEMOLER]");
       form.button(
         `${prefix} §f${lot.title}\n§7${lot.price} ${cur.label} | X:${lot.x} Y:${lot.y} Z:${lot.z}`,
         "textures/items/gold_ingot"
@@ -404,11 +497,89 @@ export function openAdminCommunityAuctionsMenu(admin, goBack) {
     showFormSafely(admin, form).then((res) => {
       if (!res || res.canceled || res.selection === undefined) return;
       const act = actions[res.selection];
-      if (act.kind === "create") openCreateCommunityLotModal(admin, back);
+      if (act.kind === "create_notice") openCreateNoticeModal(admin, back);
+      else if (act.kind === "create") openCreateCommunityLotModal(admin, back);
       else if (act.kind === "manage") openAdminManageLotMenu(admin, act.id, back);
       else if (typeof goBack === "function") goBack();
     });
   } catch (e) {}
+}
+
+function openCreateNoticeModal(admin, goBack) {
+  const lx = Math.floor(admin.location.x);
+  const ly = Math.floor(admin.location.y);
+  const lz = Math.floor(admin.location.z);
+  const modal = new ModalFormData()
+    .title("§e[AVISO CASA ABANDONADA]§r")
+    .textField(`Nombre del dueno ausente`, "Ej: Mauricio", "")
+    .textField(`Nombre del lote (Coords: ${lx}, ${ly}, ${lz})`, "Ej: Casa Abandonada de Mauricio", "")
+    .dropdown("Moneda base sugerida", CA_CURRENCIES.map((c) => c.label), 0)
+    .textField("Precio base sugerido", "Ej: 5", "5")
+    .textField("Nota opcional", "Ej: Casa sin cama ni cofres activos", "");
+
+  showFormSafely(admin, modal).then((mr) => {
+    if (!mr || mr.canceled || !mr.formValues) { goBack(); return; }
+    const ownerName = String(mr.formValues[0] || "").trim().slice(0, 32);
+    const title = String(mr.formValues[1] || "").trim().slice(0, 48);
+    const curIdx = Math.max(0, Math.min(CA_CURRENCIES.length - 1, Number(mr.formValues[2]) || 0));
+    const price = parseInt(String(mr.formValues[3] || "").trim(), 10);
+    const notes = String(mr.formValues[4] || "").trim().slice(0, 80);
+
+    if (!ownerName || !title) {
+      admin.sendMessage("§c[AVISO ABANDONO] Debes indicar el dueno y el nombre del lote.");
+      goBack();
+      return;
+    }
+    if (isNaN(price) || price < 1 || price > 10000) {
+      admin.sendMessage("§c[AVISO ABANDONO] Precio base invalido (1 a 10000).");
+      goBack();
+      return;
+    }
+
+    const now = Date.now();
+    const cur = CA_CURRENCIES[curIdx];
+    const lot = {
+      id: `ca_${now}_${Math.floor(Math.random() * 1000)}`,
+      title,
+      ownerName,
+      notes,
+      dimId: admin.dimension.id,
+      x: lx,
+      y: ly,
+      z: lz,
+      currencyId: cur.typeId,
+      price,
+      status: "notice",
+      winner: "",
+      escrows: [],
+      noticeStartMs: now,
+      noticeEndsMs: now + NOTICE_TOTAL_MS,
+      lastNoticeMs: now,
+      expiredNotified: false,
+      createdAtMs: now
+    };
+
+    const lots = getLots();
+    lots.unshift(lot);
+    saveLots(lots);
+
+    world.sendMessage(
+      `\n§e§l[AVISO DE PROPIEDAD ABANDONADA]§r\n` +
+      `§fDueno: §e${ownerName} §7| Lote: §f${title}\n` +
+      `§fCoords: §bX:${lx}, Y:${ly}, Z:${lz}\n` +
+      `§7Plazo: §e30 dias reales §7(recordatorio automatico a Discord cada 2 dias).\n`
+    );
+    if (caCtx && typeof caCtx.sendDiscordEvent === "function") {
+      caCtx.sendDiscordEvent(
+        "avisos",
+        `Aviso de Propiedad Abandonada - ${ownerName}`,
+        `**Dueno:** ${ownerName}\n**Lote:** ${title}\n**Coords (centro):** \`X:${lx}, Y:${ly}, Z:${lz}\`\n**Precio base sugerido:** ${price} ${cur.label}\n${notes ? `**Nota:** ${notes}\n` : ""}\n**Plazo:** **30 dias reales** para entrar o responder antes de pasar a Subasta Comunitaria.\n*Se enviara recordatorio automatico cada 2 dias reales hasta que el dueno aparezca o venza el plazo.*`,
+        15844367
+      );
+    }
+    try { admin.playSound("random.orb", { volume: 1.0, pitch: 1.2 }); } catch (e) {}
+    goBack();
+  });
 }
 
 function openCreateCommunityLotModal(admin, goBack) {
@@ -496,10 +667,13 @@ function openAdminManageLotMenu(admin, lotId, goBack) {
 
   let body =
     `§fLote: §e${lot.title}\n` +
+    (lot.ownerName ? `§fDueno: §e${lot.ownerName}\n` : "") +
     `§fEstado: ${formatStatus(lot)}\n` +
     `§fCoords: §bX:${lot.x}, Y:${lot.y}, Z:${lot.z}\n` +
     `§fPrecio: §a${lot.price} ${cur.label}\n`;
-  if (escrows.length > 0) {
+  if (lot.status === "notice") {
+    body += `\n§7Recordatorios automaticos en #avisos-servidor cada 2 dias reales.`;
+  } else if (escrows.length > 0) {
     body += `\n§ePagos retenidos (${escrows.length}):\n`;
     for (const e of escrows) {
       const ec = getCurrencyById(e.currencyId);
@@ -514,7 +688,14 @@ function openAdminManageLotMenu(admin, lotId, goBack) {
     .body(body);
 
   const actions = [];
-  if (lot.status === "open") {
+  if (lot.status === "notice") {
+    form.button("§a[Abrir Subasta Comunitaria Ahora]", "textures/items/emerald");
+    actions.push({ kind: "start_auction" });
+    form.button("§e[Editar Precio / Moneda]", "textures/items/gold_ingot");
+    actions.push({ kind: "edit" });
+    form.button("§c[Cancelar Aviso (El dueno aparecio)]", "textures/blocks/barrier");
+    actions.push({ kind: "cancel_notice" });
+  } else if (lot.status === "open") {
     form.button("§e[Editar Precio / Moneda]", "textures/items/gold_ingot");
     actions.push({ kind: "edit" });
     for (const e of escrows) {
@@ -536,7 +717,45 @@ function openAdminManageLotMenu(admin, lotId, goBack) {
     if (!res || res.canceled || res.selection === undefined) return;
     const act = actions[res.selection];
 
-    if (act.kind === "edit") {
+    if (act.kind === "start_auction") {
+      const freshLots = getLots();
+      const fresh = freshLots.find((l) => l.id === lotId);
+      if (fresh && fresh.status === "notice") {
+        fresh.status = "open";
+        fresh.escrows = [];
+        saveLots(freshLots);
+        const fc = getCurrencyById(fresh.currencyId);
+        world.sendMessage(
+          `\n§6§l[SUBASTA COMUNITARIA ABIERTA]§r\n` +
+          `§fLote: §e${fresh.title}\n` +
+          `§fCoordenadas (centro): §bX:${fresh.x}, Y:${fresh.y}, Z:${fresh.z}\n` +
+          `§fPrecio: §a${fresh.price} ${fc.label}\n` +
+          `§7Participa desde §eReloj > Parcelas y Comercio > Subasta Comunitaria§7!\n`
+        );
+        if (caCtx && typeof caCtx.sendDiscordEvent === "function") {
+          caCtx.sendDiscordEvent(
+            "anuncios",
+            "Subasta Comunitaria Abierta!",
+            `**Lote:** ${fresh.title}\n**Coords (centro):** \`X:${fresh.x}, Y:${fresh.y}, Z:${fresh.z}\`\n**Precio:** ${fresh.price} ${fc.label}\n*Paga desde el Reloj > Parcelas y Comercio > Subasta Comunitaria. Cierre y veredicto hoy mismo.*`,
+            15844367
+          );
+        }
+      }
+      back();
+    } else if (act.kind === "cancel_notice") {
+      const filtered = getLots().filter((l) => l.id !== lotId);
+      saveLots(filtered);
+      world.sendMessage(`§a[AVISO CANCELADO] §fSe detuvo el conteo de abandono para §e"${lot.title}"§f.`);
+      if (caCtx && typeof caCtx.sendDiscordEvent === "function") {
+        caCtx.sendDiscordEvent(
+          "avisos",
+          `Aviso de Abandono Cancelado - ${lot.ownerName || lot.title}`,
+          `**Lote:** ${lot.title}\n**Motivo:** El dueno aparecio / caso gestionado por Administracion.\n*Se detienen los recordatorios automaticos.*`,
+          3066993
+        );
+      }
+      goBack();
+    } else if (act.kind === "edit") {
       const curIdx = Math.max(0, CA_CURRENCIES.findIndex((c) => c.typeId === lot.currencyId));
       const modal = new ModalFormData()
         .title("§e[EDITAR PRECIO]§r")
@@ -549,7 +768,7 @@ function openAdminManageLotMenu(admin, lotId, goBack) {
           if (!isNaN(newPrice) && newPrice >= 1 && newPrice <= 10000) {
             const freshLots = getLots();
             const fresh = freshLots.find((l) => l.id === lotId);
-            if (fresh && fresh.status === "open") {
+            if (fresh && (fresh.status === "open" || fresh.status === "notice")) {
               fresh.currencyId = newCur.typeId;
               fresh.price = newPrice;
               saveLots(freshLots);

@@ -12,11 +12,12 @@ import { showFormSafely } from "./escribanoUi.js";
 const CHANGELOG_LAST_ID_KEY = "villa_last_changelog_id";
 
 export const CURRENT_RELEASE = {
-  id: "2027.01.01-v6",
-  title: "Actualizacion Villa Esmeralda (Perdon Parcial o Total de la Victima!)",
+  id: "2027.01.01-v7",
+  title: "Actualizacion Villa Esmeralda (Aviso Automatico de Casa Abandonada - 30 Dias!)",
   lines: [
-    "Ahora al perdonar en [Tribunal y Juicios] > [Perdonar / Retirar Cargos], la victima marca exactamente que perdona y que mantiene: liberar de prision, anular fianza, perdonar devolucion de loot y nota del acuerdo.",
-    "Ejemplo real: puede perdonar el loot ('no me devuelva nada') pero mantener la carcel o la fianza activa."
+    "Nuevo boton [+ Aviso de Casa Abandonada (30 dias)] en Panel Admin > Subasta Comunitaria.",
+    "Envia aviso inicial y recordatorios automaticos a Discord (#avisos-servidor) cada 2 dias reales con los dias restantes.",
+    "Si el dueno aparece, un clic cancela el aviso; si vencen los 30 dias reales, notifica y permite abrir la Subasta Comunitaria con un clic."
   ]
 };
 
