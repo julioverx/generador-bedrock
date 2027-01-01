@@ -23,7 +23,7 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 ## Título I — Derechos, Propiedad y Deberes
 - **Art. 1 — Propiedad Protegida y Anti-Acaparamiento**
   - `1.1` Farola de Alma (`soul_lantern`) = parcela de `16x16` (máx. `12` por jugador).
-  - `1.2` Prohibido robar, quemar o vandalizar propiedad ajena **tenga o no Farola**.
+  - `1.2` Prohibido robar, quemar o vandalizar propiedad ajena **tenga o no Farola**. Se considera propiedad privada sin Farola todo lo anunciado por **voz/chat/Discord**, con **cartel con el nombre del dueño**, o con **indicio evidente** de pertenecer a alguien (cofres ordenados, cama, cultivo cercado, estructura artificial o iluminación intencional).
   - `1.3` Abandono estatal: **solo el Estado**, tras `30` días inactivo + `7` días de aviso en `#anuncios`, puede subastar o retirar una parcela abandonada.
   - `1.4` *Claim-blocking*: prohibido poner farolas a `< 20` bloques del Spawn, en estructuras públicas únicas o a `< 10` bloques de parcela ajena sin permiso.
   - `1.5` PvP y loot legales **únicamente** con Duelo Pactado activo en el Reloj (`15` min) o guerra formal en Discord. Sin pacto, el sistema alerta `[POSIBLE RDM]` en `#staff-log`.
@@ -36,7 +36,7 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 - **Art. 2 — Deberes Ciudadanos**
   - `2.1` Respetar caminos públicos y no construir a `< 10` bloques del Spawn.
   - `2.2` Evitar máquinas de lag o exceso de entidades.
-  - `2.3` Activar `[Modo Granja AFK]` en granjas automáticas.
+  - `2.3` Activar `[Modo Granja AFK]` solo en granjas donde **golpeas/matas activamente** (ej. granja de XP de **silverfish con lanza**). No aplica para recoger ítems de un cofre (granja de hierro o grinder pasivo).
   - `2.4` Acatar sentencias; desconectarse en duelo pactado (*Combat Logging*) = derrota automática.
 
 ---
@@ -45,12 +45,12 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 - **Art. 3 — Voluntariado y Neutralidad:** cargo 100% voluntario; creativo/comandos solo para soporte técnico, bugs o instalaciones judiciales; prohibido regalarse ítems/XP.
 - **Art. 4 — Comandos Regulados:** `/tp` solo con consentimiento o soporte/justicia; bloques `deny` solo en zonas públicas del Estado; ajustes de stats siempre auditados en `#staff-log`.
 - **Art. 5 — Sanciones al Operador y Agravante por Cargo:**
-  - `5.1` Abuso económico (creativo/comandos): `/clear` + multa de `64` Bl. Diamante a la Bóveda + prisión.
+  - `5.1` Abuso económico (creativo/comandos): `/clear` + **`64` Bl. Diamante + `1` Bl. Netherita** a la Bóveda + prisión.
   - `5.2` Moción de censura: `/deop` + retiro de acceso a AAL y panel Admin.
   - `5.3` **Delito penal cometido por Admin/OP (agravante):**
     - **(a)** Destitución inmediata (`/deop`).
     - **(b)** Restitución **100%** de lo perdido (conseguido en Survival, nunca creativo).
-    - **(c)** Indemnización de **`32–64` Diamantes** a la víctima.
+    - **(c)** Indemnización exacta de **`64` Diamantes** a la víctima.
     - **(d)** Prisión agravada: **Nivel 4** (`2,031` usos) — atenuable a **Nivel 3** (`1,561`) si coopera y devuelve todo de inmediato. Si usó comandos/`/tp`/creativo para atacar: **Nivel 5** (`4,683` usos) + inhabilitación permanente.
 
 ---
@@ -64,9 +64,9 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 ---
 
 ## Título IV — Granjas, Boxeo, Bromas y Membresía
-- **Art. 7 — Granjas y Aldeanos:** prohibido inflar rachas sin `[Modo Granja AFK]`; aldeanos domésticos protegidos; máx. `192` Armor Stands por granja y máx. `10` mobs/aldeanos por chunk en bases privadas.
+- **Art. 7 — Granjas y Aldeanos:** prohibido inflar rachas en granjas de XP/silverfish sin `[Modo Granja AFK]` *(recoger de cofres en hierro/grinders pasivos NO lo requiere)*; aldeanos domésticos protegidos; máx. `192` Armor Stands por granja y máx. `10` mobs/aldeanos por chunk en bases privadas.
 - **Art. 8 — Arena de Boxeo (1v1 y 2v2):** Boxeo Clásico (`16` corazones) y Peso Pesado (`20` corazones + Lentitud I + Fuerza I), `3` rounds de `60s`, TKO sin muerte ni pérdida de ítems, sin armadura ilegal (penaliza `+25%` vida / `+1 pt`, o `100%` vida / `+3 pts` con arma ilegal).
-- **Art. 9 — Bromas Legales (`[Modo Prank]`):** solo a quienes activen opt-in, cumpliendo las **5 Reglas de Oro**: (1) reversible/no destructiva, (2) cero robo/bajas, (3) cero fuego/lava/TNT/agua en redstone, (4) cartel firmado `"PRANK OFICIAL DE [Nombre]"`, (5) una broma activa por víctima y máx. `20` entidades.
+- **Art. 9 — Bromas Legales (`[Modo Prank]`):** solo a quienes activen opt-in, cumpliendo las **5 Reglas de Oro**: (1) **reversible** *(puede rehacerse sin gasto mecánico complejo aunque tome tiempo — prohibido dañar estructuras complejas, redstone o granjas)*, (2) cero robo/bajas, (3) cero fuego/lava/TNT/agua en redstone, (4) cartel firmado `"PRANK OFICIAL DE [Nombre]"`, (5) una broma activa por víctima y máx. `20` entidades.
 - **Art. 10 — Membresía PebbleHost (Anti-Pay-to-Win):** aportar financia el hosting (acceso 24/7 vs `30 min`/día); **cero** ítems extra, inmunidad ni ventajas en juicios.
 
 ---
@@ -80,8 +80,8 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 ---
 
 ## Título VI — Urbanismo y Nether
-- **Art. 11 — Paisaje:** tala completa obligatoria + tapar cráteres cerca de caminos/`200` bloques del Spawn. Sanción: reparación + `64` Esmeraldas.
-- **Art. 12 — Portales del Nether:** prohibido enlazar a bases ajenas sin permiso o crear portales trampa. Sanción: demolición + `64` Diamantes.
+- **Art. 11 — Paisaje:** tala completa obligatoria + tapar cráteres cerca de caminos/`200` bloques del Spawn. Sanción: reparación + **`32` Bl. Esmeralda**.
+- **Art. 12 — Portales del Nether:** prohibido enlazar a bases ajenas sin permiso o crear portales trampa. Sanción: demolición + **`16` Bl. Diamante + `2` Lingotes Netherita**.
 
 ---
 
@@ -92,18 +92,20 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 
 ---
 
-## Título VIII — Código Penal (Resumen de Artículos)
+## Título VIII — Código Penal (Resumen de Artículos — Cifras Fijas)
+> *Economía real: Trading Hall, Elytras, herramientas míticas y granja de hierro hacen fáciles esmeraldas/hierro/diamantes; solo la **Netherita** es difícil.*
+
 - **Art. 16 — Cargos Menores:**
-  - `16.1` Obstrucción / basura en Spawn: limpieza + `64` Esmeraldas o **Nivel 1** *(reincidencia: `128` Em + **Nivel 2**)*.
-  - `16.2` Fraude al Escribano (AFK sin tag): anulación de racha + `64` Diamantes + **Nivel 2**.
+  - `16.1` Obstrucción / basura en Spawn: limpieza + **`32` Bl. Esmeralda** + **Nivel 1** *(reincidencia: **`64` Bl. Esmeralda** + **Nivel 2**)*.
+  - `16.2` Fraude al Escribano (granja de XP/silverfish sin tag AFK): anulación de racha + **`16` Bl. Diamante** + **Nivel 2**.
 - **Art. 17 — Cargos Medios:**
   - `17.1` Robo, saqueo, broma ilegal o muerte de mascotas/aldeanos domésticos:
-    - *1ª vez:* reposición `100%` + `64` Diamantes + **Nivel 2**.
-    - *Reincidencia:* reposición `100%` + `192` Diamantes + **Nivel 4**.
-  - `17.2` Exceso anti-lag en granjas: desactivación + `128` Diamantes o `10` Lingotes Netherita.
-  - `17.3` **Homicidio injustificado (RDM):** restitución `100%` equipo + `32–64` Diamantes a la víctima + **Nivel 3** (`1,561` usos) / **Nivel 4** (`2,031` con agravante) / **Nivel 5** (`4,683` con comandos/OP).
-  - `17.4` Destrucción / griefing de parcela protegida: reparación + `128` Diamantes + **Nivel 3**.
-  - `17.5` Perjurio / pruebas falsas: `64` Diamantes + **Nivel 3**.
+    - *1ª vez:* reposición `100%` + **`16` Bl. Diamante + `2` Lingotes Netherita** + **Nivel 2**.
+    - *Reincidencia:* reposición `100%` + **`32` Bl. Diamante + `6` Lingotes Netherita** + **Nivel 4**.
+  - `17.2` Exceso anti-lag en granjas: desactivación + **`16` Bl. Diamante + `4` Lingotes Netherita**.
+  - `17.3` **Homicidio injustificado (RDM):** restitución `100%` equipo + **`64` Diamantes** exactos a la víctima + **Nivel 3** (`1,561` usos) / **Nivel 4** (`2,031` con agravante) / **Nivel 5** (`4,683` con comandos/OP).
+  - `17.4` Destrucción / griefing de parcela protegida: reparación + **`32` Bl. Diamante + `4` Lingotes Netherita** + **Nivel 3**.
+  - `17.5` Perjurio / pruebas falsas: **`16` Bl. Diamante + `2` Lingotes Netherita** + **Nivel 3**.
 - **Art. 18 — Cargos Graves:**
   - `18.1` Hacks (X-Ray, Fullbright, Reach, Killaura): confiscación previa + **baneo `7` días SIN fianza** + inhabilitación pública + **Nivel 6** al regresar *(reincidencia: baneo permanente)*.
   - `18.2` Duplicación / exploits: `/clear` + **baneo `7` días SIN fianza** + **Nivel 6** *(reincidencia: baneo permanente)*.

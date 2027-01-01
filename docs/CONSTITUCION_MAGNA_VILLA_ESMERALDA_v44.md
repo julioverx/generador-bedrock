@@ -50,7 +50,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 
 ### Artículo 1 — Propiedad Protegida, Farolas de Alma y Anti-Acaparamiento
 1. **Protección Técnica:** cada Farola de Alma (`soul_lantern`) protege un área de **`16x16` bloques** centrada en la farola (máximo **12 parcelas** por jugador). No se exige colocar farolas adicionales en las esquinas.
-2. **Inviolabilidad de la Propiedad Ajena:** robar cofres, romper bloques, quemar o vandalizar propiedad ajena **está prohibido SIEMPRE**, tenga o no Farola de Alma.
+2. **Inviolabilidad de la Propiedad Ajena (con o sin Farola):** robar cofres, romper bloques, quemar o vandalizar propiedad ajena **está prohibido SIEMPRE**, tenga o no Farola de Alma. Se considera **propiedad privada sin Farola** toda construcción, cofre, granja o zona que: (a) haya sido declarada como propia por **voz, chat o Discord**, **(b)** tenga un **cartel con el nombre del dueño**, o **(c)** muestre cualquier **indicio evidente** de pertenecer a alguien (estructura artificial, cofres ordenados, cama, cultivo cercado o iluminación intencional).
 3. **Propiedad Baldía / Abandono Estatal:** la ausencia de Farola **no autoriza el saqueo privado**. Únicamente el **Estado**, tras **30 días de inactividad** del dueño y **7 días de aviso público en Discord (`#anuncios`)**, podrá declarar una parcela en abandono para subastarla o retirarla.
 4. **Prohibición de *Claim-Blocking*:** queda prohibido colocar farolas a menos de **20 bloques del Spawn**, sobre **estructuras públicas únicas** (Isla del End, Tribunal, Arena de Boxeo, Altar de Jefes, Bóveda del Reino, portales públicos) o a menos de **10 bloques de una parcela ajena** sin consentimiento. Los OPs pueden retirar farolas abusivas dejando registro en `#staff-log`.
 5. **Duelos Pactados y Logística Social:** el combate PvP y el saqueo total (*loot*) son **100% legales únicamente cuando existe un Duelo Pactado activo en el Reloj (`[Pactar Duelo PvP]`, válido 15 minutos)** o acuerdo formal de guerra registrado en Discord. Sin pacto activo, toda muerte PvP dispara una alerta automática **`[POSIBLE RDM]`** en `#staff-log`. Emboscadas, botes, cañas o trampas solo valen **dentro de un duelo o guerra pactada**.
@@ -64,7 +64,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 ### Artículo 2 — Deberes Ciudadanos
 1. Respetar caminos públicos y no construir a menos de 10 bloques del Spawn Comunal.
 2. Evitar máquinas de Redstone o acumulaciones excesivas de entidades que causen lag.
-3. Activar **`[Modo Granja AFK]`** antes de usar granjas automáticas o spawners.
+3. Activar **`[Modo Granja AFK]`** únicamente en granjas donde **golpeas o matas mobs activamente** para farmear XP/bajas (por ejemplo, la **granja de XP de silverfish con lanza**). **NO** hace falta activarlo en granjas pasivas donde solo recoges ítems de un cofre (granja de hierro o grinder pasivo de mobs).
 4. Acatar sentencias sin evadirlas con desconexiones. **Desconectarse en medio de un duelo pactado (*Combat Logging*)** equivale a derrota automática y obliga a entregar el loot o multa equivalente.
 
 ---
@@ -82,14 +82,14 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 3. El ajuste de estadísticas (`Panel Admin -> Ajustar Stats / XP / Mobs`) solo se permite para corregir errores/granjas accidentales y siempre queda auditado en `#staff-log`.
 
 ### Artículo 5 — Sanciones al Operador, Destitución y Agravante por Cargo
-1. **Abuso de Poder Económico (Creativo / Comandos):** `/clear` total de lo generado + multa de **64 Bloques de Diamante** a la Bóveda del Estado + condena penal correspondiente.
+1. **Abuso de Poder Económico (Creativo / Comandos):** `/clear` total de lo generado + multa exacta de **64 Bloques de Diamante + 1 Bloque de Netherita** a la Bóveda del Estado + condena penal correspondiente.
 2. **Moción de Censura:** la reincidencia o pérdida de confianza comunitaria conlleva revocación inmediata de permisos OP (`/deop`) y acceso a `AAL`.
 3. **Delitos Penales Cometidos por un Administrador o OP (Agravante de Cargo):**
    - **Ser Administrador jamás otorga inmunidad; es un agravante.**
    - Si un Administrador comete **homicidio injustificado (RDM)**, robo, griefing o abuso contra cualquier ciudadano, se aplican obligatoriamente estas 4 medidas:
      - **(a) Destitución de Cargo:** retiro inmediato de permisos **`/deop`** y revocación de acceso al panel de administración y `AAL`.
      - **(b) Restitución 100% de los Bienes:** devolución íntegra del equipamiento perdido por la víctima (ej. Botas de Netherite encantadas o su reemplazo exacto **conseguido en Survival** por el infractor, nunca generado con creativo).
-     - **(c) Indemnización Económica:** multa de **32 a 64 Diamantes** pagada directamente a la víctima.
+     - **(c) Indemnización Económica:** multa exacta de **64 Diamantes** pagada directamente a la víctima.
      - **(d) Prisión Agravada:**
        - **RDM simple agravado por el cargo:** **Nivel 4 (`preso_nivel4` — Netherite, 2,031 usos)**. *(Si devuelve todo de inmediato, pide disculpas y coopera sin negar el hecho, el Juez Principal puede atenuarlo a **Nivel 3 — 1,561 usos**.)*
        - **Si usó comandos, `/tp`, creativo o permisos OP para cometer el ataque:** **Nivel 5 (`preso_nivel5` — Diamante Irrompible, 4,683 usos)** + **inhabilitación permanente** para volver a ser OP o Alguacil.
@@ -111,7 +111,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 ## TÍTULO IV: GRANJAS, ALDEANOS, BOXEO, BROMAS Y MEMBRESÍA PEBBLEHOST
 
 ### Artículo 7 — Granjas, Escribano y Aldeanos
-1. Prohibido inflar rachas de combate (`current_streak`, `MobsKilled`) en granjas automáticas sin activar **`[Modo Granja AFK]`**.
+1. Prohibido inflar rachas de combate (`current_streak`, `MobsKilled`) en granjas de XP donde matas activamente con arma/lanza (ej. **granja de silverfish**) sin activar **`[Modo Granja AFK]`**. *(Recoger lingotes o drops de un cofre en la granja de hierro o grinders pasivos NO requiere el tag.)*
 2. **Aldeanos Domésticos:** protegidos como bien grave de infraestructura (Art. 21.1). **Wandering Traders:** libres de sanción.
 3. **Límites Anti-Lag:** máx. 192 *Armor Stands* por granja y máx. 10 mobs/aldeanos por chunk en bases privadas.
 
@@ -122,7 +122,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 
 ### Artículo 9 — Código de Bromas Legales (Modo Prank)
 Solo se permite bromear a jugadores que hayan activado voluntariamente **`[Modo Prank]`** en el Reloj, cumpliendo las **5 Reglas de Oro**:
-1. **100% reversible y NO destructiva.**
+1. **100% reversible y NO destructiva:** se entiende por **reversible** aquello que puede volver a su estado anterior **sin gasto mecánico complejo**, aunque requiera tiempo invertirlo (ej. retirar bloques comunes de relleno o levantar capas simples que se reconstruyen al azar sin pensar en diseño). **Prohibido** dañar estructuras complejas, decoraciones detalladas o mecanismos/redstone que exijan precisión o esfuerzo técnico. *(Si se quita relleno simple de suelo bajo una casa, todo lo picado debe guardarse en un cofre; jamás tocar muros, techos, pisos ni cofres de la casa.)*
 2. **Cero robo y cero bajas** (ni cofres, ni mascotas, ni aldeanos, ni granjas).
 3. **Cero peligro mortal o destrucción** (sin fuego, lava, TNT, Withers, Creepers ni agua sobre redstone).
 4. **Cartel firmado obligatorio:** `"PRANK OFICIAL DE [TuNombre]"`.
@@ -153,11 +153,11 @@ Solo se permite bromear a jugadores que hayan activado voluntariamente **`[Modo 
 ### Artículo 11 — Preservación Paisajística
 1. Tala completa obligatoria (prohibido dejar troncos/copas flotando).
 2. Rellenar cráteres de Creeper en caminos o a menos de 200 bloques del Spawn.
-3. **Sanción:** reparación obligatoria + multa de 64 Esmeraldas.
+3. **Sanción:** reparación obligatoria + multa exacta de **32 Bloques de Esmeralda**.
 
 ### Artículo 12 — Portales del Nether
 1. Prohibido enlazar portales hacia bases protegidas ajenas sin permiso o crear "Portales Trampa" (asfixia/lava).
-2. **Sanción:** destrucción del portal + multa de 64 Diamantes.
+2. **Sanción:** destrucción del portal + multa exacta de **16 Bloques de Diamante + 2 Lingotes de Netherita**.
 
 ---
 
@@ -182,20 +182,21 @@ Los registros de **`AAL`**, la consola de PebbleHost y los canales de Discord co
 ## TÍTULO VIII: CÓDIGO PENAL, REINCIDENCIA Y JURISPRUDENCIA
 
 ### Artículo 16 — Cargos Menores (Faltas Civiles)
-1. **Obstrucción de la Vía Pública / Basura en Spawn:** limpieza + multa de 64 Esmeraldas o **Prisión Nivel 1**. Reincidencia: 128 Esmeraldas + **Nivel 2**.
-2. **Fraude al Escribano (granjas AFK sin tag):** anulación de racha + multa de 64 Diamantes + **Prisión Nivel 2**.
+1. **Obstrucción de la Vía Pública / Basura en Spawn:** limpieza + multa exacta de **32 Bloques de Esmeralda** + **Prisión Nivel 1 (`250` usos)**. Reincidencia: **64 Bloques de Esmeralda** + **Nivel 2 (`750` usos)**.
+2. **Fraude al Escribano (granja de XP/silverfish sin tag AFK):** anulación de racha + multa exacta de **16 Bloques de Diamante** + **Prisión Nivel 2 (`750` usos)**.
 
 ### Artículo 17 — Cargos Medios (Propiedad, Infraestructura y Persona)
+*(Nota económica: debido al Trading Hall, Elytras, herramientas míticas y granjas de hierro, las multas graves usan cifras fijas exactas en **Bloques de Diamante** y **Netherita**.)*
 1. **Hurto, Saqueo Ilegal, Broma Ilegal o Muerte de Mascotas/Aldeanos Domésticos:**
-   - *1ª infracción:* reposición **100%** + multa de **64 Diamantes** + **Prisión Nivel 2**.
-   - *Reincidencia:* reposición **100%** + multa de **192 Diamantes** + **Prisión Nivel 4**.
-2. **Exceso Anti-Lag en Granjas:** desactivación + multa de 128 Diamantes o 10 Lingotes de Netherite.
+   - *1ª infracción:* reposición **100%** + multa exacta de **16 Bloques de Diamante + 2 Lingotes de Netherita** + **Prisión Nivel 2 (`750` usos)**.
+   - *Reincidencia:* reposición **100%** + multa exacta de **32 Bloques de Diamante + 6 Lingotes de Netherita** + **Prisión Nivel 4 (`2,031` usos)**.
+2. **Exceso Anti-Lag en Granjas:** desactivación + multa exacta de **16 Bloques de Diamante + 4 Lingotes de Netherita**.
 3. **Homicidio Injustificado / Asesinato a Traición (Anti-RDM):**
    - **Restitución obligatoria del 100% del equipamiento perdido por la víctima** (en Survival).
-   - Indemnización de **32 a 64 Diamantes** pagada a la víctima.
+   - Indemnización exacta de **64 Diamantes** pagada a la víctima.
    - Condena penal: **Nivel 3 (`1,561` usos)** sin agravantes; **Nivel 4 (`2,031` usos)** con agravante de cargo/alevosía/reincidencia; **Nivel 5 (`4,683` usos)** si hubo uso de comandos, OP o abuso grave.
-4. **Destrucción de Propiedad Protegida por Claim:** reparación obligatoria + multa de 128 Diamantes + **Prisión Nivel 3**.
-5. **Perjurio / Siembra de Pruebas Falsas:** multa de 64 Diamantes + **Prisión Nivel 3**.
+4. **Destrucción de Propiedad Protegida por Claim:** reparación obligatoria + multa exacta de **32 Bloques de Diamante + 4 Lingotes de Netherita** + **Prisión Nivel 3 (`1,561` usos)**.
+5. **Perjurio / Siembra de Pruebas Falsas:** multa exacta de **16 Bloques de Diamante + 2 Lingotes de Netherita** + **Prisión Nivel 3 (`1,561` usos)**.
 
 ### Artículo 18 — Cargos Graves (Crímenes de Estado, Hacks y Exploits)
 1. **Hacks, Clientes Inyectados o Asimetría de Información (X-Ray, Fullbright, Reach, Killaura):**

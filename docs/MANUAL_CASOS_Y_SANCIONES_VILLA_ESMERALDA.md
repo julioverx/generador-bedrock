@@ -23,10 +23,10 @@ Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisa
 - **Situación:** Pedro sigue a Luis y lo mata; Luis pierde sus botas de Netherite. No activaron `[Pactar Duelo PvP]`.
 - **Qué revisar:** `#staff-log` muestra alerta `[POSIBLE RDM]`; comprobar que no había pacto activo (`15 min`) ni legítima defensa en video.
 - **Artículo:** **Art. 1.5 / 1.6 / 17.3 (RDM)**.
-- **Atenuante:** si Pedro devuelve todo al instante, se disculpa y admite el hecho → puedes bajar de Nivel 3 a Nivel 2 solo si la víctima acepta, o mantener Nivel 3 estándar.
+- **Atenuante:** si Pedro devuelve todo al instante, se disculpa y admite el hecho → mantiene devolución e indemnización exacta y el Juez puede bajar la prisión a Nivel 2 solo si la víctima acepta.
 - **Sentencia estándar:**
   - Devolver **100%** de las botas/loot perdido (en Survival).
-  - Indemnización de **`32–64` Diamantes** a Luis.
+  - Indemnización exacta de **`64` Diamantes** a Luis.
   - **Prisión Nivel 3 (`1,561` usos)**.
 
 ### Caso 2 — Un Administrador (OP) mata injustificadamente a un jugador
@@ -35,35 +35,35 @@ Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisa
 - **Sentencia obligatoria:**
   - **`/deop`** inmediato + quitar acceso a Panel Admin y AAL.
   - Restitución **100%** del loot (conseguido en Survival, **prohibido** usar creativo).
-  - Indemnización de **`32–64` Diamantes** a la víctima.
+  - Indemnización exacta de **`64` Diamantes** a la víctima.
   - **Prisión:**
     - Sin usar comandos/`/tp`: **Nivel 4 (`2,031` usos)** *(atenuable a Nivel 3 si coopera y devuelve todo de inmediato)*.
     - Si usó `/tp`, creativo o comandos OP para atacar: **Nivel 5 (`4,683` usos)** + inhabilitación permanente.
 
 ### Caso 3 — Robo de cofres en una base sin Farola de Alma
-- **Situación:** La base no tenía Farola (`16x16`), y un jugador entró y se llevó stacks de diamantes.
+- **Situación:** La base no tenía Farola (`16x16`), pero estaba anunciada por voz/chat, tenía un cartel con el nombre del dueño o cofres/cama/cultivos ordenados, y un jugador entró y se llevó ítems.
 - **Defensa inválida:** *"No tenía Farola, así que es libre."* → **Falso (Art. 1.2).**
 - **Qué revisar:** `containerTracker` de AAL en `#staff-log`.
 - **Artículo:** **Art. 1.2 / 17.1 (Robo o Hurto)**.
 - **Sentencia:**
-  - *1ª vez:* devolver **100%** + multa **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
-  - *Reincidencia:* devolver **100%** + multa **`192` Diamantes** + **Prisión Nivel 4 (`2,031` usos)**.
+  - *1ª vez:* devolver **100%** + multa exacta de **`16` Bl. Diamante + `2` Lingotes Netherita** + **Prisión Nivel 2 (`750` usos)**.
+  - *Reincidencia:* devolver **100%** + multa exacta de **`32` Bl. Diamante + `6` Lingotes Netherita** + **Prisión Nivel 4 (`2,031` usos)**.
 
 ### Caso 4 — Griefing (romper bloques, quemar o inundar casa con Farola)
 - **Situación:** Alguien intentó quemar, volar con TNT o romper bloques de una parcela protegida.
 - **Artículo:** **Art. 17.4 (Destrucción de Propiedad Protegida)**.
-- **Sentencia:** reparación total + multa **`128` Diamantes** + **Prisión Nivel 3 (`1,561` usos)**.
+- **Sentencia:** reparación total + multa exacta de **`32` Bl. Diamante + `4` Lingotes Netherita** + **Prisión Nivel 3 (`1,561` usos)**.
 
-### Caso 5 — Broma que se pasó de la raya (sin `Modo Prank`, sin firma o con daño)
-- **Situación:** Alguien llenó de gallinas o rompió la entrada de la casa de un amigo *"de broma"*, pero la víctima tenía `[Modo Prank: OFF]` o no había cartel firmado.
+### Caso 5 — Broma que se pasó de la raya (sin `Modo Prank`, sin firma o NO reversible)
+- **Situación:** Alguien rompió redstone, una decoración compleja, o bromeó con la víctima teniendo `[Modo Prank: OFF]` o sin cartel firmado.
 - **Artículo:** **Art. 9 (5 Reglas de Oro)** -> se juzga como **Art. 17.1 (Broma Ilegal / Griefing)**.
-- **Sentencia:** limpiar/reparar todo + multa **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
-- *(Si la víctima sí tenía `Modo Prank: ON`, era reversible, `< 20` entidades, cero robo/fuego/TNT y con cartel firmado → **100% legal, sin sanción**.)*
+- **Sentencia:** limpiar/reparar todo + multa exacta de **`16` Bl. Diamante + `2` Lingotes Netherita** + **Prisión Nivel 2 (`750` usos)**.
+- *(Si la víctima sí tenía `Modo Prank: ON`, era **reversible sin gasto mecánico complejo** — ej. relleno simple que se repone sin pensar aunque tome tiempo, guardando lo picado en cofre — `< 20` entidades, cero robo/fuego/TNT y con cartel firmado → **100% legal, sin sanción**.)*
 
 ### Caso 6 — Muerte de aldeano de granja vs. Wandering Trader
 - **Situación A:** Mató a un aldeano con descuentos en un Trading Hall.
   - **Artículo:** **Art. 7.2 / 17.1**.
-  - **Sentencia:** reponer aldeano/equivalente + **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
+  - **Sentencia:** reponer aldeano/equivalente + **`16` Bl. Diamante + `2` Lingotes Netherita** + **Prisión Nivel 2 (`750` usos)**.
 - **Situación B:** Mató a un *Wandering Trader* (vendedor ambulante con llamas).
   - **Artículo:** **Art. 19.4**.
   - **Sentencia:** **Absolución automática (100% legal).**
@@ -82,19 +82,21 @@ Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisa
 - **Artículo:** **Art. 2.4**.
 - **Sentencia:** **derrota automática** + obligación de entregar el loot o multa equivalente acordada. *(Si reincide/desacata la entrega -> **Art. 18.4**, baneo `3` días.)*
 
-### Caso 9 — Abuso de granja AFK sin activar `[Modo Granja AFK]`
-- **Situación:** Dejó una granja automática subiendo `MobsKilled` o racha de combate sin activar el tag.
-- **Artículo:** **Art. 7.1 / 16.2**.
-- **Sentencia:** resetear racha/ajuste con **Panel Admin -> Ajustar Stats** + multa **`64` Diamantes** + **Prisión Nivel 2 (`750` usos)**.
+### Caso 9 — Granja de XP de Silverfish sin `[Modo Granja AFK]` vs. Granja de Hierro
+- **Situación A:** Se quedó matando **silverfish con lanza** en la granja de XP subiendo `MobsKilled`/racha sin activar el tag.
+  - **Artículo:** **Art. 7.1 / 16.2**.
+  - **Sentencia:** resetear racha/ajuste con **Panel Admin -> Ajustar Stats** + multa exacta de **`16` Bl. Diamante** + **Prisión Nivel 2 (`750` usos)**.
+- **Situación B:** Solo estaba recogiendo hierro de un cofre (granja de hierro) o drops de un grinder pasivo sin golpear mobs.
+  - **Sentencia:** **Sin sanción.** No hace falta activar `[Modo Granja AFK]` si no estás matando mobs activamente.
 
 ### Caso 10 — Acusación falsa / "Fue mi hermano menor" / Árboles flotando
 - **Si acusa sin pruebas o inventa pruebas falsas:**
   - Sin pruebas: **no se condena** (Art. 19.1).
-  - Pruebas sembradas/falsificadas: **Art. 17.5 (Perjurio)** -> `64` Diamantes + **Prisión Nivel 3 (`1,561` usos)**.
+  - Pruebas sembradas/falsificadas: **Art. 17.5 (Perjurio)** -> **`16` Bl. Diamante + `2` Lingotes Netherita** + **Prisión Nivel 3 (`1,561` usos)**.
 - **Si dice "fue mi hermano menor":**
   - **Art. 19.2:** **inadmisible.** Responde la cuenta titular igual.
 - **Si deja árboles flotando o cráteres en el camino/Spawn:**
-  - **Art. 11:** reparar/limpiar + multa **`64` Esmeraldas** *(si no coopera -> Prisión Nivel 1, `250` usos)*.
+  - **Art. 11:** reparar/limpiar + multa exacta de **`32` Bl. Esmeralda** *(si no coopera -> Prisión Nivel 1, `250` usos)*.
 
 ---
 
