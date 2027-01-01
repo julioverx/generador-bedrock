@@ -123,7 +123,7 @@ Toda persona que ingresa al servidor asume de forma inmediata la condición de c
 ### Artículo 7 — Granjas, Escribano y Aldeanos
 1. Prohibido inflar rachas de combate (`current_streak`, `MobsKilled`) en granjas de XP donde matas activamente con arma/lanza (ej. **granja de silverfish**) sin activar **`[Modo Granja AFK]`**. *(Recoger lingotes o drops de un cofre en la granja de hierro o grinders pasivos NO requiere el tag.)*
 2. **Aldeanos Domésticos:** protegidos como bien grave de infraestructura (Art. 21.1). **Wandering Traders:** libres de sanción.
-3. **Límites Anti-Lag:** máx. 192 *Armor Stands* por granja y máx. 10 mobs/aldeanos por chunk en bases privadas.
+3. **Límites Anti-Lag y Excepción por Fallo Accidental:** máx. 192 *Armor Stands* por granja y máx. 10 mobs/aldeanos por chunk en bases privadas. *(Si ocurre un fallo **accidental** en construcción o por error humano — ej. se escapan silverfish o mobs generando lag — y el jugador **justifica el motivo, avisa y lo corrige de inmediato**, queda **perdonado sin multa ni prisión**. La sanción aplica solo si fue adrede o si se niega a corregirlo.)*
 
 ### Artículo 8 — Arena de Boxeo Oficial (1v1 y 2v2)
 1. Formatos: **Boxeo Clásico (16 corazones)** y **Peso Pesado (20 corazones + Lentitud I + Fuerza I)**, 3 rounds de 60s, descanso de 15s (100% cura), TKO a `<= 1` corazón (sin muerte ni pérdida de inventario).
@@ -200,7 +200,7 @@ Los registros de **`AAL`**, la consola de PebbleHost y los canales de Discord co
 1. **Hurto, Saqueo Ilegal, Broma Ilegal o Muerte de Mascotas/Aldeanos Domésticos:**
    - *1ª infracción:* reposición **100%** + multa exacta de **16 Bloques de Diamante + 2 Lingotes de Netherita** + **Prisión Nivel 2 (`750` usos)**.
    - *Reincidencia:* reposición **100%** + multa exacta de **32 Bloques de Diamante + 6 Lingotes de Netherita** + **Prisión Nivel 4 (`2,031` usos)**.
-2. **Exceso Anti-Lag en Granjas:** desactivación + multa exacta de **16 Bloques de Diamante + 4 Lingotes de Netherita**.
+2. **Exceso Anti-Lag en Granjas (adrede o sin corregir):** desactivación + multa exacta de **16 Bloques de Diamante + 4 Lingotes de Netherita**. *(Exento si fue fallo accidental justificado y corregido de inmediato — ver Art. 7.3.)*
 3. **Homicidio Injustificado / Asesinato a Traición (Anti-RDM):**
    - **Restitución obligatoria del 100% del equipamiento perdido por la víctima** (en Survival).
    - Indemnización exacta de **64 Diamantes** pagada a la víctima.

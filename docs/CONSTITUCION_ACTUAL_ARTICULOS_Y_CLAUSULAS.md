@@ -67,7 +67,7 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
 ---
 
 ## Título IV — Granjas, Boxeo, Bromas y Membresía
-- **Art. 7 — Granjas y Aldeanos:** prohibido inflar rachas en granjas de XP/silverfish sin `[Modo Granja AFK]` *(recoger de cofres en hierro/grinders pasivos NO lo requiere)*; aldeanos domésticos protegidos; máx. `192` Armor Stands por granja y máx. `10` mobs/aldeanos por chunk en bases privadas.
+- **Art. 7 — Granjas y Aldeanos:** prohibido inflar rachas en granjas de XP/silverfish sin `[Modo Granja AFK]` *(recoger de cofres en hierro/grinders pasivos NO lo requiere)*; aldeanos domésticos protegidos; máx. `192` Armor Stands por granja y máx. `10` mobs/aldeanos por chunk en bases privadas. *(Fallos **accidentales** en construcción o escapes de silverfish/mobs justificados y corregidos de inmediato quedan **perdonados sin sanción**.)*
 - **Art. 8 — Arena de Boxeo (1v1 y 2v2):** Boxeo Clásico (`16` corazones) y Peso Pesado (`20` corazones + Lentitud I + Fuerza I), `3` rounds de `60s`, TKO sin muerte ni pérdida de ítems, sin armadura ilegal (penaliza `+25%` vida / `+1 pt`, o `100%` vida / `+3 pts` con arma ilegal).
 - **Art. 9 — Bromas Legales (`[Modo Prank]`):** solo a quienes activen opt-in, cumpliendo las **5 Reglas de Oro**: (1) **reversible** *(puede rehacerse sin gasto mecánico complejo aunque tome tiempo — prohibido dañar estructuras complejas, redstone o granjas)*, (2) cero robo/bajas, (3) cero fuego/lava/TNT/agua en redstone, (4) cartel firmado `"PRANK OFICIAL DE [Nombre]"`, (5) una broma activa por víctima y máx. `20` entidades.
 - **Art. 10 — Membresía PebbleHost (Anti-Pay-to-Win):** aportar financia el hosting (acceso 24/7 vs `30 min`/día); **cero** ítems extra, inmunidad ni ventajas en juicios.
@@ -105,7 +105,7 @@ Resumen ordenado y fácil de consultar de **todos los artículos y cláusulas vi
   - `17.1` Robo, saqueo, broma ilegal o muerte de mascotas/aldeanos domésticos:
     - *1ª vez:* reposición `100%` + **`16` Bl. Diamante + `2` Lingotes Netherita** + **Nivel 2**.
     - *Reincidencia:* reposición `100%` + **`32` Bl. Diamante + `6` Lingotes Netherita** + **Nivel 4**.
-  - `17.2` Exceso anti-lag en granjas: desactivación + **`16` Bl. Diamante + `4` Lingotes Netherita**.
+  - `17.2` Exceso anti-lag en granjas (adrede o sin corregir): desactivación + **`16` Bl. Diamante + `4` Lingotes Netherita** *(fallo accidental justificado y corregido = perdonado)*.
   - `17.3` **Homicidio injustificado (RDM):** restitución `100%` equipo + **`64` Diamantes** exactos a la víctima + **Nivel 3** (`1,561` usos) / **Nivel 4** (`2,031` con agravante) / **Nivel 5** (`4,683` con comandos/OP).
   - `17.4` Destrucción / griefing de parcela protegida: reparación + **`32` Bl. Diamante + `4` Lingotes Netherita** + **Nivel 3**.
   - `17.5` Perjurio / pruebas falsas: **`16` Bl. Diamante + `2` Lingotes Netherita** + **Nivel 3**.

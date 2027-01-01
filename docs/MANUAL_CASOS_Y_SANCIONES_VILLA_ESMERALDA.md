@@ -107,6 +107,12 @@ Guía rápida para **Admins / Jueces** sobre **cómo actuar, qué pruebas revisa
   3. La subasta dura **`1` día real**: los interesados pagan desde **Reloj -> `[Parcelas y Comercio]` -> `[Subasta Comunitaria]`** (el pago queda **retenido en garantía**, permitiendo varios oferentes o editar el precio).
   4. Al cerrar ese mismo día: **`[Adjudicar y Liberar a <Ganador>]`** (`100%` Bóveda + reembolso automático `100%` a los demás) o **`[Cerrar: Demolicion]`** (reembolso `100%` a todos, demolición manual y materiales a la Bóveda).
 
+### Caso 12 — Fallo accidental en granja (lag / escape de silverfish o mobs)
+- **Situación:** Un jugador estaba construyendo o cometió un paso errado en una granja y se escaparon silverfish/mobs causando lag, pero avisa, justifica qué pasó y ayuda a limpiarlo.
+- **Artículo:** **Art. 7.3 (Excepción por Fallo Accidental)**.
+- **Decisión:** **Perdonado (`0` multa, `0` prisión)** si colabora y lo arregla de inmediato.
+- **Cuándo sí se sanciona (`Art. 17.2`):** si fue **adrede** (ignorar un límite advertido, ej. poner el doble de soportes sabiéndolo) o se niega a apagar/limpiar el problema → **`16` Bl. Diamante + `4` Lingotes Netherita**.
+
 ---
 
 ## Tabla de Consulta Rápida — Niveles de Prisión
